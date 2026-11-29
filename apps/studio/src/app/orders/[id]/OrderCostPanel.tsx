@@ -14,6 +14,8 @@ const CALL_TYPE_LABEL: Record<string, string> = {
   order_preserve_judge_cover: "Cover preservation judge",
   order_dupe_judge_page: "Page duplication judge",
   order_dupe_judge_cover: "Cover duplication judge",
+  order_anatomy_judge_page: "Page anatomy judge",
+  order_anatomy_judge_cover: "Cover anatomy judge",
   order_reverify_judge_page: "Re-verify judge",
   costumed_sheet_generate: "Costumed sheet",
   costumed_sheet_judge: "Costumed sheet judge",
