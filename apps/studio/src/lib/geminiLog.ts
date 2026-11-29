@@ -25,11 +25,13 @@ export type GeminiCallType =
   | "order_zone_judge_page"
   | "order_preserve_judge_page"
   | "order_dupe_judge_page"
+  | "order_anatomy_judge_page"
   | "order_fillin_cover"
   | "order_judge_cover"
   | "order_wardrobe_judge_cover"
   | "order_preserve_judge_cover"
   | "order_dupe_judge_cover"
+  | "order_anatomy_judge_cover"
   | "order_rank_judge_page"
   | "order_rank_judge_cover"
   // Second-pass face refinement (lib/faceRefine.ts).

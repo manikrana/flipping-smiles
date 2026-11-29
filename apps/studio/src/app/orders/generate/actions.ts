@@ -424,6 +424,57 @@ async function judgeSingleHero(
   return { isSingle, reason };
 }
 
+// Anatomy check. None of the other judges look at the hero's body itself:
+// identity compares faces, wardrobe compares garments, preservation looks at
+// OTHER characters, single-hero counts copies. So a fill-in that draws the
+// hero with a detached/floating head, a doubled collar or neck, or an extra
+// limb passed every check. (A floating head shipped on a real preview: that
+// one came from face refine, now guarded in lib/faceRefine.ts, but the
+// fill-in can produce the same failure.) Sent at full resolution, not
+// downscaled: the hero is a small part of a spread and these defects are
+// small.
+function buildAnatomyJudgeSystemPrompt(): string {
+  return (
+    `You are an anatomy QA judge for a children's book illustration pipeline. You check one character, the hero child, for broken anatomy that a parent would notice.\n` +
+    `The art is stylized Pixar-like 3D: large heads, big eyes and soft rounded proportions are the intended style, NOT defects. Body parts hidden behind objects, other characters or the frame edge are normal occlusion, NOT missing parts. Only flag a clear, visible defect.`
+  );
+}
+
+async function judgeHeroAnatomy(
+  characterSheetUrl: string,
+  resultBuffer: Buffer
+): Promise<{ isSound: boolean; reason: string }> {
+  const model = getGemini().getGenerativeModel({
+    model: NANO_BANANA_2_MODEL,
+    systemInstruction: buildAnatomyJudgeSystemPrompt(),
+    generationConfig: { responseModalities: ["TEXT"] } as never,
+  });
+
+  const fullRes = await sharp(resultBuffer).jpeg({ quality: 92 }).toBuffer();
+  const parts: Parameters<typeof model.generateContent>[0] = [
+    await urlToInlineData(characterSheetUrl, "image/png"),
+    "IDENTITY REFERENCE SHEET above: the hero child, so you know which character to inspect.",
+    { inlineData: { data: fullRes.toString("base64"), mimeType: "image/jpeg" } },
+    `RENDERED SCENE above. Find the hero (the child matching the reference sheet) and inspect ONLY the hero's body.\n\n` +
+      `Is the hero's anatomy broken in any of these ways?\n` +
+      `- the head is detached, floating, or not connected to the neck and shoulders\n` +
+      `- a second neck, chin, collar, bow or neckline is stacked under the head (signs of a pasted-on head)\n` +
+      `- the neck is missing, or stretched or twisted unnaturally\n` +
+      `- an extra or missing arm, leg, hand or foot that is not explained by occlusion\n` +
+      `- a hand with clearly wrong fingers (fused, far too many), or limbs bending the wrong way\n` +
+      `- body parts merged into each other or into furniture or objects\n\n` +
+      `Respond in EXACTLY this format, nothing else:\n` +
+      `VERDICT: SOUND or BROKEN\n` +
+      `REASON: <one short sentence>`,
+  ];
+
+  const result = await model.generateContent(parts);
+  const text = result.response.text().trim();
+  const isSound = /VERDICT:\s*SOUND/i.test(text) && !/VERDICT:\s*BROKEN/i.test(text);
+  const reason = text.match(/REASON:\s*(.+)/i)?.[1]?.trim() ?? text;
+  return { isSound, reason };
+}
+
 // Spread layouts (spread_left/right, clean or not) crop ONE shared wide
 // image in half at render time -- one half becomes the scene page, the
 // other becomes the text page (renderSpreadTextPage/buildSvgOverlay). The
@@ -571,6 +622,22 @@ async function generateOrderScene(
     }
     if (!isSingle) {
       console.warn(`[order-scene] attempt ${attempt}/${MAX_SWAP_ATTEMPTS} failed single-hero judge: ${dupeReason}`);
+      cand.structuralFail = true;
+      continue;
+    }
+
+    // Anatomy: runs after the duplicate check, before the (spread-only) zone
+    // check. A broken body is a structural failure like the others: discard
+    // this attempt and regenerate the scene.
+    const { isSound, reason: anatomyReason } = await judgeHeroAnatomy(characterSheetUrl, buffer);
+    if (logCtx) {
+      await logGeminiCall(supabase, {
+        callType: logCtx.kind === "cover" ? "order_anatomy_judge_cover" : "order_anatomy_judge_page",
+        storyId: logCtx.storyId, pageId: logCtx.pageId, orderId: logCtx.orderId,
+      });
+    }
+    if (!isSound) {
+      console.warn(`[order-scene] attempt ${attempt}/${MAX_SWAP_ATTEMPTS} failed anatomy judge: ${anatomyReason}`);
       cand.structuralFail = true;
       continue;
     }
