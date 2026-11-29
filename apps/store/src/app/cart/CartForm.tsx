@@ -11,6 +11,7 @@ import {
   useElements,
 } from "@stripe/react-stripe-js";
 import {
+  applyCartPromo,
   removeFromCart,
   saveCartContactAndShipping,
   createCartPaymentIntent,
@@ -19,6 +20,7 @@ import {
 import { FRONT_COVER_IMAGE_CLASSES } from "@/lib/coverCrop";
 import { FrontCoverOverlay } from "@/components/FrontCoverOverlay";
 import type { CoverLayout } from "@/lib/supabase/types";
+import { formatUsd, priceCart, usdToCents } from "@/lib/cartPricing";
 
 const STRIPE_ENABLED = !!process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY;
 const stripePromise = STRIPE_ENABLED ? loadStripe(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY!) : null;
@@ -58,30 +60,66 @@ export function CartForm({ items, companyName }: { items: CartItem[]; companyNam
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const [clientSecret, setClientSecret] = useState<string | null>(null);
+  const [payment, setPayment] = useState<{ clientSecret: string; totalCents: number } | null>(null);
   const [removingId, setRemovingId] = useState<string | null>(null);
+  const [promoInput, setPromoInput] = useState("");
+  const [promo, setPromo] = useState<{ code: string; percentOff: number } | null>(null);
+  const [promoError, setPromoError] = useState<string | null>(null);
+  const quote = priceCart(items.map((item) => usdToCents(item.amountUsd)), promo?.percentOff);
+  const inPaymentStep = Boolean(payment);
 
-  const total = items.reduce((sum, i) => sum + i.amountUsd, 0);
-  const inPaymentStep = !!clientSecret;
+  function handleApplyPromo(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setPromoError(null);
+    startTransition(async () => {
+      try {
+        const result = await applyCartPromo(promoInput);
+        if ("error" in result) {
+          setPromoError(result.error ?? "Couldn't apply that code. Try again.");
+        } else {
+          setPromo(result);
+          setPromoInput(result.code);
+        }
+      } catch {
+        setPromoError("Couldn't apply that code. Try again.");
+      }
+    });
+  }
 
   function handleRemove(orderId: string) {
     setRemovingId(orderId);
+    setError(null);
     startTransition(async () => {
-      await removeFromCart(orderId);
-      router.refresh();
+      try {
+        const result = await removeFromCart(orderId);
+        if (result.error) setError(result.error);
+        else router.refresh();
+      } catch {
+        setError("Couldn't remove that book. Try again.");
+      } finally {
+        setRemovingId(null);
+      }
     });
   }
 
   function handleDetailsSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError(null);
+    if (promoInput.trim() && !promo) {
+      setPromoError("Apply the promo code or clear it before continuing.");
+      return;
+    }
     const formData = new FormData(e.currentTarget);
     startTransition(async () => {
       try {
         await saveCartContactAndShipping(formData);
         if (STRIPE_ENABLED) {
-          const { clientSecret } = await createCartPaymentIntent();
-          setClientSecret(clientSecret);
+          const result = await createCartPaymentIntent(promo?.code ?? "", quote.totalCents);
+          if (result.error) {
+            setError(result.error);
+            return;
+          }
+          if (result.clientSecret) setPayment({ clientSecret: result.clientSecret, totalCents: result.totalCents });
         } else {
           // Test-mode bypass — no Stripe keys configured for this environment.
           await confirmDummyCartPayment();
@@ -103,15 +141,15 @@ export function CartForm({ items, companyName }: { items: CartItem[]; companyNam
             <p className="font-semibold text-ink truncate">{items[0].heroName}&apos;s Book</p>
             <p className="text-xs text-ink/40 mt-0.5">{items[0].storyTitle} · Hardcover, printed &amp; shipped</p>
           </div>
-          <p className="text-xl font-bold text-ink shrink-0">${items[0].amountUsd}</p>
+          <p className="text-xl font-bold text-ink shrink-0">{formatUsd(usdToCents(items[0].amountUsd))}</p>
           {!inPaymentStep && (
             <button
               type="button"
               onClick={() => handleRemove(items[0].id)}
-              disabled={isPending && removingId === items[0].id}
+              disabled={isPending}
               className="text-xs text-ink/30 hover:text-accent-500 transition-colors shrink-0 disabled:opacity-40"
             >
-              Remove
+              {removingId === items[0].id ? "Removing…" : "Remove"}
             </button>
           )}
         </div>
@@ -124,23 +162,19 @@ export function CartForm({ items, companyName }: { items: CartItem[]; companyNam
                 <p className="font-semibold text-ink text-sm truncate">{item.heroName}&apos;s Book</p>
                 <p className="text-xs text-ink/40 truncate">{item.storyTitle}</p>
               </div>
-              <p className="font-semibold text-ink shrink-0">${item.amountUsd}</p>
+              <p className="font-semibold text-ink shrink-0">{formatUsd(usdToCents(item.amountUsd))}</p>
               {!inPaymentStep && (
                 <button
                   type="button"
                   onClick={() => handleRemove(item.id)}
-                  disabled={isPending && removingId === item.id}
+                  disabled={isPending}
                   className="text-xs text-ink/30 hover:text-accent-500 transition-colors shrink-0 disabled:opacity-40"
                 >
-                  Remove
+                  {removingId === item.id ? "Removing…" : "Remove"}
                 </button>
               )}
             </div>
           ))}
-          <div className="border-t border-ink/10 pt-3 flex items-center justify-between">
-            <p className="text-sm font-semibold text-ink">Total</p>
-            <p className="text-xl font-bold text-ink">${total}</p>
-          </div>
         </div>
       )}
 
@@ -150,9 +184,45 @@ export function CartForm({ items, companyName }: { items: CartItem[]; companyNam
         </Link>
       )}
 
-      {clientSecret ? (
-        <Elements stripe={stripePromise} options={{ clientSecret }}>
-          <PaymentStep total={total} onBack={() => setClientSecret(null)} />
+      {!inPaymentStep && (
+        <form onSubmit={handleApplyPromo} className="glass rounded-3xl p-5 space-y-2">
+          <label htmlFor="cart-promo" className="block text-sm font-semibold text-ink">Promo code</label>
+          <div className="flex flex-wrap items-center gap-2">
+            <input id="cart-promo" name="promoCode" value={promoInput} autoComplete="off"
+              maxLength={64} spellCheck={false} disabled={isPending} aria-invalid={!!promoError}
+              aria-describedby={promoError ? "cart-promo-error" : undefined}
+              onChange={(event) => { setPromoInput(event.target.value); setPromo(null); setPromoError(null); }}
+              className="min-w-0 flex-1 border border-ink/10 rounded-xl px-4 py-2.5 text-sm bg-white/70 focus:outline-none focus:ring-2 focus:ring-brand-400" />
+            {promo ? (
+              <button type="button" disabled={isPending}
+                onClick={() => { setPromo(null); setPromoInput(""); setPromoError(null); }}
+                className="px-3 py-2 text-sm text-ink/70 underline">Remove code</button>
+            ) : (
+              <button type="submit" disabled={isPending || !promoInput.trim()}
+                className="rounded-xl bg-ink px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-40">Apply</button>
+            )}
+          </div>
+          {promoError && <p id="cart-promo-error" role="alert" className="text-sm text-red-700">{promoError}</p>}
+        </form>
+      )}
+
+      <dl aria-live="polite" className="glass rounded-3xl p-5 space-y-2 text-sm text-ink">
+        {promo && (
+          <>
+            <div className="flex justify-between gap-3"><dt>Subtotal</dt><dd>{formatUsd(quote.subtotalCents)}</dd></div>
+            <div className="flex justify-between gap-3 text-brand-700">
+              <dt>{promo.code} ({promo.percentOff}% off)</dt><dd>−{formatUsd(quote.discountCents)}</dd>
+            </div>
+          </>
+        )}
+        <div className="flex items-center justify-between gap-3 font-bold">
+          <dt>Total</dt><dd className="text-xl">{formatUsd(payment?.totalCents ?? quote.totalCents)}</dd>
+        </div>
+      </dl>
+
+      {payment ? (
+        <Elements stripe={stripePromise} options={{ clientSecret: payment.clientSecret }}>
+          <PaymentStep totalCents={payment.totalCents} onBack={() => setPayment(null)} />
         </Elements>
       ) : (
         <form onSubmit={handleDetailsSubmit} className="space-y-5">
@@ -222,7 +292,7 @@ export function CartForm({ items, companyName }: { items: CartItem[]; companyNam
             disabled={isPending}
             className="w-full bg-brand-500 hover:bg-brand-600 disabled:opacity-40 text-white font-bold py-4 rounded-2xl text-base transition-all hover:scale-[1.02] shadow-warm"
           >
-            {isPending ? "Loading…" : STRIPE_ENABLED ? "Continue to payment →" : `Simulate payment · $${total}`}
+            {isPending ? "Loading…" : STRIPE_ENABLED ? "Continue to payment →" : `Simulate payment · ${formatUsd(quote.totalCents)}`}
           </button>
         </form>
       )}
@@ -230,7 +300,7 @@ export function CartForm({ items, companyName }: { items: CartItem[]; companyNam
   );
 }
 
-function PaymentStep({ total, onBack }: { total: number; onBack: () => void }) {
+function PaymentStep({ totalCents, onBack }: { totalCents: number; onBack: () => void }) {
   const stripe = useStripe();
   const elements = useElements();
   const router = useRouter();
@@ -270,7 +340,7 @@ function PaymentStep({ total, onBack }: { total: number; onBack: () => void }) {
       <div className="glass rounded-3xl p-5 space-y-4">
         <div className="flex items-center justify-between">
           <p className="font-semibold text-ink">Payment</p>
-          <button type="button" onClick={onBack} className="text-xs text-ink/40 hover:text-ink underline">
+          <button type="button" onClick={onBack} disabled={submitting} className="text-xs text-ink/40 hover:text-ink underline">
             ← Edit details
           </button>
         </div>
@@ -286,7 +356,7 @@ function PaymentStep({ total, onBack }: { total: number; onBack: () => void }) {
         disabled={!stripe || submitting}
         className="w-full bg-brand-500 hover:bg-brand-600 disabled:opacity-40 text-white font-bold py-4 rounded-2xl text-base transition-all hover:scale-[1.02] shadow-warm"
       >
-        {submitting ? "Placing order…" : `Pay Now · $${total}`}
+        {submitting ? "Placing order…" : `Pay Now · ${formatUsd(totalCents)}`}
       </button>
     </form>
   );

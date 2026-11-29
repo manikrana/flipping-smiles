@@ -246,13 +246,16 @@ export async function placeOrder(formData: FormData) {
   const language = formData.get("language") as string;
   const age = parseInt(formData.get("age") as string, 10) || null;
   const photo = formData.get("photo") as File | null;
-  const amountUsd = formData.get("amount_usd") as string;
   const consent = formData.get("consent");
   const useDefaultCharacter = (formData.get("character_source") as string) === "default";
 
   if (!storyId || !heroName || !language) {
     throw new Error("All fields are required.");
   }
+  const { data: story, error: storyError } = await supabase
+    .from("stories").select("price_usd")
+    .eq("id", storyId).eq("status", "ready").eq("archived", false).single();
+  if (storyError || !story) throw new Error("This book is no longer available.");
 
   let characterId: string;
 
@@ -302,7 +305,7 @@ export async function placeOrder(formData: FormData) {
       status: "pending_payment",
       shipping_address: {},
       child_age: age,
-      amount_usd: parseFloat(amountUsd),
+      amount_usd: story.price_usd,
       stripe_payment_intent_id: null,
       pdf_url: null,
       cart_id: cartId,

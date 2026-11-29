@@ -18,7 +18,7 @@ export default async function CartPage() {
       ? (
           await supabase
             .from("orders")
-            .select("id, hero_name, amount_usd, created_at, stories(title, cover_image_url, cover_layout)")
+            .select("id, hero_name, amount_usd, created_at, stories(title, cover_image_url, cover_layout, price_usd)")
             .eq("cart_id", cartId)
             .eq("status", "pending_payment")
             .order("created_at")
@@ -51,7 +51,9 @@ export default async function CartPage() {
   const signedCovers = await signAssets(supabase, coverPaths);
 
   const items: CartItem[] = orders.map((o) => {
-    const story = o.stories as unknown as { title: string; cover_image_url: string | null; cover_layout: CoverLayout | null } | null;
+    const story = o.stories as unknown as {
+      title: string; cover_image_url: string | null; cover_layout: CoverLayout | null; price_usd: number;
+    } | null;
     const coverPath = story?.cover_image_url ? resolveStoragePath(story.cover_image_url) : null;
     return {
       id: o.id,
@@ -59,7 +61,7 @@ export default async function CartPage() {
       storyTitle: story?.title ? story.title.replace(/{{hero_name}}/g, o.hero_name) : "Personalized book",
       coverUrl: coverPath ? (signedCovers[coverPath] ?? null) : null,
       coverLayout: { ...DEFAULT_COVER_LAYOUT, ...(story?.cover_layout ?? {}) },
-      amountUsd: o.amount_usd,
+      amountUsd: story?.price_usd ?? o.amount_usd,
     };
   });
 

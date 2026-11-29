@@ -243,7 +243,6 @@ export function OrderForm({ story, defaultCharacters }: { story: StoryRow; defau
         </div>
       )}
       <input type="hidden" name="story_id" value={story.id} />
-      <input type="hidden" name="amount_usd" value={story.price_usd} />
 
       {error && (
         <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-2xl text-sm">

@@ -37,7 +37,27 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ received: true });
     }
 
-    await Promise.all(orderIds.map((id) => markOrderPaidAndFulfill(id)));
+    if (paymentIntent.metadata.cart_pricing === "1") {
+      const lineAmounts = (paymentIntent.metadata.order_paid_cents ?? "").split(",");
+      const paidCents = lineAmounts.map(Number);
+      if (
+        paymentIntent.currency !== "usd" || orderIds.length !== paidCents.length ||
+        new Set(orderIds).size !== orderIds.length ||
+        lineAmounts.some((amount) => !/^\d+$/.test(amount)) ||
+        paidCents.some((amount) => !Number.isSafeInteger(amount) || amount < 0) ||
+        paidCents.reduce((sum, amount) => sum + amount, 0) !== paymentIntent.amount_received
+      ) {
+        console.error("[stripe webhook] Invalid cart payment breakdown:", paymentIntent.id);
+        return NextResponse.json({ error: "Invalid payment breakdown" }, { status: 500 });
+      }
+      await Promise.all(orderIds.map((id, index) => markOrderPaidAndFulfill(id, {
+        intentId: paymentIntent.id,
+        paidCents: paidCents[index],
+        promoCode: paymentIntent.metadata.promo_code ?? "",
+      })));
+    } else {
+      await Promise.all(orderIds.map((id) => markOrderPaidAndFulfill(id)));
+    }
   }
 
   return NextResponse.json({ received: true });
