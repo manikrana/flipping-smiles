@@ -41,7 +41,7 @@ export function GenerationQueue({ items }: { items: QueueItem[] }) {
             {/* Details */}
             <div className="flex-1 min-w-0">
               <p className="font-semibold text-gray-900 text-sm truncate">{item.hero_name}</p>
-              <p className="text-xs text-gray-500 truncate">{item.story?.title ?? "Unknown book"}</p>
+              <p className="text-xs text-gray-500 truncate">{item.story?.title?.replaceAll("{{hero_name}}", item.hero_name) ?? "Unknown book"}</p>
             </div>
 
             {/* Character status */}

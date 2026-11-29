@@ -188,7 +188,7 @@ function PageContent({
       <div className="w-full h-full relative overflow-hidden" style={{ containerType: "size" }}>
         <img src={coverUrl} alt="Front cover" className="w-full h-full object-cover" style={{ objectPosition: "right center" }} />
         <FrontCoverOverlay
-          title={story.title}
+          title={sub(story.title, heroName, gender)}
           subtitle={sub(layout.subtitle, heroName, gender)}
           companyName={coverPreviewData?.backCover.companyName ?? null}
           titlePosition={layout.titlePosition}
@@ -239,7 +239,7 @@ function PageContent({
     return (
       <div className="w-full h-full bg-white flex flex-col items-center justify-center px-6 text-center" style={{ containerType: "size" }}>
         <p style={{ fontFamily: layout.fontFamily, fontSize: "7cqh", color: "#1c1c1e", lineHeight: 1.3 }}>
-          {story.title}
+          {sub(story.title, heroName, gender)}
         </p>
       </div>
     );
@@ -664,7 +664,7 @@ export function OrderBookPreview({ orderId, heroName, gender, orderStatus, pdfUr
                         fontWeight: 600,
                       }}
                     >
-                      {story.title}{layout.subtitle ? `: ${sub(layout.subtitle, heroName, gender)}` : ""}
+                      {sub(story.title, heroName, gender)}{layout.subtitle ? `: ${sub(layout.subtitle, heroName, gender)}` : ""}
                     </span>
                   )}
                 </div>

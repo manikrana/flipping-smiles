@@ -180,7 +180,7 @@ export async function confirmPayment(orderId: string) {
       await sendAdminNewOrderNotification({
         orderId,
         heroName: order.hero_name,
-        bookTitle: story?.title ?? "Unknown book",
+        bookTitle: story?.title?.replaceAll("{{hero_name}}", order.hero_name) ?? "Unknown book",
         cartoonReady,
       });
     }
