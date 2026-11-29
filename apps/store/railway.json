@@ -2,7 +2,7 @@
   "$schema": "https://railway.app/railway.schema.json",
   "build": {
     "builder": "NIXPACKS",
-    "buildCommand": "npx pnpm@9.15.4 install && npx pnpm@9.15.4 run build --filter=@kitabee/store && cp -r apps/store/.next/static apps/store/.next/standalone/apps/store/.next/static"
+    "buildCommand": "npx pnpm@9.15.4 install && npx pnpm@9.15.4 run build --filter=@kitabee/store && mkdir -p apps/store/.next/standalone/apps/store/.next/static apps/store/.next/standalone/apps/store/public && cp -R apps/store/.next/static/. apps/store/.next/standalone/apps/store/.next/static/ && cp -R apps/store/public/. apps/store/.next/standalone/apps/store/public/"
   },
   "deploy": {
     "startCommand": "HOSTNAME=0.0.0.0 node apps/store/.next/standalone/apps/store/server.js",
