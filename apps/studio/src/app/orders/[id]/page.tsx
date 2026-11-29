@@ -140,7 +140,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
           <div>
             <h1 className="text-2xl font-bold">
               {order.hero_name}
-              <span className="text-gray-400 font-normal text-lg ml-2">· {story?.title}</span>
+              <span className="text-gray-400 font-normal text-lg ml-2">· {story?.title?.replaceAll("{{hero_name}}", order.hero_name)}</span>
             </h1>
             <p className="text-xs text-gray-400 mt-1">
               <span className="font-semibold uppercase tracking-wide mr-1.5">Order ID</span>

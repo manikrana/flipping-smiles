@@ -1541,7 +1541,9 @@ export async function generateOrderPdf(orderId: string, includeReview = false): 
       .map((id) => byId.get(id))
       .filter((f): f is { id: string; title: string; cover_image_url: string | null } => !!f)
       .map((f) => ({
-        title: f.title,
+        // Other books' titles can carry the token too; on this child's back
+        // cover they read best with this child's name.
+        title: personalizeText(f.title, order.hero_name, order.gender === "girl" ? "girl" : "boy"),
         coverUrl: f.cover_image_url ? (featuredSignedMap[resolveStoragePath(f.cover_image_url)] ?? null) : null,
       }));
   }
@@ -1573,7 +1575,7 @@ export async function generateOrderPdf(orderId: string, includeReview = false): 
     }
 
     if (reviewPages.length > 0) {
-      reviewPages.push({ kind: "review-divider", title: story.title });
+      reviewPages.push({ kind: "review-divider", title: personalizeText(story.title, order.hero_name, order.gender === "girl" ? "girl" : "boy") });
     }
   }
 

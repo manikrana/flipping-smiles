@@ -242,9 +242,14 @@ export function buildPageList(data: BookData): BookPage[] {
   // composited as real text at render time (renderCoverSpread), not baked
   // into the art, so the {{hero_name}} placeholder is resolved here same as
   // every other text field on this page.
+  // The story title can carry the name too ("{{hero_name}} and the Night of
+  // Christmas Magic"). It was passed through raw, so the printed cover, spine
+  // and title page showed the literal token. Resolved once, used everywhere.
+  const title = personalizeText(data.title, data.heroName, data.gender);
+
   if (data.coverImageUrl) {
     const coverLayoutForOrder = { ...coverLayout, subtitle: personalizeText(coverLayout.subtitle, data.heroName, data.gender) };
-    pages.push({ kind: "cover", url: data.coverImageUrl, title: data.title, coverLayout: coverLayoutForOrder, backCover: data.backCover });
+    pages.push({ kind: "cover", url: data.coverImageUrl, title, coverLayout: coverLayoutForOrder, backCover: data.backCover });
     pages.push({ kind: "endpaper" });
   }
 
@@ -264,7 +269,7 @@ export function buildPageList(data: BookData): BookPage[] {
   }
 
   // 4. Title page -- right-hand page of the second interior spread
-  pages.push({ kind: "title", title: data.title, coverLayout });
+  pages.push({ kind: "title", title, coverLayout });
 
   // 5. Story pages
   for (const p of data.pages) {

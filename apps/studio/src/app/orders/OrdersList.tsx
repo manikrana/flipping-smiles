@@ -45,7 +45,7 @@ export function OrdersList({ orders }: Props) {
   const ungrouped: OrderItem[] = [];
   for (const order of filtered) {
     if (order.story) {
-      if (!groups[order.story.id]) groups[order.story.id] = { title: order.story.title, orders: [] };
+      if (!groups[order.story.id]) groups[order.story.id] = { title: order.story.title.replaceAll("{{hero_name}}", "[Child's name]"), orders: [] };
       groups[order.story.id].orders.push(order);
     } else {
       ungrouped.push(order);
