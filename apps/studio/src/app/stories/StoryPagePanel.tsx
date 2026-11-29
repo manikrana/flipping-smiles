@@ -409,8 +409,10 @@ When I give you a scene idea, output the scene prompt in the correct format.`;
                 }}
               >
                 <p
-                  className="whitespace-pre-wrap leading-relaxed rounded-2xl px-2.5 py-2"
+                  className="whitespace-pre-wrap leading-relaxed"
                   style={{
+                    padding: "2.5cqh 3cqh",
+                    borderRadius: "2.5cqh",
                     ...textStyleCss,
                     fontSize: `${textStyle.fontSizePct}cqh`,
                     ...(textStyle.textBoxBg !== "none" ? {
@@ -995,8 +997,10 @@ When I give you a scene idea, output the scene prompt in the correct format.`;
                 }}
               >
                 <p
-                  className="whitespace-pre-wrap leading-relaxed rounded-2xl px-2.5 py-2"
+                  className="whitespace-pre-wrap leading-relaxed"
                   style={{
+                    padding: "2.5cqh 3cqh",
+                    borderRadius: "2.5cqh",
                     ...textStyleCss,
                     fontSize: `${textStyle.fontSizePct * 0.45}vh`,
                     ...(textStyle.textBoxBg !== "none" ? {

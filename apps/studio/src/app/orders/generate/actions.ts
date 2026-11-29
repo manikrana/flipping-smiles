@@ -854,6 +854,7 @@ export async function startPageGeneration(orderId: string, resume = false) {
     image_url: string | null;
     text: string;
     scene_prompt: string | null;
+    vertical_align?: "top" | "center" | "bottom" | null;
   };
 
   type OrderWithRelations = {
@@ -885,7 +886,7 @@ export async function startPageGeneration(orderId: string, resume = false) {
       stories (
         id, layout_type, generation_style, text_style, cover_image_url, cover_swap_template_url,
         hero_costume_description_boy, hero_costume_description_girl,
-        story_pages ( id, page_number, image_url, text, scene_prompt )
+        story_pages ( id, page_number, image_url, text, scene_prompt, vertical_align )
       )
     `)
     .eq("id", orderId)
@@ -955,7 +956,7 @@ export async function startPageGeneration(orderId: string, resume = false) {
 
   // ── Step 1: Generate personalised scene per page ──────────────────────────
 
-  const generatedResults: { orderPageId: string; imagePath: string; storyPageText: string }[] = [];
+  const generatedResults: { orderPageId: string; imagePath: string; storyPageText: string; verticalAlign: "top" | "center" | "bottom" }[] = [];
 
   for (const page of pages) {
     const { data: orderPage, error: pageError } = await supabase
@@ -968,7 +969,7 @@ export async function startPageGeneration(orderId: string, resume = false) {
     if (pageError || !orderPage) throw new Error("Could not load a page for generation");
     if (resume && orderPage.generation_status === "done" && orderPage.image_url) {
       if (!orderPage.text_image_url) {
-        generatedResults.push({ orderPageId: orderPage.id, imagePath: orderPage.image_url, storyPageText: page.text });
+        generatedResults.push({ orderPageId: orderPage.id, imagePath: orderPage.image_url, storyPageText: page.text, verticalAlign: page.vertical_align ?? "bottom" });
       }
       continue;
     }
@@ -1010,7 +1011,7 @@ export async function startPageGeneration(orderId: string, resume = false) {
         identity_verified: identityVerified,
       }).eq("id", orderPage.id);
 
-      generatedResults.push({ orderPageId: orderPage.id, imagePath, storyPageText: page.text });
+      generatedResults.push({ orderPageId: orderPage.id, imagePath, storyPageText: page.text, verticalAlign: page.vertical_align ?? "bottom" });
     } catch (err) {
       await supabase.from("order_pages").update({
         generation_status: "failed",
@@ -1069,11 +1070,12 @@ export async function startPageGeneration(orderId: string, resume = false) {
     const fontPath = await resolveFontPath(textStyle.fontFamily);
 
     await Promise.all(
-      generatedResults.map(async ({ orderPageId, imagePath, storyPageText }) => {
+      generatedResults.map(async ({ orderPageId, imagePath, storyPageText, verticalAlign }) => {
         try {
           const signedImageUrl = await signAsset(supabase, imagePath);
           const personalizedText = personalizeText(storyPageText, order.hero_name, order.gender as "boy" | "girl");
-          const composited = await compositeTextOntoImage(signedImageUrl, personalizedText, textStyle, fontPath);
+          // Pass the page's saved position: overlay-layout text was always baked in at the bottom.
+          const composited = await compositeTextOntoImage(signedImageUrl, personalizedText, textStyle, fontPath, verticalAlign);
 
           const storagePath = `order-text-images/${orderPageId}/composited.webp`;
           await supabase.storage.from("assets").upload(storagePath, composited, { contentType: "image/webp", upsert: true });
@@ -1119,7 +1121,7 @@ export async function generateSinglePage(orderId: string, pageNumber: number) {
       text_style: TextStyle | null;
       hero_costume_description_boy: string | null;
       hero_costume_description_girl: string | null;
-      story_pages: { id: string; page_number: number; image_url: string | null; text: string; scene_prompt: string | null }[];
+      story_pages: { id: string; page_number: number; image_url: string | null; text: string; scene_prompt: string | null; vertical_align?: "top" | "center" | "bottom" | null }[];
     } | null;
   };
 
@@ -1131,7 +1133,7 @@ export async function generateSinglePage(orderId: string, pageNumber: number) {
       stories (
         layout_type, generation_style, text_style,
         hero_costume_description_boy, hero_costume_description_girl,
-        story_pages ( id, page_number, image_url, text, scene_prompt )
+        story_pages ( id, page_number, image_url, text, scene_prompt, vertical_align )
       )
     `)
     .eq("id", orderId)
@@ -1206,7 +1208,7 @@ export async function generateSinglePage(orderId: string, pageNumber: number) {
       const fontPath = await resolveFontPath(textStyle.fontFamily);
       const personalizedText = personalizeText(storyPage.text, order.hero_name, order.gender as "boy" | "girl");
       const signedImageUrl = await signAsset(supabase, imagePath);
-      const composited = await compositeTextOntoImage(signedImageUrl, personalizedText, textStyle, fontPath);
+      const composited = await compositeTextOntoImage(signedImageUrl, personalizedText, textStyle, fontPath, storyPage.vertical_align ?? "bottom");
       const storagePath = `order-text-images/${orderPage.id}/composited.webp`;
       await supabase.storage.from("assets").upload(storagePath, composited, { contentType: "image/webp", upsert: true });
       textImagePath = storagePath;

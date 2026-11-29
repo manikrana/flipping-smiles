@@ -18,6 +18,14 @@ const SHIPPING_STATUS_COPY: Record<string, string> = {
 
 const PREVIEW_PAGE_COUNT = 3;
 
+// Paid but not yet printing: the page used to look like an unpaid preview
+// (step 2, regenerate buttons, "Checkout" again).
+function paidStatusCopy(status: string, hero: string): string | null {
+  if (status === "pdf_ready") return `${hero}'s book is ready! Check your email for the download link.`;
+  if (["paid", "generating", "preview_ready"].includes(status)) return `Order confirmed! We're creating ${hero}'s book and will email you when it's ready.`;
+  return null;
+}
+
 export default async function OrderConfirmationPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const supabase = createServerClient();
@@ -71,6 +79,9 @@ export default async function OrderConfirmationPage({ params }: { params: Promis
   const textBgPaths = (storyPages ?? []).map((p) => p.text_bg_url).filter((p): p is string => !!p);
   const signedMap = await signAssets(supabase, [...imagePaths, ...textBgPaths]);
 
+  // Anything past pending_payment has been paid for.
+  const purchased = order.status !== "pending_payment" && order.status !== "canceled";
+
   const existingPages = donePages
     .filter((p): p is typeof p & { image_url: string } => !!p.image_url)
     .map((p) => {
@@ -100,7 +111,7 @@ export default async function OrderConfirmationPage({ params }: { params: Promis
           <Link href={`/books/${story.slug}`} className="text-sm text-ink/40 hover:text-ink transition-colors flex items-center gap-1 shrink-0">
             ← Back to book
           </Link>
-          <WizardProgress current={2} />
+          <WizardProgress current={purchased ? 4 : 2} />
           {/* Spacer keeps the steps centered now that the raw order-id fragment is gone
               (customers see their order number on the confirmation page). */}
           <span className="hidden sm:inline w-[6.5rem] shrink-0" aria-hidden />
@@ -115,13 +126,19 @@ export default async function OrderConfirmationPage({ params }: { params: Promis
           <MagicTitle
             kicker={
               <p className="relative text-sm font-semibold uppercase tracking-wide text-brand-600 mb-2">
-                {existingPages.length > 0 ? `A sneak peek of ${order.hero_name}'s book` : `Creating ${order.hero_name}'s preview…`}
+                {purchased ? `${order.hero_name}'s book` : existingPages.length > 0 ? `A sneak peek of ${order.hero_name}'s book` : `Creating ${order.hero_name}'s preview…`}
               </p>
             }
           >
             {story.title.replace(/{{hero_name}}/g, order.hero_name)}
           </MagicTitle>
         </div>
+
+        {!SHIPPING_STATUS_COPY[order.status] && paidStatusCopy(order.status, order.hero_name) && (
+          <div className="glass rounded-3xl p-5 mb-6 text-center">
+            <p className="font-semibold text-ink">{paidStatusCopy(order.status, order.hero_name)}</p>
+          </div>
+        )}
 
         {SHIPPING_STATUS_COPY[order.status] && (
           <div className="glass rounded-3xl p-5 mb-6 flex items-center justify-between gap-4">
@@ -150,6 +167,7 @@ export default async function OrderConfirmationPage({ params }: { params: Promis
         <PreviewGenerator
           orderId={id}
           existingPages={existingPages}
+          purchased={purchased}
           storyTitle={story.title.replace(/{{hero_name}}/g, order.hero_name)}
           priceUsd={story.price_usd}
           heroName={order.hero_name}
