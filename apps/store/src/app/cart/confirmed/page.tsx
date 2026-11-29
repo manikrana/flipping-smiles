@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { AutoRefresh } from "../../orders/[id]/confirmed/AutoRefresh";
 import { ClearCartCookie } from "./ClearCartCookie";
+import { fillHeroName, sampleHeroName } from "@/lib/heroNames";
 
 export const dynamic = "force-dynamic";
 
@@ -58,7 +59,7 @@ export default async function CartConfirmedPage() {
               const story = o.stories as unknown as { title: string } | null;
               return (
                 <p key={o.id}>
-                  <strong>{o.hero_name}</strong> is about to become the star of <strong>{story?.title ?? "their very own book"}</strong>.
+                  <strong>{o.hero_name}</strong> is about to become the star of <strong>{story?.title ? fillHeroName(story.title, o.hero_name) : "their very own book"}</strong>.
                 </p>
               );
             })}

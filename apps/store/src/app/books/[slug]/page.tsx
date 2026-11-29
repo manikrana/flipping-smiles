@@ -116,7 +116,7 @@ export default async function BookPage({ params }: { params: Promise<{ slug: str
               <span className="text-sm text-ink/40">4.9 · Loved by 500+ families</span>
             </div>
 
-            <p className="text-ink/60 leading-relaxed mb-6">{story.description}</p>
+            <p className="text-ink/60 leading-relaxed mb-6">{fillHeroName(story.description ?? "", sampleHeroName(story))}</p>
 
             <div className="flex items-center gap-2 mb-8">
               <span className="text-2xl font-display font-bold text-ink">${story.price_usd}</span>

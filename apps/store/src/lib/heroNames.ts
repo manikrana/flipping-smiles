@@ -1,3 +1,4 @@
+import { personalizeText } from "@/lib/personalize";
 // Placeholder hero names shown on customer-facing book thumbnails/covers
 // before a real customer name is known (browsing pages -- nobody has entered
 // a child's name yet at that point). {{hero_name}} as literal text reads as
@@ -39,6 +40,9 @@ export function sampleHeroName(
 
 // Titles can carry the name too ("{{hero_name}} and the Night of Christmas
 // Magic"), not just the subtitle; customers must never see the raw token.
-export function fillHeroName(text: string, name: string): string {
-  return text.replace(/{{hero_name}}/g, name);
+// Resolves every placeholder, not just the name: a description like "join
+// {{hero_name}} on {{hero_his}} adventure" must never show a raw token. Browse
+// pages show the boy cover by default, so pronouns default to that variant.
+export function fillHeroName(text: string, name: string, gender: "boy" | "girl" = "boy"): string {
+  return personalizeText(text, name, gender);
 }

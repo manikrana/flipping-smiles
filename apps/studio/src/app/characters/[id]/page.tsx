@@ -62,7 +62,7 @@ export default async function CharacterPage({ params }: { params: Promise<{ id: 
               <span key={s.story_id}>
                 {i > 0 && ", "}
                 <Link href={`/stories/${s.stories?.id}`} className="text-brand-500 hover:underline">
-                  {s.stories?.title}
+                  {s.stories?.title?.replaceAll("{{hero_name}}", "[Child's name]")}
                 </Link>
               </span>
             ))}

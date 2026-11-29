@@ -180,7 +180,7 @@ export default async function AnalyticsPage() {
     const story = storyMap[e.story_id];
     if (!story) continue;
     if (!storyStats[e.story_id]) {
-      storyStats[e.story_id] = { title: story.title, slug: story.slug, views: 0, started: 0, submitted: 0 };
+      storyStats[e.story_id] = { title: story.title.replaceAll("{{hero_name}}", "[Child's name]"), slug: story.slug, views: 0, started: 0, submitted: 0 };
     }
     if (e.event_name === "book_viewed") storyStats[e.story_id].views++;
     if (e.event_name === "order_started") storyStats[e.story_id].started++;
@@ -206,7 +206,7 @@ export default async function AnalyticsPage() {
     if (!story) continue;
     if (!bookGeminiStats[c.story_id]) {
       bookGeminiStats[c.story_id] = {
-        title: story.title,
+        title: story.title.replaceAll("{{hero_name}}", "[Child's name]"),
         total: 0,
         cost: 0,
         orderCount: 0,
