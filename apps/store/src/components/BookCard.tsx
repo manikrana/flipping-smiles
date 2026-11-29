@@ -52,7 +52,7 @@ export function BookCard({ story, companyName }: { story: StoryRow; companyName:
           {fillHeroName(story.title, sampleHeroName(story))}
         </h3>
         <p className="text-ink/50 text-sm leading-relaxed line-clamp-2 mb-4">
-          {story.description}
+          {fillHeroName(story.description ?? "", sampleHeroName(story))}
         </p>
 
         <div className="flex items-center justify-between">

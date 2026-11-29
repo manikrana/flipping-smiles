@@ -7,6 +7,7 @@ import { BookCard } from "@/components/BookCard";
 import { FAQAccordion } from "@/components/FAQAccordion";
 import { HeroTransformation } from "@/components/HeroTransformation";
 import { Wordmark } from "@/components/Wordmark";
+import { fillHeroName, sampleHeroName } from "@/lib/heroNames";
 
 export const dynamic = "force-dynamic";
 
@@ -101,7 +102,7 @@ export default async function HomePage() {
 
   const { data: heroDemoStory } = await supabase
     .from("stories")
-    .select("title, slug")
+    .select("id, title, slug, sample_hero_name")
     .eq("slug", HERO_DEMO_STORY_SLUG)
     .single();
 
@@ -170,7 +171,7 @@ export default async function HomePage() {
               photoUrl={heroPhotoUrl}
               cartoonUrl={heroCartoonUrl}
               sceneUrl={heroSceneUrl}
-              storyTitle={heroDemoStory?.title ?? "Discovering Wonders of India"}
+              storyTitle={heroDemoStory ? fillHeroName(heroDemoStory.title, sampleHeroName(heroDemoStory)) : "Discovering Wonders of India"}
               storySlug={heroDemoStory?.slug ?? HERO_DEMO_STORY_SLUG}
             />
           </div>

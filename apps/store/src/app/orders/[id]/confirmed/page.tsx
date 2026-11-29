@@ -2,6 +2,7 @@ import { createServerClient } from "@/lib/supabase/server";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { AutoRefresh } from "./AutoRefresh";
+import { fillHeroName, sampleHeroName } from "@/lib/heroNames";
 
 export const dynamic = "force-dynamic";
 
@@ -46,7 +47,7 @@ export default async function OrderConfirmedPage({ params }: { params: Promise<{
           <div className="text-6xl">🎉</div>
           <h1 className="text-2xl font-bold text-ink">Order confirmed!</h1>
           <p className="text-sm text-ink/60 leading-relaxed">
-            <strong>{order.hero_name}</strong> is about to become the star of <strong>{story?.title ?? "their very own book"}</strong>.
+            <strong>{order.hero_name}</strong> is about to become the star of <strong>{story?.title ? fillHeroName(story.title, order.hero_name) : "their very own book"}</strong>.
           </p>
           {order.contact_email && (
             <p className="text-xs text-ink/40">
