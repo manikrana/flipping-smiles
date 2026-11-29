@@ -85,8 +85,8 @@ export async function createCartPaymentIntent(): Promise<{ clientSecret: string 
 // Dev/test-mode bypass -- mirrors confirmDummyPayment's guard, fans out
 // across every order in the cart instead of a single order.
 export async function confirmDummyCartPayment(): Promise<void> {
-  if (process.env.STRIPE_SECRET_KEY) {
-    throw new Error("Stripe is configured for this environment — dummy payment is disabled.");
+  if (process.env.NODE_ENV === "production" || process.env.STRIPE_SECRET_KEY) {
+    throw new Error("Simulated payments are only available during local development without Stripe.");
   }
 
   const cartId = await getCartId();

@@ -11,56 +11,6 @@ function getResend(): Resend {
 
 const FROM = "Flipping Smiles <hello@flippingsmiles.com>";
 
-export async function sendOrderConfirmation({
-  to,
-  heroName,
-  bookTitle,
-  orderId,
-}: {
-  to: string;
-  heroName: string;
-  bookTitle: string;
-  orderId: string;
-}) {
-  const orderUrl = `https://flippingsmiles.com/orders/${orderId}`;
-
-  await getResend().emails.send({
-    from: FROM,
-    to,
-    subject: `Your order is confirmed — ${heroName}'s book is on its way!`,
-    html: `
-      <div style="font-family:sans-serif;max-width:480px;margin:0 auto;padding:24px;color:#1a1a1a">
-        <h1 style="font-size:24px;margin:0 0 8px">Order confirmed! 🎉</h1>
-        <p style="color:#555;margin:0 0 24px;line-height:1.6">
-          We're creating <strong>${heroName}</strong>'s personalised copy of <strong>${bookTitle}</strong>.
-          Our team is hand-crafting each page — we'll email you again when it's ready to ship.
-        </p>
-
-        <div style="background:#f9f7f4;border-radius:12px;padding:20px;margin-bottom:24px">
-          <p style="margin:0 0 8px;font-size:13px;color:#888;font-weight:600;text-transform:uppercase;letter-spacing:0.05em">What happens next</p>
-          <ol style="margin:0;padding-left:20px;color:#444;font-size:14px;line-height:2">
-            <li>Our team personalises each page with ${heroName} as the hero</li>
-            <li>We send it to print (estimated 3–5 business days)</li>
-            <li>Your book ships directly to your door</li>
-          </ol>
-        </div>
-
-        <p style="font-size:13px;color:#888;margin:0 0 24px">
-          Order reference: <span style="font-family:monospace;color:#555">${orderId.slice(0, 8).toUpperCase()}</span>
-        </p>
-
-        <a href="${orderUrl}" style="display:inline-block;background:#1a1a1a;color:#fff;text-decoration:none;padding:12px 24px;border-radius:10px;font-weight:600;font-size:14px">
-          View your order →
-        </a>
-
-        <p style="font-size:12px;color:#aaa;margin-top:32px">
-          Questions? Reply to this email or reach us at hello@flippingsmiles.com
-        </p>
-      </div>
-    `,
-  });
-}
-
 export async function sendShippingNotification({
   to,
   heroName,

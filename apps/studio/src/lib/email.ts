@@ -12,6 +12,32 @@ function getResend(): Resend {
 const FROM = "Flipping Smiles <hello@flippingsmiles.com>";
 const ADMIN_EMAIL = "rohit.bhoompally@gmail.com";
 
+export async function sendCustomerBookEmail({
+  to, orderId, heroName, bookTitle, kind, jobId,
+}: {
+  to: string;
+  orderId: string;
+  heroName: string;
+  bookTitle: string;
+  kind: "receipt" | "pdf_email";
+  jobId: string;
+}) {
+  const site = "https://www.flippingsmiles.com";
+  const reference = orderId.slice(0, 8).toUpperCase();
+  const message = kind === "receipt" ? {
+    subject: "Order received — Flipping Smiles",
+    text: `We received your order for ${bookTitle}, starring ${heroName}. We're creating your book now and will email you a download link when it's ready.\n\nOrder reference: ${reference}\nView your order: ${site}/orders/${orderId}`,
+  } : {
+    subject: "Your personalized book is ready — Flipping Smiles",
+    text: `Your personalized copy of ${bookTitle} is ready to download.\n\nDownload your book: ${site}/api/books/download/${jobId}\n\nThis private link is available for 30 days.\nOrder reference: ${reference}`,
+  };
+
+  const { error } = await getResend().emails.send({ from: FROM, to, ...message }, {
+    idempotencyKey: `book-fulfillment/${jobId}`,
+  });
+  if (error) throw new Error(`Resend rejected the email: ${error.name}`);
+}
+
 export async function sendAdminNewOrderNotification({
   orderId,
   heroName,

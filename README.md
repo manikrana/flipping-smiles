@@ -8,6 +8,17 @@ Personalized children's storybook platform. Authors create story templates in St
 
 Install dependencies with `pnpm install`, then start the apps with `pnpm dev`.
 
+## Paid order delivery
+
+Stripe payment confirmation records the order and queues a receipt and full-book generation in the same database transaction. Studio sends the receipt and builds the book independently. Final PDF export, including Studio's manual export, queues the download email after the PDF is saved. The email link is valid for 30 days and exchanges its private token for a five-minute Storage download. Review PDFs use a separate path. Sending a printed book to Gelato remains an operator action.
+
+Production setup:
+
+1. Apply `supabase/migrations/0071_order_fulfillment_jobs.sql` to the existing Supabase project before deploying the updated Store and Studio.
+2. Configure Store's Stripe keys and verify the `payment_intent.succeeded` webhook at `https://www.flippingsmiles.com/api/webhooks/stripe`. Use the same `FULFILLMENT_WEBHOOK_SECRET` in Store and Studio. Set Store's `STUDIO_APP_URL` to Studio's private HTTP URL and listening port. Configure `RESEND_API_KEY` and the existing generation credentials in Studio.
+3. Add a separate Railway cron service from the same repo and production environment. Keep the repo root, set the start command to `node scripts/run-order-fulfillment.mjs` and the schedule to `*/5 * * * *`. Give this service the same `STUDIO_APP_URL` and `FULFILLMENT_WEBHOOK_SECRET`. The cron wakes Studio to pick up missed, interrupted, or manually queued jobs. [Railway cron documentation](https://docs.railway.com/cron-jobs)
+4. Verify a Stripe test-mode order with a test recipient and test book. Check receipt arrival, the final PDF and download, and the absence of a duplicate send after retrying the webhook. Inspect `order_fulfillment_jobs` for job status, attempts, and terminal errors. Investigate a terminal generation failure in Studio before retrying, and check Resend for prior acceptance before replaying a terminal email job.
+
 ---
 
 ## Monorepo structure

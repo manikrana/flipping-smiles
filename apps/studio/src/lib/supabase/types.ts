@@ -1,3 +1,16 @@
+export type FulfillmentJob = {
+  id: string;
+  order_id: string;
+  kind: "receipt" | "generate" | "pdf_email";
+  attempts: number;
+  available_at: string;
+  lease_until: string | null;
+  completed_at: string | null;
+  failed_at: string | null;
+  last_error: string | null;
+  created_at: string;
+};
+
 export type BrandSettingsRow = {
   id: string;
   company_name: string | null;
@@ -305,6 +318,12 @@ export const DEFAULT_TEXT_STYLE: TextStyle = {
 export type Database = {
   public: {
     Tables: {
+      order_fulfillment_jobs: {
+        Row: FulfillmentJob;
+        Insert: never;
+        Update: Partial<FulfillmentJob>;
+        Relationships: [];
+      };
       stories: {
         Row: StoryRow_;
         Insert: Pick<StoryRow_, "title" | "slug" | "description" | "age_min" | "age_max" | "price_usd" | "languages"> & {
@@ -473,7 +492,16 @@ export type Database = {
       };
     };
     Views: Record<string, never>;
-    Functions: Record<string, never>;
+    Functions: {
+      claim_order_fulfillment_job: {
+        Args: { p_kind: FulfillmentJob["kind"]; p_order_id?: string };
+        Returns: FulfillmentJob[];
+      };
+      record_order_pdf: {
+        Args: { p_order_id: string; p_path: string; p_page_count: number };
+        Returns: boolean;
+      };
+    };
   };
 };
 

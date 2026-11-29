@@ -243,7 +243,10 @@ export type Database = {
       };
     };
     Views: { [_ in never]: never };
-    Functions: { [_ in never]: never };
+    Functions: {
+      mark_order_paid_and_enqueue: { Args: { p_order_id: string }; Returns: boolean };
+      get_order_pdf_download: { Args: { p_token: string }; Returns: string | null };
+    };
     Enums: { [_ in never]: never };
     CompositeTypes: { [_ in never]: never };
   };

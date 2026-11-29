@@ -4,6 +4,10 @@ import type { NextRequest } from "next/server";
 const COOKIE = "flippingsmiles_unlocked";
 
 export function middleware(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+  if (pathname === "/api/webhooks/stripe" || /^\/api\/books\/download\/[^/]+$/.test(pathname)) {
+    return NextResponse.next();
+  }
   const password = process.env.SITE_PASSWORD;
 
   // If no password is configured, site is open

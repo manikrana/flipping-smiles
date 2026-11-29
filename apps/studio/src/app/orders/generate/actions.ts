@@ -845,7 +845,7 @@ async function getOrCreateCostumedSheet(
 
 // ── Public server actions ─────────────────────────────────────────────────────
 
-export async function startPageGeneration(orderId: string) {
+export async function startPageGeneration(orderId: string, resume = false) {
   const supabase = createServerClient();
 
   type StoryPage = {
@@ -861,6 +861,7 @@ export async function startPageGeneration(orderId: string) {
     hero_name: string;
     gender: string;
     child_age: number | null;
+    cover_image_url: string | null;
     costumed_sheet_url: string | null;
     characters: { sheet_url: string | null; cartoon_image_url: string | null } | null;
     stories: {
@@ -879,7 +880,7 @@ export async function startPageGeneration(orderId: string) {
   const { data: rawOrder, error } = await supabase
     .from("orders")
     .select(`
-      id, hero_name, gender, child_age, costumed_sheet_url,
+      id, hero_name, gender, child_age, costumed_sheet_url, cover_image_url,
       characters ( sheet_url, cartoon_image_url ),
       stories (
         id, layout_type, generation_style, text_style, cover_image_url, cover_swap_template_url,
@@ -915,9 +916,11 @@ export async function startPageGeneration(orderId: string) {
   const characterSheetPathForSwap = costumedSheetPath ?? characterImagePath;
   const headSheetPath = await getOrCreateHeadSheet(supabase, orderId);
 
-  // Reset order_pages
-  await supabase.from("order_pages").delete().eq("order_id", orderId);
-  await supabase.from("order_pages").insert(
+  if (!resume) {
+    const { error: deleteError } = await supabase.from("order_pages").delete().eq("order_id", orderId);
+    if (deleteError) throw new Error(deleteError.message);
+  }
+  const { error: initError } = await supabase.from("order_pages").upsert(
     pages.map((p) => ({
       order_id: orderId,
       page_number: p.page_number,
@@ -931,10 +934,13 @@ export async function startPageGeneration(orderId: string) {
       upscale_job_id: null,
       error_message: null,
       identity_verified: null,
-    }))
+    })),
+    { onConflict: "order_id,page_number", ignoreDuplicates: true }
   );
+  if (initError) throw new Error(initError.message);
 
-  await supabase.from("orders").update({ status: "generating" }).eq("id", orderId);
+  const { error: statusError } = await supabase.from("orders").update({ status: "generating" }).eq("id", orderId);
+  if (statusError) throw new Error(statusError.message);
   revalidatePath("/orders");
 
   // Batch-fetch this band's variant for every page in one query rather than
@@ -952,14 +958,20 @@ export async function startPageGeneration(orderId: string) {
   const generatedResults: { orderPageId: string; imagePath: string; storyPageText: string }[] = [];
 
   for (const page of pages) {
-    const { data: orderPage } = await supabase
+    const { data: orderPage, error: pageError } = await supabase
       .from("order_pages")
-      .select("id")
+      .select("id, generation_status, image_url, text_image_url")
       .eq("order_id", orderId)
       .eq("page_number", page.page_number)
       .single();
 
-    if (!orderPage) continue;
+    if (pageError || !orderPage) throw new Error("Could not load a page for generation");
+    if (resume && orderPage.generation_status === "done" && orderPage.image_url) {
+      if (!orderPage.text_image_url) {
+        generatedResults.push({ orderPageId: orderPage.id, imagePath: orderPage.image_url, storyPageText: page.text });
+      }
+      continue;
+    }
 
     try {
       const scenePath = pageVariantMap.get(page.id) ?? page.image_url;
@@ -994,6 +1006,7 @@ export async function startPageGeneration(orderId: string) {
         image_url: imagePath,
         upscaled_image_url: imagePath,
         generation_status: "done",
+        error_message: null,
         identity_verified: identityVerified,
       }).eq("id", orderPage.id);
 
@@ -1022,7 +1035,7 @@ export async function startPageGeneration(orderId: string) {
   }
   const storyCoverPath = coverVariantUrl ?? story?.cover_swap_template_url ?? story?.cover_image_url;
 
-  if (storyCoverPath) {
+  if (storyCoverPath && !(resume && order.cover_image_url)) {
     try {
       const { path: coverPath, identityVerified } = await generateOrderScene(
         supabase,
@@ -1074,12 +1087,14 @@ export async function startPageGeneration(orderId: string) {
 
   // ── Step 3: Mark order status ─────────────────────────────────────────────
 
-  const { data: finalPages } = await supabase
+  const { data: finalPages, error: finalPagesError } = await supabase
     .from("order_pages")
-    .select("generation_status")
+    .select("generation_status, image_url")
     .eq("order_id", orderId);
 
-  const allDone = finalPages?.every((p: { generation_status: string }) => p.generation_status === "done");
+  if (finalPagesError) throw new Error(finalPagesError.message);
+  const allDone = finalPages?.length === pages.length &&
+    finalPages.every((p) => p.generation_status === "done" && Boolean(p.image_url));
   await supabase.from("orders")
     .update({ status: allDone ? "preview_ready" : "generating" })
     .eq("id", orderId);
@@ -1429,7 +1444,7 @@ export async function generateOrderPdf(orderId: string, includeReview = false): 
   const { data: rawOrder, error } = await supabase
     .from("orders")
     .select(`
-      id, hero_name, gender, cover_image_url,
+      id, hero_name, gender, cover_image_url, status,
       characters ( source_image_url, cartoon_image_url, sheet_url ),
       stories (
         id, title, layout_type, cover_layout, text_style, text_panel_bg,
@@ -1439,7 +1454,7 @@ export async function generateOrderPdf(orderId: string, includeReview = false): 
         story_pages ( page_number, text, text_bg_url, vertical_align ),
         story_cast ( sort_order, cast_characters ( id, name, reference_url ) )
       ),
-      order_pages ( page_number, image_url, text_image_url )
+      order_pages ( page_number, image_url, text_image_url, generation_status )
     `)
     .eq("id", orderId)
     .single();
@@ -1453,7 +1468,23 @@ export async function generateOrderPdf(orderId: string, includeReview = false): 
 
   // Collect all asset paths and sign them in bulk
   const storyPages: import("@/lib/supabase/types").StoryPageRow[] = story.story_pages ?? [];
-  const orderPages: { page_number: number; image_url: string | null; text_image_url: string | null }[] = order.order_pages ?? [];
+  const orderPages: {
+    page_number: number;
+    image_url: string | null;
+    text_image_url: string | null;
+    generation_status: string;
+  }[] = order.order_pages ?? [];
+  if (!includeReview) {
+    if (!["paid", "generating", "preview_ready", "pdf_ready"].includes(order.status)) {
+      throw new Error("This order is not eligible for a final PDF");
+    }
+    const readyPages = new Set(orderPages
+      .filter((page) => page.generation_status === "done" && page.image_url)
+      .map((page) => page.page_number));
+    if (!storyPages.length || !storyPages.every((page) => readyPages.has(page.page_number))) {
+      throw new Error("Generate all book pages before exporting the final PDF");
+    }
+  }
   const char = order.characters;
 
   // resolveStoragePath is a no-op for already-bare paths — cheap safety net
@@ -1573,20 +1604,25 @@ export async function generateOrderPdf(orderId: string, includeReview = false): 
 
   const pdfBuffer = await generatePdf({ pages: [...reviewPages, ...pageList] });
 
-  const storagePath = `order-pdfs/${orderId}/book.pdf`;
+  const storagePath = `order-pdfs/${orderId}/${includeReview ? "review.pdf" : "book.pdf"}`;
   const { error: uploadError } = await supabase.storage
     .from("assets")
     .upload(storagePath, pdfBuffer, { contentType: "application/pdf", upsert: true });
   if (uploadError) throw new Error(`PDF upload failed: ${uploadError.message}`);
 
-  const pdfSignedUrl = await signAsset(supabase, storagePath);
+  if (includeReview) return signAsset(supabase, storagePath);
   // Gelato's pagesCount means inner pages only -- excludes the cover spread,
   // the two blank endpaper leaves, and any review pages.
   const pdfPageCount = pageList.filter((p) => p.kind !== "cover" && p.kind !== "endpaper").length;
-  await supabase.from("orders").update({ status: "pdf_ready", pdf_url: storagePath, pdf_page_count: pdfPageCount }).eq("id", orderId);
+  const { data: recorded, error: recordError } = await supabase.rpc("record_order_pdf", {
+    p_order_id: orderId, p_path: storagePath, p_page_count: pdfPageCount,
+  });
+  if (recordError || !recorded) {
+    throw new Error(recordError?.message ?? "Order is no longer eligible for a final PDF");
+  }
   revalidatePath("/orders");
 
-  return pdfSignedUrl;
+  return signAsset(supabase, storagePath);
 }
 
 // Recovery path for an order stuck with bad/broken pages (e.g. generated

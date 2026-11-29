@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { after } from "next/server";
-import { startPageGeneration, generateOrderPdf } from "@/app/orders/generate/actions";
-import { createServerClient } from "@/lib/supabase/server";
+import { timingSafeEqual } from "node:crypto";
+import { runFulfillmentJobs } from "@/lib/orderFulfillment";
 
 // Called server-to-server by the storefront's Stripe webhook once an order is
 // paid. Authenticated with a shared secret (not the Studio site-password
@@ -9,26 +9,25 @@ import { createServerClient } from "@/lib/supabase/server";
 // generation + PDF build in the background so the caller isn't stuck holding
 // a connection open for the full pipeline.
 export async function POST(req: NextRequest) {
-  const secret = req.headers.get("x-fulfillment-secret");
-  if (!process.env.FULFILLMENT_WEBHOOK_SECRET || secret !== process.env.FULFILLMENT_WEBHOOK_SECRET) {
+  const expected = Buffer.from(process.env.FULFILLMENT_WEBHOOK_SECRET ?? "");
+  const supplied = Buffer.from(req.headers.get("x-fulfillment-secret") ?? "");
+  if (!expected.length || supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 
-  const { orderId } = await req.json();
-  if (!orderId) return NextResponse.json({ error: "orderId required" }, { status: 400 });
+  const payload: unknown = await req.json().catch(() => null);
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
+  }
+  const orderId = "orderId" in payload ? payload.orderId : undefined;
+  if (orderId !== undefined && (typeof orderId !== "string" ||
+    !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(orderId))) {
+    return NextResponse.json({ error: "Invalid orderId" }, { status: 400 });
+  }
 
   after(async () => {
     try {
-      await startPageGeneration(orderId);
-
-      // Only auto-build the PDF if every page actually made it — if some
-      // pages failed, the order stays at "generating" so an admin can see
-      // and retry the failed pages before a PDF is ever built.
-      const supabase = createServerClient();
-      const { data: order } = await supabase.from("orders").select("status").eq("id", orderId).single();
-      if (order?.status === "preview_ready") {
-        await generateOrderPdf(orderId);
-      }
+      await runFulfillmentJobs(orderId);
     } catch (err) {
       console.error(`[fulfillment/start] order ${orderId} failed:`, err);
     }

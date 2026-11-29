@@ -77,8 +77,8 @@ export async function createPaymentIntent(orderId: string): Promise<{ clientSecr
 // Refuses to run at all if Stripe IS configured, so it can never be used to
 // dodge a real charge in an environment that's actually wired up.
 export async function confirmDummyPayment(orderId: string): Promise<void> {
-  if (process.env.STRIPE_SECRET_KEY) {
-    throw new Error("Stripe is configured for this environment — dummy payment is disabled.");
+  if (process.env.NODE_ENV === "production" || process.env.STRIPE_SECRET_KEY) {
+    throw new Error("Simulated payments are only available during local development without Stripe.");
   }
 
   const ok = await markOrderPaidAndFulfill(orderId);
