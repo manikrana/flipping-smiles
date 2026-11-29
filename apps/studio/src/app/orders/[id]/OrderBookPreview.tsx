@@ -322,7 +322,7 @@ function PageContent({
     return (
       <div className="w-full h-full relative" style={{ containerType: "size" }}>
         <img src={displayUrl} alt={`Page ${pg.storyPage.page_number} text`} className="w-full h-full object-cover" style={{ objectPosition: objPos }} />
-        <div className="absolute inset-0 flex justify-center text-center" style={{ paddingInline: "10cqw", ...textBoxPlacement(pg.storyPage.vertical_align) }}>
+        <div className="absolute inset-0 flex justify-center text-center" style={{ paddingInline: "6cqw", ...textBoxPlacement(pg.storyPage.vertical_align) }}>
           <p
             className="whitespace-pre-wrap leading-relaxed"
             style={{

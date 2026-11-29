@@ -256,11 +256,11 @@ function PageRenderer({
     return (
       <div className="w-full h-full relative" style={{ containerType: "size" }}>
         <img src={spreadUrl} alt={`Page ${pg.page.page_number} text`} className="w-full h-full object-cover" style={{ objectPosition: objPos }} />
-        {/* paddingInline matches renderSpreadTextPage's real paddingX (10% of
+        {/* Box may reach 6% from each side, where renderSpreadTextPage draws its pill (text at 10% + 4% pill padding). Was 10cqw: the box sat narrower than print. (Old note: paddingX 10% of
             width) exactly -- a fixed Tailwind px-8 here made the preview's
             margins look nothing like the actual print output, which scales
             proportionally with the page's real ~2433px resolution. */}
-        <div className="absolute inset-0 flex justify-center text-center" style={{ paddingInline: "10cqw", alignItems: alignItemsFor(pg.page.vertical_align), ...blockInset(pg.page.vertical_align, 8) }}>
+        <div className="absolute inset-0 flex justify-center text-center" style={{ paddingInline: "6cqw", alignItems: alignItemsFor(pg.page.vertical_align), ...blockInset(pg.page.vertical_align, 8) }}>
           <p
             className="whitespace-pre-wrap leading-relaxed"
             style={{

@@ -141,7 +141,7 @@ function PreviewContent({
         <>
           <TrackedImage context="order_page_preview" orderId={orderId} src={imageUrl} alt={`Preview ${index + 1}`} className="w-full h-full object-cover" />
           <div
-            className="absolute flex justify-center px-[4%] text-center"
+            className="absolute flex justify-center px-[3%] text-center"
             style={{
               ...(spreadTextSide(layoutType) === "left" ? { left: 0, right: "50%" } : { left: "50%", right: 0 }),
               // Mirrors the studio preview and print composite: top/bottom sit 8% in from the edge.
