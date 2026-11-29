@@ -1,4 +1,5 @@
 import { Resend } from "resend";
+import { renderOrderReceipt } from "./orderReceipt";
 
 // Lazy so importing this module doesn't throw at build/import time when
 // RESEND_API_KEY isn't set (Next collects route data at build time, which
@@ -24,10 +25,7 @@ export async function sendCustomerBookEmail({
 }) {
   const site = "https://www.flippingsmiles.com";
   const reference = orderId.slice(0, 8).toUpperCase();
-  const message = kind === "receipt" ? {
-    subject: "Order received — Flipping Smiles",
-    text: `We received your order for ${bookTitle}, starring ${heroName}. We're creating your book now and will email you a download link when it's ready.\n\nOrder reference: ${reference}\nView your order: ${site}/orders/${orderId}`,
-  } : {
+  const message = kind === "receipt" ? renderOrderReceipt({ orderId, heroName, bookTitle }) : {
     subject: "Your personalized book is ready — Flipping Smiles",
     text: `Your personalized copy of ${bookTitle} is ready to download.\n\nDownload your book: ${site}/api/books/download/${jobId}\n\nThis private link is available for 30 days.\nOrder reference: ${reference}`,
   };
