@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, type CSSProperties } from "react";
 import { panelBgStyle } from "@/lib/textPanelBg";
 import { computeCoverZones } from "@/lib/coverZones";
 import { getCoverPreviewData, type CoverPreviewData } from "./book/actions";
@@ -23,8 +23,15 @@ const FALLBACK_SPREAD_ASPECT = "2 / 1"; // used until the live Gelato cover geom
 // actually controls vertical position (alignItems, not justifyContent) --
 // mirrors renderSpreadTextPage/renderTextSplitPage's blockTop logic so the
 // preview matches what the real PDF now does for each setting.
+// No saved value means bottom (the DB column default, and what the store and
+// PDF use); this used to fall back to centre, so the editor disagreed.
 function alignItemsFor(v: "top" | "center" | "bottom" | null | undefined): "flex-start" | "center" | "flex-end" {
-  return v === "top" ? "flex-start" : v === "bottom" ? "flex-end" : "center";
+  return v === "top" ? "flex-start" : v === "center" ? "center" : "flex-end";
+}
+// Gap between the text box and the top/bottom page edge: 8% for the frosted
+// box on spreads, 6% for split text pages (matching the PDF renderers).
+function blockInset(v: "top" | "center" | "bottom" | null | undefined, pct: number): CSSProperties {
+  return v === "center" ? {} : { paddingBlock: `${pct}cqh` };
 }
 
 function personalizeForPreview(text: string, gender: "boy" | "girl"): string {
@@ -253,7 +260,7 @@ function PageRenderer({
             width) exactly -- a fixed Tailwind px-8 here made the preview's
             margins look nothing like the actual print output, which scales
             proportionally with the page's real ~2433px resolution. */}
-        <div className="absolute inset-0 flex justify-center text-center" style={{ paddingInline: "10cqw", alignItems: alignItemsFor(pg.page.vertical_align) }}>
+        <div className="absolute inset-0 flex justify-center text-center" style={{ paddingInline: "10cqw", alignItems: alignItemsFor(pg.page.vertical_align), ...blockInset(pg.page.vertical_align, 8) }}>
           <p
             className="whitespace-pre-wrap leading-relaxed"
             style={{
@@ -283,7 +290,7 @@ function PageRenderer({
   if (pg.kind === "story-text") {
     // paddingInline matches renderTextSplitPage's real paddingX (10% of width).
     return (
-      <div className="w-full h-full flex justify-center text-center" style={{ containerType: "size", paddingInline: "10cqw", alignItems: alignItemsFor(pg.page.vertical_align), ...panelBgStyle(panelBg, pg.page.text_bg_url) }}>
+      <div className="w-full h-full flex justify-center text-center" style={{ containerType: "size", paddingInline: "10cqw", alignItems: alignItemsFor(pg.page.vertical_align), ...blockInset(pg.page.vertical_align, 6), ...panelBgStyle(panelBg, pg.page.text_bg_url) }}>
         <p className="whitespace-pre-wrap leading-relaxed"
           style={{ fontFamily: textStyle.fontFamily, fontSize: `${textStyle.fontSizePct}cqh`, color: textStyle.color, fontStyle: textStyle.italic ? "italic" : "normal", textAlign: textStyle.alignment }}>
           {personalizeForPreview(pg.page.text, gender)}

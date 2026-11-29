@@ -824,17 +824,20 @@ export async function renderSpreadTextPage(
   // pattern -- this function previously always centered regardless of the
   // page's own vertical_align setting, so the admin's top/center/bottom
   // choice never had any effect on the actual printed PDF for spread layouts.
-  const vMargin = Math.round(height * 0.06);
-  const blockTop = verticalAlign === "top" ? vMargin
+  // Frosted box edge sits 8% in from the top/bottom page edge -- the same
+  // rule as the store and studio previews (it used to be the TEXT that sat 6%
+  // in, leaving the box only ~3% from the edge, so print and previews differed).
+  const pillPadX = Math.round(width * 0.04);
+  const pillPadY = Math.round(height * 0.03);
+  const boxInset = Math.round(height * 0.08);
+  const blockTop = verticalAlign === "top" ? boxInset + pillPadY
     : verticalAlign === "center" ? Math.round((height - totalH) / 2)
-    : height - vMargin - totalH;
+    : height - boxInset - pillPadY - totalH;
   const startY = blockTop + fontSize;
   const textAnchor = textStyle.alignment === "left" ? "start" : textStyle.alignment === "right" ? "end" : "middle";
   const textX = textStyle.alignment === "left" ? paddingX : textStyle.alignment === "right" ? width - paddingX : width / 2;
 
   // Frosted pill background behind the text block
-  const pillPadX = Math.round(width * 0.04);
-  const pillPadY = Math.round(height * 0.03);
   const pillX = textStyle.alignment === "left" ? paddingX - pillPadX
     : textStyle.alignment === "right" ? width - paddingX - Math.round(availableWidth * 0.9) - pillPadX
     : Math.round(width / 2 - availableWidth / 2) - pillPadX;

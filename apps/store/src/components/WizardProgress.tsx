@@ -1,11 +1,12 @@
 const STEPS = ["Personalize", "Preview", "Checkout"];
 
-export function WizardProgress({ current }: { current: 1 | 2 | 3 }) {
+// current 4 = every step done (order paid).
+export function WizardProgress({ current }: { current: 1 | 2 | 3 | 4 }) {
   return (
     <div className="flex items-center">
       {/* Mobile: compact "step X of 3" */}
       <span className="sm:hidden text-xs font-semibold text-ink/50">
-        Step {current} of {STEPS.length}
+        {current > STEPS.length ? "Order placed ✓" : `Step ${current} of ${STEPS.length}`}
       </span>
 
       {/* Desktop: full step labels */}

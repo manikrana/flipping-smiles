@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition, useEffect } from "react";
+import { useState, useTransition, useEffect, type CSSProperties } from "react";
 import { sendToPrint } from "./actions";
 import { regenerateOrderCover, generateOrderPdf, generateSinglePage, regenerateEntireBook, reverifyPageIdentity } from "../generate/actions";
 import { GOOGLE_FONTS_URL } from "@/lib/fonts";
@@ -56,6 +56,16 @@ type Spread = { left: SpreadPage; right: SpreadPage | null; exterior?: boolean }
 // hero_name swap, leaving {{hero_his}}/{{hero_he}}/etc. placeholders shown
 // raw and unresolved whenever a page's identity-fill retries were exhausted
 // (the "Unverified identity" case), confirmed on a real order.
+// Text-box position, shared rule (store preview, studio previews, PDF): the
+// page's saved vertical_align, defaulting to bottom like the DB column; the
+// box sits 8% in from the top/bottom edge. This preview ignored the setting
+// and always centred, so it disagreed with the store and the printed book.
+function textBoxPlacement(v: "top" | "center" | "bottom" | null | undefined): CSSProperties {
+  return v === "top" ? { alignItems: "flex-start", paddingBlock: "8cqh" }
+    : v === "center" ? { alignItems: "center" }
+    : { alignItems: "flex-end", paddingBlock: "8cqh" };
+}
+
 function sub(text: string, heroName: string, gender: "boy" | "girl"): string {
   const he = gender === "girl" ? "she" : "he";
   const him = gender === "girl" ? "her" : "him";
@@ -273,8 +283,8 @@ function PageContent({
   if (pg.kind === "story-text") {
     return (
       <div
-        className="w-full h-full flex items-center justify-center px-8 text-center"
-        style={{ containerType: "size", ...panelBgStyle(panelBg, pg.storyPage.text_bg_url) }}
+        className="w-full h-full flex justify-center text-center"
+        style={{ containerType: "size", paddingInline: "10cqw", ...textBoxPlacement(pg.storyPage.vertical_align), ...(pg.storyPage.vertical_align === "center" ? {} : { paddingBlock: "6cqh" }), ...panelBgStyle(panelBg, pg.storyPage.text_bg_url) }}
       >
         <p
           className="whitespace-pre-wrap leading-relaxed"
@@ -312,7 +322,7 @@ function PageContent({
     return (
       <div className="w-full h-full relative" style={{ containerType: "size" }}>
         <img src={displayUrl} alt={`Page ${pg.storyPage.page_number} text`} className="w-full h-full object-cover" style={{ objectPosition: objPos }} />
-        <div className="absolute inset-0 flex items-center justify-center px-8 text-center">
+        <div className="absolute inset-0 flex justify-center text-center" style={{ paddingInline: "10cqw", ...textBoxPlacement(pg.storyPage.vertical_align) }}>
           <p
             className="whitespace-pre-wrap leading-relaxed"
             style={{

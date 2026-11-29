@@ -177,7 +177,8 @@ function PreviewContent({
           <TrackedImage context="order_page_preview" orderId={orderId} src={imageUrl} alt={`Preview ${index + 1}`} className="w-full h-full object-cover" />
           <div
             className="absolute left-0 right-0"
-            style={{ height: "25%", bottom: "4%", backgroundColor: `rgba(${hexToRgb(textStyle.bgColor)}, ${textStyle.bgOpacity})`, containerType: "size" }}
+            // Same top/centre/bottom placement as composite.ts buildSvgOverlay (4% margin).
+            style={{ height: "25%", ...(verticalAlign === "top" ? { top: "4%" } : verticalAlign === "center" ? { top: "37.5%" } : { bottom: "4%" }), backgroundColor: `rgba(${hexToRgb(textStyle.bgColor)}, ${textStyle.bgOpacity})`, containerType: "size" }}
           >
             <div className="w-full h-full flex items-center justify-center" style={{ paddingLeft: "3%", paddingRight: "3%", paddingTop: "6cqh", paddingBottom: "6cqh", boxSizing: "border-box" }}>
               <p className="whitespace-pre-wrap leading-relaxed" style={textParagraphStyle}>{text}</p>
@@ -355,6 +356,7 @@ function PreviewSlot({
 export function PreviewGenerator({
   orderId,
   existingPages,
+  purchased = false,
   storyTitle,
   priceUsd,
   heroName,
@@ -365,6 +367,9 @@ export function PreviewGenerator({
 }: {
   orderId: string;
   existingPages: PreviewPage[];
+  // Order already paid: show the pages, but no regenerate, checkout or
+  // "try a different photo" (a paid order offered "Checkout" again).
+  purchased?: boolean;
   storyTitle: string;
   priceUsd: number;
   heroName: string;
@@ -591,7 +596,7 @@ export function PreviewGenerator({
                 phraseIndex={globalPhraseIndex}
                 history={isReal ? slot.history : []}
                 currentIndex={isReal ? slot.currentIndex : 0}
-                canRegen={isReal && !slot.generating && slot.regensUsed < MAX_REGEN_PER_SLOT}
+                canRegen={!purchased && isReal && !slot.generating && slot.regensUsed < MAX_REGEN_PER_SLOT}
                 regensLeft={isReal ? MAX_REGEN_PER_SLOT - slot.regensUsed : 0}
                 layoutType={layoutType}
                 onRegen={() => regenSlot(i)}
@@ -628,8 +633,8 @@ export function PreviewGenerator({
         </div>
       )}
 
-      {/* CTA — shown when all done */}
-      {allDone && (
+      {/* CTA — shown when all done, only before the order is paid */}
+      {allDone && !purchased && (
         <>
           <div className="flex items-center justify-center gap-3">
             <button
