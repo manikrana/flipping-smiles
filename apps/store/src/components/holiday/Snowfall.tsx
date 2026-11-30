@@ -59,7 +59,13 @@ export function Snowfall() {
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    // Phones and tablets: fewer flakes, lower canvas resolution and ~30fps
+    // instead of 60, to keep the snow light on battery and slower GPUs.
+    const mobile = window.matchMedia("(max-width: 767px), (pointer: coarse)").matches;
+    const dpr = Math.min(window.devicePixelRatio || 1, mobile ? 1.5 : 2);
+    const frameMs = mobile ? 1000 / 30 : 0;
+    const speed = mobile ? 2 : 1; // half the frames, so move twice as far per frame
+    let last = 0;
     const sprites = SIZES.map((s) => makeSprite(s, dpr));
     let W = 0;
     let H = 0;
@@ -90,16 +96,21 @@ export function Snowfall() {
     };
 
     resize();
-    const flakes: Flake[] = Array.from({ length: W < 640 ? 28 : 50 }, () => spawn({}, false));
+    const flakes: Flake[] = Array.from({ length: mobile ? 18 : 50 }, () => spawn({}, false));
 
-    const draw = () => {
+    const draw = (now = 0) => {
+      if (frameMs && now && now - last < frameMs) {
+        raf = requestAnimationFrame(draw);
+        return;
+      }
+      last = now;
       ctx.clearRect(0, 0, W, H);
       for (const f of flakes) {
         if (!reduce) {
-          f.y += f.vy;
-          f.w += 0.01;
-          f.x += Math.sin(f.w) * 0.35;
-          f.r += f.vr;
+          f.y += f.vy * speed;
+          f.w += 0.01 * speed;
+          f.x += Math.sin(f.w) * 0.35 * speed;
+          f.r += f.vr * speed;
           if (f.y > H + f.z) spawn(f, true);
         }
         ctx.save();

@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { Fraunces, DM_Sans, Grand_Hotel } from "next/font/google";
 import "./globals.css";
 import "./holiday.css";
-import { FeedbackWidget } from "@/components/FeedbackWidget";
 import { Nav } from "@/components/Nav";
 import { Footer } from "@/components/Footer";
 import { PageViewTracker } from "@/components/PageViewTracker";
@@ -70,7 +69,6 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <Nav cartCount={cartCount} cartTotal={cartTotal} />
         <main>{children}</main>
         <Footer />
-        <FeedbackWidget />
       </body>
     </html>
   );

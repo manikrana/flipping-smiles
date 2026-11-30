@@ -29,7 +29,7 @@ export function HolidayHeroBook({
   overlay: FrontCoverOverlayProps;
 }) {
   return (
-    <div className="relative w-full max-w-[270px] sm:max-w-[340px] mx-auto mt-6 mb-12 lg:my-0">
+    <div className="relative w-full max-w-[270px] sm:max-w-[340px] mx-auto mt-14 mb-16 sm:mt-10 sm:mb-12 lg:my-0">
       <Link href={`/books/${storySlug}`} className="group block" aria-label={`See ${storyTitle}`}>
         <div className="fs-book-stage relative aspect-square">
           <div className="fs-book">
