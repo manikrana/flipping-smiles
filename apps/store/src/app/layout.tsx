@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { Fraunces, DM_Sans, Grand_Hotel } from "next/font/google";
 import "./globals.css";
 import "./holiday.css";
+import { HOLIDAY_MODE } from "@/lib/holiday";
+import { SiteSnowfall } from "@/components/holiday/SiteSnowfall";
 import { Nav } from "@/components/Nav";
 import { Footer } from "@/components/Footer";
 import { PageViewTracker } from "@/components/PageViewTracker";
@@ -64,8 +66,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             here instead, same as apps/studio does. */}
         <link rel="stylesheet" href={GOOGLE_FONTS_URL} />
       </head>
-      <body className="min-h-screen bg-cream text-ink antialiased font-sans">
+      <body className={`min-h-screen bg-cream text-ink antialiased font-sans${HOLIDAY_MODE ? " fs-holiday" : ""}`}>
         <PageViewTracker />
+        {HOLIDAY_MODE && <SiteSnowfall />}
         <Nav cartCount={cartCount} cartTotal={cartTotal} />
         <main>{children}</main>
         <Footer />

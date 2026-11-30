@@ -24,5 +24,7 @@ export function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|brand/|favicon\\.ico|unlock).*)"],
+  // brand/ and holiday/ are public images; the image optimizer fetches them
+  // server-side without the unlock cookie, so they must skip the gate.
+  matcher: ["/((?!_next/static|_next/image|brand/|holiday/|favicon\\.ico|unlock).*)"],
 };

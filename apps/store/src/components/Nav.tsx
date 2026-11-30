@@ -3,7 +3,6 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { usePathname } from "next/navigation";
 import { HOLIDAY_MODE } from "@/lib/holiday";
 import { StringLights } from "./holiday/StringLights";
 import { SantaHat } from "./holiday/Decorations";
@@ -19,9 +18,8 @@ const links = [
 export function Nav({ cartCount = 0, cartTotal = 0 }: { cartCount?: number; cartTotal?: number }) {
   const [scrolled, setScrolled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  // Holiday homepage only: string lights under the pill + Santa hat on the logo.
-  const pathname = usePathname();
-  const festive = HOLIDAY_MODE && pathname === "/";
+  // Holiday season: string lights under the pill + Santa hat on the logo.
+  const festive = HOLIDAY_MODE;
 
   useEffect(() => {
     const handler = () => setScrolled(window.scrollY > 20);

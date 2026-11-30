@@ -10,7 +10,6 @@ import { Wordmark } from "@/components/Wordmark";
 import { fillHeroName, sampleHeroName } from "@/lib/heroNames";
 import { DEFAULT_COVER_LAYOUT } from "@/lib/supabase/types";
 import { HOLIDAY_MODE, HOLIDAY_HERO_STORY_SLUG } from "@/lib/holiday";
-import { Snowfall } from "@/components/holiday/Snowfall";
 import { SnowCap } from "@/components/holiday/SnowCap";
 import { HeroBackdrop } from "@/components/holiday/HeroBackdrop";
 import { HolidayHeroBook } from "@/components/holiday/HolidayHeroBook";
@@ -154,8 +153,7 @@ export default async function HomePage() {
   const festive = HOLIDAY_MODE;
 
   return (
-    <div className={festive ? "fs-holiday" : undefined}>
-      {festive && <Snowfall />}
+    <div>
 
       {/* ── Hero ─────────────────────────────────────────────────────────────── */}
       <section className="relative min-h-screen flex items-center pt-16 overflow-hidden bg-cream">

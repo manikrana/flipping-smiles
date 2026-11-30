@@ -3,13 +3,18 @@
 @tailwind utilities;
 
 @layer base {
+  :root {
+    --color-cream: 250 250 247; /* #FAFAF7 */
+    --color-ink: 26 26 26; /* #1A1A1A */
+  }
+
   html {
     scroll-behavior: smooth;
   }
 
   body {
-    background-color: #FAFAF7;
-    color: #1A1A1A;
+    background-color: rgb(var(--color-cream));
+    color: rgb(var(--color-ink));
   }
 }
 

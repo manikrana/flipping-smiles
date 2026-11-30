@@ -11,3 +11,17 @@ export const HOLIDAY_MODE = true;
 
 // The book shown as a hardcover in the holiday hero.
 export const HOLIDAY_HERO_STORY_SLUG = "the-night-of-christmas-magic";
+
+// Stripe's payment form renders in its own frame, so the page theme can't
+// reach it: give it Stripe's dark "night" theme in the holiday colors.
+export const STRIPE_APPEARANCE = HOLIDAY_MODE
+  ? {
+      theme: "night" as const,
+      variables: {
+        colorPrimary: "#C98A2E",
+        colorBackground: "#1c2a52",
+        colorText: "#f6efe2",
+        borderRadius: "12px",
+      },
+    }
+  : undefined;

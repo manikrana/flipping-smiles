@@ -21,6 +21,7 @@ import { FRONT_COVER_IMAGE_CLASSES } from "@/lib/coverCrop";
 import { FrontCoverOverlay } from "@/components/FrontCoverOverlay";
 import type { CoverLayout } from "@/lib/supabase/types";
 import { formatUsd, priceCart, usdToCents } from "@/lib/cartPricing";
+import { STRIPE_APPEARANCE } from "@/lib/holiday";
 
 const STRIPE_ENABLED = !!process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY;
 const stripePromise = STRIPE_ENABLED ? loadStripe(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY!) : null;
@@ -221,7 +222,7 @@ export function CartForm({ items, companyName }: { items: CartItem[]; companyNam
       </dl>
 
       {payment ? (
-        <Elements stripe={stripePromise} options={{ clientSecret: payment.clientSecret }}>
+        <Elements stripe={stripePromise} options={{ clientSecret: payment.clientSecret, appearance: STRIPE_APPEARANCE }}>
           <PaymentStep totalCents={payment.totalCents} onBack={() => setPayment(null)} />
         </Elements>
       ) : (

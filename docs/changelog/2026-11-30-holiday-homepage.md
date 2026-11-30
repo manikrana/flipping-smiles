@@ -1,4 +1,4 @@
-# Holiday homepage ("Midnight Snow") and new logo
+# Holiday theme ("Midnight Snow") and new logo
 
 A Christmas look for the store homepage, layered on top of the existing page, plus the new official logo.
 
@@ -25,3 +25,10 @@ Other pages (books, create flow, cart, orders) are unchanged apart from the new 
 Set `HOLIDAY_MODE = false` in `apps/store/src/lib/holiday.ts`, commit and push. The homepage goes back to the regular Honey Glow design; the new logo stays.
 
 To remove it completely instead, revert this commit (`git log --oneline --grep "holiday homepage"`) and push. That also brings back the old logo.
+
+## Update: site-wide (Nov 30)
+- The navy theme now covers every page, not just the homepage: `.fs-holiday` sits on `<body>`, and the store's `ink`/`cream` colors are CSS variables (`globals.css`, `tailwind.config.ts`) that the theme swaps. `holiday.css` handles white cards, inputs, page gradients, dark sections/buttons and glass.
+- String lights and the Santa hat show on every page. Falling snow shows everywhere except the create flow, the order preview, checkout and the cart.
+- Stripe's payment form uses its dark "night" theme in the holiday colors (`STRIPE_APPEARANCE` in `lib/holiday.ts`).
+- Fixed the missing hero background: the beta gate (`middleware.ts`) now lets `/holiday/*` images through, like `/brand/*`, so the image optimizer can load them.
+- `HOLIDAY_MODE = false` still switches all of it off at once.

@@ -10,6 +10,7 @@ import {
   useElements,
 } from "@stripe/react-stripe-js";
 import { saveContactAndShipping, createPaymentIntent, confirmDummyPayment } from "./actions";
+import { STRIPE_APPEARANCE } from "@/lib/holiday";
 
 const STRIPE_ENABLED = !!process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY;
 const stripePromise = STRIPE_ENABLED ? loadStripe(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY!) : null;
@@ -43,7 +44,7 @@ export function CheckoutForm({ orderId, amountUsd }: { orderId: string; heroName
 
   if (clientSecret) {
     return (
-      <Elements stripe={stripePromise} options={{ clientSecret }}>
+      <Elements stripe={stripePromise} options={{ clientSecret, appearance: STRIPE_APPEARANCE }}>
         <PaymentStep orderId={orderId} amountUsd={amountUsd} onBack={() => setClientSecret(null)} />
       </Elements>
     );

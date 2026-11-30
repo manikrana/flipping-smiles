@@ -27,8 +27,10 @@ const config: Config = {
           500: "#C65B7C",
           600: "#A8455F",
         },
-        cream: "#FAFAF7",
-        ink: "#1A1A1A",
+        // Defined as CSS variables (globals.css) so a seasonal theme can swap
+        // them site-wide; see the holiday theme in src/app/holiday.css.
+        cream: "rgb(var(--color-cream) / <alpha-value>)",
+        ink: "rgb(var(--color-ink) / <alpha-value>)",
       },
       fontFamily: {
         sans: ["var(--font-dm-sans)", "system-ui", "sans-serif"],

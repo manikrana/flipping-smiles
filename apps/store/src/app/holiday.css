@@ -1,73 +1,75 @@
-/* ── Holiday "Midnight Snow" homepage layer (Christmas 2026) ───────────────────
-   Only applies while the homepage renders its .fs-holiday wrapper, i.e. while
-   HOLIDAY_MODE is on (src/lib/holiday.ts). Recolors the existing Honey Glow
-   homepage to a snowy night without touching the page's own classes, plus the
-   styles for the holiday components in src/components/holiday/. Other pages
-   are unaffected. */
+/* ── Holiday "Midnight Snow" theme (Christmas 2026) ───────────────────────────
+   Site-wide while HOLIDAY_MODE is on (src/lib/holiday.ts puts .fs-holiday on
+   <body>). The store's ink and cream colors are CSS variables (globals.css),
+   so swapping them turns every bg-cream page navy and every text-ink/x and
+   border-ink/x light, at the same opacities. The rules below cover what the
+   swap alone can't: white cards and inputs, the honey page gradients, dark
+   sections and buttons, and glass. Stripe's card form is themed separately
+   (STRIPE_APPEARANCE in src/lib/holiday.ts). */
 
-/* Page, nav and footer while the holiday homepage is showing */
-body:has(.fs-holiday) {
-  background-color: #0f1830;
-}
-body:has(.fs-holiday) header .glass {
-  background: rgba(15, 24, 48, 0.62);
-  border-color: rgba(255, 255, 255, 0.14);
-  box-shadow: 0 16px 40px -18px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.12);
-}
-body:has(.fs-holiday) header .glass::before {
-  background: linear-gradient(115deg, rgba(255, 255, 255, 0.12) 0%, transparent 30%);
-}
-body:has(.fs-holiday) header .text-ink\/60,
-body:has(.fs-holiday) header .text-ink\/70 {
-  color: rgba(246, 239, 226, 0.8);
-}
-body:has(.fs-holiday) header .hover\:text-ink:hover {
-  color: #f6efe2;
-}
-body:has(.fs-holiday) footer.bg-ink {
-  background-color: #0a1124;
+body.fs-holiday {
+  --color-ink: 246 239 226;   /* text: warm cream  #F6EFE2 */
+  --color-cream: 15 24 48;    /* page: midnight    #0F1830 */
+  color-scheme: dark;         /* native selects, date pickers, scrollbars */
 }
 
-/* Section backgrounds */
-.fs-holiday .bg-cream {
-  background-color: #0f1830;
+/* Dark sections (homepage "Why families", footer) stay dark, with light text */
+.fs-holiday section.bg-ink,
+.fs-holiday footer.bg-ink {
+  --color-ink: 10 17 36;      /* #0A1124 */
+  --color-cream: 246 239 226;
 }
+/* Dark buttons would vanish on navy: make them gold */
+.fs-holiday a.bg-ink,
+.fs-holiday button.bg-ink {
+  background-color: #c98a2e;
+}
+.fs-holiday a.bg-ink:hover,
+.fs-holiday button.bg-ink:hover {
+  background-color: #a96f20;
+}
+
+/* White surfaces become navy cards */
+.fs-holiday .bg-white:not(.fs-keep-white) { background-color: #1c2a52; }
+.fs-holiday .bg-white\/80 { background-color: rgba(28, 42, 82, 0.8); }
+.fs-holiday .bg-white\/70 { background-color: rgba(28, 42, 82, 0.7); }
+.fs-holiday section.bg-white,
+.fs-holiday .min-h-screen.bg-white { background-color: #152044; }
+.fs-holiday .bg-brand-50,
+.fs-holiday .hover\:bg-brand-50:hover { background-color: rgba(201, 138, 46, 0.14); }
+.fs-holiday .hover\:bg-gray-50:hover { background-color: rgba(255, 255, 255, 0.06); }
+.fs-holiday .border-gray-200,
+.fs-holiday .border-gray-300 { border-color: rgba(255, 255, 255, 0.16); }
+.fs-holiday .text-gray-600 { color: rgba(246, 239, 226, 0.7); }
+.fs-holiday .text-gray-400 { color: rgba(246, 239, 226, 0.5); }
+
+/* Page backgrounds: honey and rose gradients become a soft night gradient */
+.fs-holiday .bg-gradient-to-b.from-brand-100,
 .fs-holiday .bg-gradient-to-b.from-brand-200 {
   background-image: linear-gradient(to bottom, #152044, #0f1830);
 }
-.fs-holiday section.bg-white {
-  background-color: #152044;
+.fs-holiday .bg-gradient-to-b.from-brand-50 {
+  background-image: linear-gradient(to bottom, #1c2a52, #22325f);
 }
-.fs-holiday .bg-ink {
-  background-color: #0a1124;
+/* Order-confirmed celebration pages: honey-to-rose becomes navy-to-cranberry */
+.fs-holiday .bg-gradient-to-br.from-brand-400.to-brand-600 {
+  background-image: linear-gradient(135deg, #152044, #4a1d3d 55%, #a8262c);
 }
-.fs-holiday section.bg-brand-500 {
-  background-color: #a8262c;
-}
+.fs-holiday section.bg-brand-500 { background-color: #a8262c; }
+
 /* Soft glows: red and evergreen instead of honey and rose */
 .fs-holiday .bg-brand-400\/25,
-.fs-holiday .bg-brand-400\/50 {
-  background-color: rgba(214, 58, 50, 0.2);
-}
+.fs-holiday .bg-brand-400\/35,
+.fs-holiday .bg-brand-400\/40,
+.fs-holiday .bg-brand-400\/50 { background-color: rgba(214, 58, 50, 0.2); }
 .fs-holiday .bg-accent-400\/20,
-.fs-holiday .bg-accent-400\/40 {
-  background-color: rgba(64, 150, 110, 0.14);
-}
+.fs-holiday .bg-accent-400\/30,
+.fs-holiday .bg-accent-400\/35,
+.fs-holiday .bg-accent-400\/40,
+.fs-holiday .bg-accent-200\/40 { background-color: rgba(64, 150, 110, 0.14); }
+.fs-holiday .bg-white\/25.blur-3xl { background-color: rgba(255, 255, 255, 0.08); }
 
-/* Text and borders */
-.fs-holiday .text-ink { color: #f6efe2; }
-.fs-holiday .text-ink\/80 { color: rgba(246, 239, 226, 0.85); }
-.fs-holiday .text-ink\/70 { color: rgba(246, 239, 226, 0.78); }
-.fs-holiday .text-ink\/60,
-.fs-holiday .text-ink\/55 { color: rgba(246, 239, 226, 0.7); }
-.fs-holiday .text-ink\/50,
-.fs-holiday .text-ink\/40 { color: rgba(246, 239, 226, 0.6); }
-.fs-holiday .text-ink\/5 { color: rgba(255, 255, 255, 0.06); }
-.fs-holiday .border-ink\/5 { border-color: rgba(255, 255, 255, 0.08); }
-.fs-holiday .border-cream { border-color: #14224a; }
-.fs-holiday .divide-ink\/8 > :not([hidden]) ~ :not([hidden]) { border-color: rgba(255, 255, 255, 0.12); }
-
-/* Frosted cards on navy */
+/* Frosted glass on navy (cards and the nav pill) */
 .fs-holiday .glass {
   background: linear-gradient(135deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.04));
   border-color: rgba(255, 255, 255, 0.18);
@@ -75,6 +77,11 @@ body:has(.fs-holiday) footer.bg-ink {
 }
 .fs-holiday .glass::before {
   background: linear-gradient(115deg, rgba(255, 255, 255, 0.14) 0%, transparent 28%, transparent 72%, rgba(255, 255, 255, 0.06) 100%);
+}
+.fs-holiday header .glass {
+  background: rgba(15, 24, 48, 0.62);
+  border-color: rgba(255, 255, 255, 0.14);
+  box-shadow: 0 16px 40px -18px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.12);
 }
 
 /* ── Holiday components ──────────────────────────────────────────────────── */
