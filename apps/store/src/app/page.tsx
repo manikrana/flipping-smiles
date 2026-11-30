@@ -12,7 +12,7 @@ import { DEFAULT_COVER_LAYOUT } from "@/lib/supabase/types";
 import { HOLIDAY_MODE, HOLIDAY_HERO_STORY_SLUG } from "@/lib/holiday";
 import { Snowfall } from "@/components/holiday/Snowfall";
 import { SnowCap } from "@/components/holiday/SnowCap";
-import { NightSky } from "@/components/holiday/NightSky";
+import { HeroBackdrop } from "@/components/holiday/HeroBackdrop";
 import { HolidayHeroBook } from "@/components/holiday/HolidayHeroBook";
 import { HangingOrnaments, SnowDrift } from "@/components/holiday/Decorations";
 
@@ -159,9 +159,14 @@ export default async function HomePage() {
 
       {/* ── Hero ─────────────────────────────────────────────────────────────── */}
       <section className="relative min-h-screen flex items-center pt-16 overflow-hidden bg-cream">
-        {festive && <NightSky />}
-        <div className="absolute top-32 -right-32 w-[32rem] h-[32rem] rounded-full bg-brand-400/25 blur-3xl pointer-events-none" />
-        <div className="absolute bottom-0 -left-32 w-96 h-96 rounded-full bg-accent-400/20 blur-3xl pointer-events-none" />
+        {festive ? (
+          <HeroBackdrop />
+        ) : (
+          <>
+            <div className="absolute top-32 -right-32 w-[32rem] h-[32rem] rounded-full bg-brand-400/25 blur-3xl pointer-events-none" />
+            <div className="absolute bottom-0 -left-32 w-96 h-96 rounded-full bg-accent-400/20 blur-3xl pointer-events-none" />
+          </>
+        )}
 
         <div
           className={`relative z-10 max-w-6xl mx-auto px-6 py-6 lg:py-24 grid grid-cols-1 gap-6 lg:gap-16 items-center ${

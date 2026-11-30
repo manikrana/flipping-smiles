@@ -133,15 +133,6 @@ body:has(.fs-holiday) footer.bg-ink {
   50% { transform: rotate(4deg); }
 }
 
-/* Twinkling stars in the hero sky (NightSky.tsx) */
-.fs-star {
-  animation: fs-star 3.5s ease-in-out infinite;
-}
-@keyframes fs-star {
-  0%, 100% { opacity: 0.9; }
-  50% { opacity: 0.2; }
-}
-
 /* 3D hardcover (HolidayHeroBook.tsx) */
 .fs-book-stage {
   perspective: 1600px;
@@ -225,8 +216,7 @@ body:has(.fs-holiday) footer.bg-ink {
 
 @media (prefers-reduced-motion: reduce) {
   .fs-bulb b,
-  .fs-orn,
-  .fs-star {
+  .fs-orn {
     animation: none;
   }
   .fs-book {

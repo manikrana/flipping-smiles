@@ -62,7 +62,7 @@ export function HolidayHeroBook({
       <HollySprig className="absolute -left-2 -top-5 z-[5]" />
 
       {/* The child's photo, about to become the hero on the cover */}
-      <figure className="absolute z-[5] m-0 -left-3 sm:-left-16 -bottom-8 w-[104px] sm:w-[132px] rotate-[-7deg] rounded-md bg-white px-2 pt-2 text-center shadow-[0_18px_30px_-10px_rgba(0,0,0,0.55)]">
+      <figure className="absolute z-[5] m-0 -left-4 -bottom-[58px] w-[88px] sm:-left-16 sm:-bottom-8 sm:w-[132px] rotate-[-7deg] rounded-md bg-white px-2 pt-2 text-center shadow-[0_18px_30px_-10px_rgba(0,0,0,0.55)]">
         <TrackedImage
           context="homepage_hero_photo"
           src={photoUrl}
