@@ -3,6 +3,11 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { usePathname } from "next/navigation";
+import { HOLIDAY_MODE } from "@/lib/holiday";
+import { StringLights } from "./holiday/StringLights";
+import { SantaHat } from "./holiday/Decorations";
+import { SnowCap } from "./holiday/SnowCap";
 
 const links = [
   { href: "/books", label: "Books" },
@@ -14,6 +19,9 @@ const links = [
 export function Nav({ cartCount = 0, cartTotal = 0 }: { cartCount?: number; cartTotal?: number }) {
   const [scrolled, setScrolled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  // Holiday homepage only: string lights under the pill + Santa hat on the logo.
+  const pathname = usePathname();
+  const festive = HOLIDAY_MODE && pathname === "/";
 
   useEffect(() => {
     const handler = () => setScrolled(window.scrollY > 20);
@@ -30,15 +38,16 @@ export function Nav({ cartCount = 0, cartTotal = 0 }: { cartCount?: number; cart
       >
         <div className="px-6 h-14 flex items-center justify-between">
           {/* Logo */}
-          <Link href="/" className="flex items-center shrink-0">
+          <Link href="/" className="relative flex items-center shrink-0">
             <Image
               src="/brand/logo-horizontal.png"
               alt="Flipping Smiles"
-              width={2119}
-              height={742}
+              width={1970}
+              height={592}
               priority
-              className="h-[50px] w-auto opacity-95"
+              className="h-[50px] w-auto"
             />
+            {festive && <SantaHat />}
           </Link>
 
           {/* Desktop nav */}
@@ -66,9 +75,10 @@ export function Nav({ cartCount = 0, cartTotal = 0 }: { cartCount?: number; cart
             )}
             <Link
               href="/books"
-              className="inline-flex items-center gap-1.5 bg-brand-500 text-white text-sm font-semibold px-5 py-2.5 rounded-full hover:bg-brand-600 transition-colors"
+              className="relative inline-flex items-center gap-1.5 bg-brand-500 text-white text-sm font-semibold px-5 py-2.5 rounded-full hover:bg-brand-600 transition-colors"
             >
               Try Now for Free
+              {festive && <SnowCap seed={5} />}
             </Link>
           </div>
 
@@ -119,6 +129,12 @@ export function Nav({ cartCount = 0, cartTotal = 0 }: { cartCount?: number; cart
             >
               Try Now for Free
             </Link>
+          </div>
+        )}
+
+        {festive && (
+          <div className="absolute left-7 right-7 top-full -mt-[3px] h-10 pointer-events-none">
+            <StringLights />
           </div>
         )}
       </div>

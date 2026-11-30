@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Fraunces, DM_Sans, Grand_Hotel } from "next/font/google";
 import "./globals.css";
+import "./holiday.css";
 import { FeedbackWidget } from "@/components/FeedbackWidget";
 import { Nav } from "@/components/Nav";
 import { Footer } from "@/components/Footer";

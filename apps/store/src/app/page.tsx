@@ -8,6 +8,13 @@ import { FAQAccordion } from "@/components/FAQAccordion";
 import { HeroTransformation } from "@/components/HeroTransformation";
 import { Wordmark } from "@/components/Wordmark";
 import { fillHeroName, sampleHeroName } from "@/lib/heroNames";
+import { DEFAULT_COVER_LAYOUT } from "@/lib/supabase/types";
+import { HOLIDAY_MODE, HOLIDAY_HERO_STORY_SLUG } from "@/lib/holiday";
+import { Snowfall } from "@/components/holiday/Snowfall";
+import { SnowCap } from "@/components/holiday/SnowCap";
+import { NightSky } from "@/components/holiday/NightSky";
+import { HolidayHeroBook } from "@/components/holiday/HolidayHeroBook";
+import { HangingOrnaments, SnowDrift } from "@/components/holiday/Decorations";
 
 export const dynamic = "force-dynamic";
 
@@ -106,18 +113,71 @@ export default async function HomePage() {
     .eq("slug", HERO_DEMO_STORY_SLUG)
     .single();
 
+  // Holiday hero: the Christmas book as a hardcover, with its real front
+  // cover (signed, same crop + composited title as the book cards).
+  let holidayBook: React.ComponentProps<typeof HolidayHeroBook> | null = null;
+  if (HOLIDAY_MODE) {
+    const { data: xmas } = await supabase
+      .from("stories")
+      .select("*")
+      .eq("slug", HOLIDAY_HERO_STORY_SLUG)
+      .single();
+    const coverPath = xmas?.cover_image_url ? resolveStoragePath(xmas.cover_image_url) : null;
+    const coverUrl = coverPath ? (await signAssets(supabase, [coverPath]))[coverPath] : null;
+    if (xmas && coverUrl && heroPhotoUrl) {
+      const name = sampleHeroName(xmas);
+      const layout = { ...DEFAULT_COVER_LAYOUT, ...(xmas.cover_layout ?? {}) };
+      const title = fillHeroName(xmas.title, name);
+      holidayBook = {
+        photoUrl: heroPhotoUrl,
+        coverUrl,
+        storyId: xmas.id,
+        storySlug: xmas.slug,
+        storyTitle: title,
+        ageMin: xmas.age_min,
+        ageMax: xmas.age_max,
+        overlay: {
+          title,
+          subtitle: fillHeroName(layout.subtitle, name),
+          companyName,
+          titlePosition: layout.titlePosition,
+          titleColor: layout.titleColor,
+          subtitleColor: layout.subtitleColor,
+          titleSize: layout.titleSize,
+          subtitleSize: layout.subtitleSize,
+          overlayOpacity: layout.overlayOpacity,
+          fontFamily: layout.fontFamily,
+        },
+      };
+    }
+  }
+  const festive = HOLIDAY_MODE;
+
   return (
-    <>
+    <div className={festive ? "fs-holiday" : undefined}>
+      {festive && <Snowfall />}
+
       {/* ── Hero ─────────────────────────────────────────────────────────────── */}
       <section className="relative min-h-screen flex items-center pt-16 overflow-hidden bg-cream">
+        {festive && <NightSky />}
         <div className="absolute top-32 -right-32 w-[32rem] h-[32rem] rounded-full bg-brand-400/25 blur-3xl pointer-events-none" />
         <div className="absolute bottom-0 -left-32 w-96 h-96 rounded-full bg-accent-400/20 blur-3xl pointer-events-none" />
 
-        <div className="relative z-10 max-w-6xl mx-auto px-6 py-6 lg:py-24 grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-16 items-center">
+        <div
+          className={`relative z-10 max-w-6xl mx-auto px-6 py-6 lg:py-24 grid grid-cols-1 gap-6 lg:gap-16 items-center ${
+            festive ? "lg:grid-cols-[1.15fr_1fr]" : "lg:grid-cols-2"
+          }`}
+        >
 
           {/* Text */}
           <div className="order-2 lg:order-1">
-            <h1 className="font-display text-3xl sm:text-6xl lg:text-[4.5rem] font-bold text-ink leading-[1.05] tracking-tight mb-4">
+            <h1
+              className={
+                festive
+                  ? "font-display text-4xl sm:text-5xl lg:text-[3.6rem] font-bold text-ink leading-[1.08] tracking-tight mb-4 max-w-[15ch]"
+                  : "font-display text-3xl sm:text-6xl lg:text-[4.5rem] font-bold text-ink leading-[1.05] tracking-tight mb-4"
+              }
+            >
               Every child deserves to be the{" "}
               <em className="text-brand-500 not-italic">hero</em>{" "}
               of their own story.
@@ -129,10 +189,11 @@ export default async function HomePage() {
             <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 mb-10">
               <Link
                 href="/books"
-                className="inline-flex items-center gap-2 bg-brand-500 hover:bg-brand-600 text-white font-semibold px-8 py-4 rounded-full text-base transition-all hover:scale-105 shadow-warm"
+                className="relative inline-flex items-center gap-2 bg-brand-500 hover:bg-brand-600 text-white font-semibold px-8 py-4 rounded-full text-base transition-all hover:scale-105 shadow-warm"
               >
                 Try Now for Free
                 <span>→</span>
+                {festive && <SnowCap seed={11} />}
               </Link>
               <div className="flex flex-col gap-1.5">
                 <span className="inline-flex items-center gap-1.5 text-sm text-ink/40">
@@ -167,6 +228,9 @@ export default async function HomePage() {
 
           {/* Hero visual -- the real transformation: photo, cartoon, scene */}
           <div className="order-1 lg:order-2 relative flex items-center justify-center w-full">
+            {holidayBook ? (
+              <HolidayHeroBook {...holidayBook} />
+            ) : (
             <HeroTransformation
               photoUrl={heroPhotoUrl}
               cartoonUrl={heroCartoonUrl}
@@ -174,6 +238,7 @@ export default async function HomePage() {
               storyTitle={heroDemoStory ? fillHeroName(heroDemoStory.title, sampleHeroName(heroDemoStory)) : "Discovering Wonders of India"}
               storySlug={heroDemoStory?.slug ?? HERO_DEMO_STORY_SLUG}
             />
+            )}
           </div>
         </div>
       </section>
@@ -230,7 +295,8 @@ export default async function HomePage() {
 
       {/* ── Featured Books ───────────────────────────────────────────────────── */}
       {featured.length > 0 && (
-        <section className="bg-cream py-24">
+        <section className="relative bg-cream py-24">
+          {festive && <HangingOrnaments />}
           <div className="max-w-6xl mx-auto px-6">
             <AnimatedSection className="flex items-end justify-between mb-12">
               <div>
@@ -331,7 +397,7 @@ export default async function HomePage() {
       </section>
 
       {/* ── Final CTA ────────────────────────────────────────────────────────── */}
-      <section className="bg-brand-500 py-24">
+      <section className="relative bg-brand-500 py-24">
         <div className="max-w-3xl mx-auto px-6 text-center">
           <AnimatedSection>
             <Wordmark className="text-5xl text-white block mb-6" />
@@ -343,13 +409,17 @@ export default async function HomePage() {
             </p>
             <Link
               href="/books"
-              className="inline-flex items-center gap-2 bg-white text-brand-600 font-bold px-10 py-4 rounded-full text-lg hover:bg-brand-50 transition-all hover:scale-105 shadow-warm"
+              className={`relative inline-flex items-center gap-2 font-bold px-10 py-4 rounded-full text-lg transition-all hover:scale-105 shadow-warm ${
+                festive ? "bg-brand-500 text-white hover:bg-brand-600" : "bg-white text-brand-600 hover:bg-brand-50"
+              }`}
             >
               Try Now for Free →
+              {festive && <SnowCap seed={29} />}
             </Link>
           </AnimatedSection>
         </div>
+        {festive && <SnowDrift />}
       </section>
-    </>
+    </div>
   );
 }

@@ -22,10 +22,10 @@ export function Footer() {
           <div className="max-w-xs">
             <Link href="/" className="flex items-center mb-4">
               <Image
-                src="/brand/logo-horizontal-dark.png"
+                src="/brand/logo-horizontal.png"
                 alt="Flipping Smiles"
-                width={2120}
-                height={742}
+                width={1970}
+                height={592}
                 className="h-12 lg:h-16 w-auto"
               />
             </Link>
