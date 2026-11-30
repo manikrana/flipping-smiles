@@ -22,6 +22,7 @@ import { FrontCoverOverlay } from "@/components/FrontCoverOverlay";
 import type { CoverLayout } from "@/lib/supabase/types";
 import { formatUsd, priceCart, usdToCents } from "@/lib/cartPricing";
 import { STRIPE_APPEARANCE } from "@/lib/holiday";
+import type { PromoCode } from "@/lib/promoCodes";
 
 const STRIPE_ENABLED = !!process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY;
 const stripePromise = STRIPE_ENABLED ? loadStripe(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY!) : null;
@@ -64,9 +65,9 @@ export function CartForm({ items, companyName }: { items: CartItem[]; companyNam
   const [payment, setPayment] = useState<{ clientSecret: string; totalCents: number } | null>(null);
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [promoInput, setPromoInput] = useState("");
-  const [promo, setPromo] = useState<{ code: string; percentOff: number } | null>(null);
+  const [promo, setPromo] = useState<PromoCode | null>(null);
   const [promoError, setPromoError] = useState<string | null>(null);
-  const quote = priceCart(items.map((item) => usdToCents(item.amountUsd)), promo?.percentOff);
+  const quote = priceCart(items.map((item) => usdToCents(item.amountUsd)), promo);
   const inPaymentStep = Boolean(payment);
 
   function handleApplyPromo(event: React.FormEvent<HTMLFormElement>) {
@@ -212,7 +213,7 @@ export function CartForm({ items, companyName }: { items: CartItem[]; companyNam
           <>
             <div className="flex justify-between gap-3"><dt>Subtotal</dt><dd>{formatUsd(quote.subtotalCents)}</dd></div>
             <div className="flex justify-between gap-3 text-brand-700">
-              <dt>{promo.code} ({promo.percentOff}% off)</dt><dd>−{formatUsd(quote.discountCents)}</dd>
+              <dt>Promo code {promo.code}</dt><dd>−{formatUsd(quote.discountCents)}</dd>
             </div>
           </>
         )}
