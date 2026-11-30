@@ -114,7 +114,7 @@ export async function createCartPaymentIntent(promoCode: string, expectedTotalCe
   if (stories.some((story) => !story || story.status !== "ready" || story.archived)) {
     return { error: "A book in your cart is no longer available. Remove it to continue." };
   }
-  const quote = priceCart(stories.map((story) => usdToCents(story!.price_usd)), promo?.amountOffCents);
+  const quote = priceCart(stories.map((story) => usdToCents(story!.price_usd)), promo);
   if (quote.totalCents !== expectedTotalCents) {
     return { error: "Your cart total changed. Refresh the page and try again." };
   }

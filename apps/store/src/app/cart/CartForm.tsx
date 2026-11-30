@@ -22,6 +22,7 @@ import { FrontCoverOverlay } from "@/components/FrontCoverOverlay";
 import type { CoverLayout } from "@/lib/supabase/types";
 import { formatUsd, priceCart, usdToCents } from "@/lib/cartPricing";
 import { STRIPE_APPEARANCE } from "@/lib/holiday";
+import type { PromoCode } from "@/lib/promoCodes";
 
 const STRIPE_ENABLED = !!process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY;
 const stripePromise = STRIPE_ENABLED ? loadStripe(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY!) : null;
@@ -64,9 +65,9 @@ export function CartForm({ items, companyName }: { items: CartItem[]; companyNam
   const [payment, setPayment] = useState<{ clientSecret: string; totalCents: number } | null>(null);
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [promoInput, setPromoInput] = useState("");
-  const [promo, setPromo] = useState<{ code: string; amountOffCents: number } | null>(null);
+  const [promo, setPromo] = useState<PromoCode | null>(null);
   const [promoError, setPromoError] = useState<string | null>(null);
-  const quote = priceCart(items.map((item) => usdToCents(item.amountUsd)), promo?.amountOffCents);
+  const quote = priceCart(items.map((item) => usdToCents(item.amountUsd)), promo);
   const inPaymentStep = Boolean(payment);
 
   function handleApplyPromo(event: React.FormEvent<HTMLFormElement>) {
