@@ -56,16 +56,19 @@ export default async function OrderConfirmationPage({ params }: { params: Promis
   // hero name) -- split/spread layouts render it live from story_pages.text,
   // same as apps/studio's admin order preview, so it has to be fetched and
   // matched up by page_number here too.
-  const { data: orderPages } = await supabase
+  const previewQuery = supabase
     .from("order_pages")
     .select("page_number, image_url, text_image_url, generation_status")
     .eq("order_id", id)
-    .eq("generation_status", "done")
     .order("page_number", { ascending: true })
     .limit(PREVIEW_PAGE_COUNT);
+  const canGenerate = order.status === "pending_payment";
+  const { data: orderPages, error: previewError } = await (canGenerate
+    ? previewQuery : previewQuery.eq("generation_status", "done"));
+  if (previewError) throw previewError;
 
-  const donePages = orderPages ?? [];
-  const pageNumbers = donePages.map((p) => p.page_number);
+  const previewPages = orderPages ?? [];
+  const pageNumbers = previewPages.map((p) => p.page_number);
   const { data: storyPages } = pageNumbers.length > 0
     ? await supabase
         .from("story_pages")
@@ -75,20 +78,21 @@ export default async function OrderConfirmationPage({ params }: { params: Promis
     : { data: [] as { page_number: number; text: string; text_bg_url: string | null; vertical_align: "top" | "center" | "bottom" | null }[] };
   const storyPageByNum = Object.fromEntries((storyPages ?? []).map((p) => [p.page_number, p]));
 
-  const imagePaths = donePages.flatMap((p) => [p.image_url, p.text_image_url]).filter((p): p is string => !!p);
+  const imagePaths = previewPages.flatMap((p) => [p.image_url, p.text_image_url]).filter((p): p is string => !!p);
   const textBgPaths = (storyPages ?? []).map((p) => p.text_bg_url).filter((p): p is string => !!p);
   const signedMap = await signAssets(supabase, [...imagePaths, ...textBgPaths]);
 
   // Anything past pending_payment has been paid for.
   const purchased = order.status !== "pending_payment" && order.status !== "canceled";
 
-  const existingPages = donePages
-    .filter((p): p is typeof p & { image_url: string } => !!p.image_url)
+  const existingPages = previewPages
+    .filter((page) => canGenerate || page.image_url)
     .map((p) => {
       const sp = storyPageByNum[p.page_number];
       return {
         pageNumber: p.page_number,
-        imageUrl: signedMap[p.image_url] ?? p.image_url,
+        status: p.generation_status,
+        imageUrl: p.image_url ? (signedMap[p.image_url] ?? p.image_url) : null,
         textImageUrl: p.text_image_url ? (signedMap[p.text_image_url] ?? p.text_image_url) : null,
         // Full personalization (name + pronouns): reloading this page used to
         // show raw {{hero_his}}/{{hero_he}} tokens because only the name was swapped.
@@ -126,7 +130,7 @@ export default async function OrderConfirmationPage({ params }: { params: Promis
           <MagicTitle
             kicker={
               <p className="relative text-sm font-semibold uppercase tracking-wide text-brand-600 mb-2">
-                {purchased ? `${order.hero_name}'s book` : existingPages.length > 0 ? `A sneak peek of ${order.hero_name}'s book` : `Creating ${order.hero_name}'s preview…`}
+                {purchased ? `${order.hero_name}'s book` : existingPages.some((page) => page.imageUrl) ? `A sneak peek of ${order.hero_name}'s book` : `${order.hero_name}'s preview`}
               </p>
             }
           >
@@ -167,7 +171,7 @@ export default async function OrderConfirmationPage({ params }: { params: Promis
         <PreviewGenerator
           orderId={id}
           existingPages={existingPages}
-          purchased={purchased}
+          canGenerate={canGenerate}
           storyTitle={story.title.replace(/{{hero_name}}/g, order.hero_name)}
           priceUsd={story.price_usd}
           heroName={order.hero_name}

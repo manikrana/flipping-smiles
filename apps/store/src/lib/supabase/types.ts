@@ -195,8 +195,9 @@ export type Database = {
           // Set by the order-time identity swap's judge-and-retry loop --
           // null for any page generated before that existed.
           identity_verified: boolean | null;
+          preview_attempt_started_at: string | null;
         };
-        Insert: Omit<Database["public"]["Tables"]["order_pages"]["Row"], "id" | "created_at">;
+        Insert: Omit<Database["public"]["Tables"]["order_pages"]["Row"], "id" | "created_at" | "preview_attempt_started_at">;
         Update: Partial<Omit<Database["public"]["Tables"]["order_pages"]["Row"], "id" | "created_at">>;
         Relationships: [];
       };

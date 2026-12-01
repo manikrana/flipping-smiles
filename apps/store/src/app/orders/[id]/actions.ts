@@ -14,6 +14,7 @@ import { DEFAULT_TEXT_STYLE, DEFAULT_TEXT_PANEL_BG, type LayoutType, type TextSt
 
 export type VerticalAlign = "top" | "center" | "bottom";
 const PREVIEW_PAGE_COUNT = 3;
+const PREVIEW_ATTEMPT_TIMEOUT_MS = 10 * 60_000;
 
 // The template's hero is a blank white silhouette (baked in at
 // template-generation time by apps/studio). This step is a pure fill-in --
@@ -725,16 +726,17 @@ export async function getPreviewPages(orderId: string) {
   }));
 }
 
-export async function startPreviewGeneration(orderId: string): Promise<{ totalPages: number; templateUrls: string[]; texts: string[]; textBgUrls: (string | null)[]; verticalAligns: VerticalAlign[] }> {
+export async function startPreviewGeneration(orderId: string) {
   const supabase = createServerClient();
 
   const { data: order, error: orderErr } = await supabase
     .from("orders")
-    .select("id, hero_name, gender, story_id, character_id")
+    .select("id, hero_name, gender, story_id, character_id, status")
     .eq("id", orderId)
     .single();
 
   if (orderErr || !order) throw new Error("Order not found");
+  if (order.status !== "pending_payment") throw new Error("This order cannot generate previews.");
 
   const { data: character } = await supabase
     .from("characters")
@@ -774,17 +776,14 @@ export async function startPreviewGeneration(orderId: string): Promise<{ totalPa
     throw new Error("No pages available for preview — scene images haven't been generated yet.");
   }
 
-  // Delete existing order_pages for this order (in case of retry)
-  await supabase.from("order_pages").delete().eq("order_id", orderId);
-
-  // Insert placeholder rows
-  await supabase.from("order_pages").insert(
+  // Ensure slots exist without replacing saved pages or in-flight work.
+  const { error: insertError } = await supabase.from("order_pages").upsert(
     storyPages.map((p) => ({
       order_id: orderId,
       page_number: p.page_number,
       scene_prompt: "",
       hero_name: order.hero_name,
-      generation_status: "processing" as const,
+      generation_status: "pending" as const,
       image_url: null,
       upscaled_image_url: null,
       text_image_url: null,
@@ -792,33 +791,46 @@ export async function startPreviewGeneration(orderId: string): Promise<{ totalPa
       upscale_job_id: null,
       error_message: null,
       identity_verified: null,
-    }))
+    })),
+    { onConflict: "order_id,page_number", ignoreDuplicates: true },
   );
+  if (insertError) throw insertError;
 
+  const { data: savedPages, error: savedError } = await supabase.from("order_pages")
+    .select("page_number, image_url, generation_status")
+    .eq("order_id", orderId).in("page_number", storyPages.map((page) => page.page_number));
+  if (savedError) throw savedError;
+  const savedByNumber = new Map(savedPages.map((page) => [page.page_number, page]));
   const templatePaths = storyPages.map((p) => p.image_url!);
   const textBgPaths = storyPages.map((p) => p.text_bg_url).filter((p): p is string => !!p);
-  const signedMap = await signAssets(supabase, [...templatePaths, ...textBgPaths]);
-  const templateUrls = templatePaths.map((path) => signedMap[path] ?? path);
+  const savedPaths = savedPages.flatMap((page) => page.image_url ? [page.image_url] : []);
+  const signedMap = await signAssets(supabase, [...templatePaths, ...textBgPaths, ...savedPaths]);
   const previewGender: "boy" | "girl" = order.gender === "girl" ? "girl" : "boy";
-  const texts = storyPages.map((p) => personalizeText(p.text, order.hero_name, previewGender));
-  const textBgUrls = storyPages.map((p) => (p.text_bg_url ? (signedMap[p.text_bg_url] ?? p.text_bg_url) : null));
-
-  // Same default as the studio composite (apps/studio backgrounds/text/actions.ts): unset = bottom.
-  const verticalAligns = storyPages.map((p) => ((p as { vertical_align?: VerticalAlign | null }).vertical_align ?? "bottom"));
-
-  return { totalPages: storyPages.length, templateUrls, texts, textBgUrls, verticalAligns };
+  return storyPages.map((page) => {
+    const saved = savedByNumber.get(page.page_number);
+    return {
+      pageNumber: page.page_number,
+      status: saved?.generation_status ?? "pending",
+      templateUrl: signedMap[page.image_url!],
+      imageUrl: saved?.image_url ? (signedMap[saved.image_url] ?? saved.image_url) : null,
+      text: personalizeText(page.text, order.hero_name, previewGender),
+      textBgUrl: page.text_bg_url ? (signedMap[page.text_bg_url] ?? page.text_bg_url) : null,
+      verticalAlign: ((page as { vertical_align?: VerticalAlign | null }).vertical_align ?? "bottom"),
+    };
+  });
 }
 
-export async function generatePreviewPage(orderId: string, pageIndex: number): Promise<{ imageUrl: string; pageNumber: number }> {
+export async function generatePreviewPage(orderId: string, pageNumber: number, regenerate = false) {
   const supabase = createServerClient();
 
   const { data: order } = await supabase
     .from("orders")
-    .select("id, hero_name, gender, story_id, character_id, child_age, costumed_sheet_url")
+    .select("id, hero_name, gender, story_id, character_id, child_age, costumed_sheet_url, status")
     .eq("id", orderId)
     .single();
 
   if (!order) throw new Error("Order not found");
+  if (order.status !== "pending_payment") throw new Error("This order cannot generate previews.");
 
   const { data: character } = await supabase
     .from("characters")
@@ -838,13 +850,6 @@ export async function generatePreviewPage(orderId: string, pageIndex: number): P
 
   const heroGender = order.gender === "girl" ? "girl" : "boy";
   const ageBand = ageToBand(order.child_age);
-
-  const costumeDescription = heroGender === "girl"
-    ? story?.hero_costume_description_girl
-    : story?.hero_costume_description_boy;
-  const costumedSheetPath = character.sheet_url
-    ? await getOrCreateCostumedSheet(supabase, orderId, order.costumed_sheet_url, character.sheet_url, costumeDescription, heroGender, character.cartoon_image_url)
-    : null;
 
   const { data: previewEligible } = await supabase
     .from("story_pages")
@@ -868,21 +873,42 @@ export async function generatePreviewPage(orderId: string, pageIndex: number): P
     storyPages = fallback ?? [];
   }
 
-  if (!storyPages.length || pageIndex >= storyPages.length) throw new Error("Page not found");
-
-  const page = storyPages[pageIndex];
-  if (!page.image_url) throw new Error(`Page ${page.page_number} has no approved scene`);
+  const page = storyPages.find((entry) => entry.page_number === pageNumber);
+  if (!page?.image_url) throw new Error("Preview scene not found");
 
   const { data: orderPage } = await supabase
     .from("order_pages")
-    .select("id")
+    .select("id, image_url, generation_status, preview_attempt_started_at")
     .eq("order_id", orderId)
     .eq("page_number", page.page_number)
     .single();
 
   if (!orderPage) throw new Error("Order page record not found");
+  if (!regenerate && orderPage.image_url && orderPage.generation_status === "done") {
+    return { imageUrl: await signAsset(supabase, orderPage.image_url) };
+  }
+  if (orderPage.generation_status === "processing" && orderPage.preview_attempt_started_at &&
+      Date.now() - Date.parse(orderPage.preview_attempt_started_at) < PREVIEW_ATTEMPT_TIMEOUT_MS) {
+    return { busy: true } as const;
+  }
+
+  const startedAt = new Date().toISOString();
+  const claim = supabase.from("order_pages")
+    .update({ generation_status: "processing", preview_attempt_started_at: startedAt, error_message: null })
+    .eq("id", orderPage.id).eq("generation_status", orderPage.generation_status);
+  const { data: claimed, error: claimError } = await (orderPage.preview_attempt_started_at
+    ? claim.eq("preview_attempt_started_at", orderPage.preview_attempt_started_at)
+    : claim.is("preview_attempt_started_at", null)).select("id").maybeSingle();
+  if (claimError) throw claimError;
+  if (!claimed) return { busy: true } as const;
 
   try {
+    const costumeDescription = heroGender === "girl"
+      ? story?.hero_costume_description_girl
+      : story?.hero_costume_description_boy;
+    const costumedSheetPath = character.sheet_url
+      ? await getOrCreateCostumedSheet(supabase, orderId, order.costumed_sheet_url, character.sheet_url, costumeDescription, heroGender, character.cartoon_image_url)
+      : null;
     const { data: pageVariant } = await supabase
       .from("story_page_age_variants")
       .select("image_url")
@@ -923,23 +949,26 @@ export async function generatePreviewPage(orderId: string, pageIndex: number): P
 
     const imageUrl = await signAsset(supabase, imagePath);
 
-    await supabase.from("order_pages").update({
+    const { data: saved, error: saveError } = await supabase.from("order_pages").update({
       image_url: imagePath,
       generation_status: "done",
       identity_verified: identityVerified,
-    }).eq("id", orderPage.id);
+    }).eq("id", orderPage.id).eq("preview_attempt_started_at", startedAt)
+      .eq("generation_status", "processing").select("id").maybeSingle();
+    if (saveError) throw saveError;
+    if (!saved) return { busy: true } as const;
 
     trackServer("preview_generated", {
       orderId,
       properties: { page_number: page.page_number, used_sheet: !!character.sheet_url },
     });
 
-    return { imageUrl, pageNumber: page.page_number };
+    return { imageUrl };
   } catch (err) {
     await supabase.from("order_pages").update({
-      generation_status: "failed",
+      generation_status: orderPage.image_url ? "done" : "failed",
       error_message: (err as Error).message,
-    }).eq("id", orderPage.id);
+    }).eq("id", orderPage.id).eq("preview_attempt_started_at", startedAt).eq("generation_status", "processing");
     throw err;
   }
 }

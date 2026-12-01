@@ -22,24 +22,42 @@ const MAX_REGEN_PER_SLOT = 3;
 
 type PreviewPage = {
   pageNumber: number;
-  imageUrl: string;
+  imageUrl: string | null;
+  status: string;
+  templateUrl?: string;
   text: string;
   textBgUrl: string | null;
   verticalAlign: VerticalAlign;
 };
 
 type SlotState = {
+  pageNumber: number;
+  templateUrl?: string;
   history: string[]; // imageUrls
   currentIndex: number;
   generating: boolean;
   regensUsed: number;
-  progress: number;
-  phraseIndex: number;
   error: string | null;
   text: string;
   textBgUrl: string | null;
   verticalAlign: VerticalAlign;
 };
+
+function toSlot(page: PreviewPage): SlotState {
+  return {
+    pageNumber: page.pageNumber,
+    templateUrl: page.templateUrl,
+    history: page.imageUrl ? [page.imageUrl] : [],
+    currentIndex: page.imageUrl ? 0 : -1,
+    generating: false,
+    regensUsed: page.imageUrl ? 1 : 0,
+    error: page.imageUrl ? null : page.status === "failed"
+      ? "We couldn't create this preview." : "This preview hasn't finished yet.",
+    text: page.text,
+    textBgUrl: page.textBgUrl,
+    verticalAlign: page.verticalAlign,
+  };
+}
 
 function isSpreadLayout(layoutType: LayoutType): boolean {
   return layoutType === "spread_left" || layoutType === "spread_right" || layoutType === "spread_left_clean" || layoutType === "spread_right_clean";
@@ -273,7 +291,7 @@ function PreviewSlot({
           ) : (
             <div className="w-full h-full bg-gradient-to-b from-brand-50 to-brand-100" />
           )}
-          <div className="absolute inset-0 bg-black/20 flex flex-col items-center justify-center gap-3">
+          {generating && <div className="absolute inset-0 bg-black/20 flex flex-col items-center justify-center gap-3">
             <div className="relative w-20 h-20">
               <svg className="w-20 h-20 -rotate-90" viewBox="0 0 120 120">
                 <circle cx="60" cy="60" r="52" fill="none" stroke="currentColor" strokeWidth="8" className="text-white/20" />
@@ -292,10 +310,10 @@ function PreviewSlot({
             <p className="text-sm font-medium text-white/90 animate-pulse px-6 text-center drop-shadow">
               {FUN_PHRASES[phraseIndex]}
             </p>
-          </div>
-          <div className="absolute inset-0 overflow-hidden pointer-events-none">
+          </div>}
+          {generating && <div className="absolute inset-0 overflow-hidden pointer-events-none">
             <div className="absolute inset-0 -translate-x-full animate-shimmer bg-gradient-to-r from-transparent via-white/15 to-transparent" />
-          </div>
+          </div>}
         </>
       )}
 
@@ -356,7 +374,7 @@ function PreviewSlot({
 export function PreviewGenerator({
   orderId,
   existingPages,
-  purchased = false,
+  canGenerate,
   storyTitle,
   priceUsd,
   heroName,
@@ -367,9 +385,7 @@ export function PreviewGenerator({
 }: {
   orderId: string;
   existingPages: PreviewPage[];
-  // Order already paid: show the pages, but no regenerate, checkout or
-  // "try a different photo" (a paid order offered "Checkout" again).
-  purchased?: boolean;
+  canGenerate: boolean;
   storyTitle: string;
   priceUsd: number;
   heroName: string;
@@ -380,149 +396,94 @@ export function PreviewGenerator({
 }) {
   const router = useRouter();
   const [expandedIndex, setExpandedIndex] = useState<number | null>(null);
-  const [slots, setSlots] = useState<SlotState[]>(() => {
-    if (existingPages.length > 0) {
-      return existingPages.map((p) => ({
-        history: [p.imageUrl],
-        currentIndex: 0,
-        generating: false,
-        regensUsed: 1,
-        progress: 0,
-        phraseIndex: 0,
-        error: null,
-        text: p.text,
-        textBgUrl: p.textBgUrl,
-        verticalAlign: p.verticalAlign,
-      }));
-    }
-    return [];
-  });
-  const [templateUrls, setTemplateUrls] = useState<string[]>([]);
-  const [initializing, setInitializing] = useState(existingPages.length === 0);
+  const [slots, setSlots] = useState(() => existingPages.map(toSlot));
+  const [initializing, setInitializing] = useState(canGenerate && existingPages.length === 0);
   const [error, setError] = useState<string | null>(null);
   const startedRef = useRef(false);
-  const phraseRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [globalPhraseIndex, setGlobalPhraseIndex] = useState(0);
+  const isGenerating = initializing || slots.some((slot) => slot.generating);
 
-  // Global phrase rotation during initial generation
   useEffect(() => {
-    if (!initializing) return;
-    phraseRef.current = setInterval(() => {
+    if (!isGenerating) return;
+    const timer = setInterval(() => {
       setGlobalPhraseIndex((i) => (i + 1) % FUN_PHRASES.length);
     }, 3500);
-    return () => { if (phraseRef.current) clearInterval(phraseRef.current); };
-  }, [initializing]);
+    return () => clearInterval(timer);
+  }, [isGenerating]);
 
   const [slotProgress, setSlotProgress] = useState<Record<number, number>>({});
-  const progressTimers = useRef<Record<number, () => void>>({});
+  const progressTimers = useRef(new Map<number, () => void>());
+  useEffect(() => {
+    const timers = progressTimers.current;
+    return () => timers.forEach((stop) => stop());
+  }, []);
+
+  const generateSlot = useCallback(async (pageNumber: number, regenerate = false) => {
+    if (progressTimers.current.has(pageNumber)) return;
+    setSlots((prev) => prev.map((slot) =>
+      slot.pageNumber === pageNumber ? { ...slot, generating: true, error: null } : slot
+    ));
+    setSlotProgress((prev) => ({ ...prev, [pageNumber]: 0 }));
+    const stopProgress = startProgressTimer((pct) =>
+      setSlotProgress((prev) => ({ ...prev, [pageNumber]: pct }))
+    );
+    progressTimers.current.set(pageNumber, stopProgress);
+    try {
+      const result = await generatePreviewPage(orderId, pageNumber, regenerate);
+      if (result.busy) {
+        setSlots((prev) => prev.map((slot) => slot.pageNumber === pageNumber
+          ? { ...slot, generating: false, error: "This preview is still being created. Check again in a moment." }
+          : slot));
+      } else {
+        const imageUrl = result.imageUrl;
+        setSlots((prev) => prev.map((slot) => slot.pageNumber === pageNumber
+          ? {
+              ...slot, generating: false, history: [...slot.history, imageUrl],
+              currentIndex: slot.history.length, regensUsed: slot.regensUsed + 1,
+            }
+          : slot));
+      }
+    } catch (err) {
+      console.error(`[preview] page ${pageNumber}:`, (err as Error).message);
+      setSlots((prev) => prev.map((slot) =>
+        slot.pageNumber === pageNumber
+          ? {
+              ...slot,
+              generating: false,
+              error: slot.history.length
+                ? "We couldn't create a new version. Your previous preview is still here."
+                : "We couldn't create this preview.",
+            }
+          : slot
+      ));
+    } finally {
+      stopProgress();
+      progressTimers.current.delete(pageNumber);
+    }
+  }, [orderId]);
 
   const runInitialGeneration = useCallback(async () => {
     setInitializing(true);
     setError(null);
-
     try {
-      const { totalPages, templateUrls: templates, texts, textBgUrls, verticalAligns } = await startPreviewGeneration(orderId);
-      setTemplateUrls(templates);
-
-      // Create slot states
-      const initialSlots: SlotState[] = Array.from({ length: totalPages }, (_, i) => ({
-        history: [],
-        currentIndex: -1,
-        generating: true,
-        regensUsed: 0,
-        progress: 0,
-        phraseIndex: 0,
-        error: null,
-        text: texts[i] ?? "",
-        textBgUrl: textBgUrls[i] ?? null,
-        verticalAlign: verticalAligns[i] ?? "bottom",
-      }));
-      setSlots(initialSlots);
-
-      // Start progress timers for each slot
-      for (let i = 0; i < totalPages; i++) {
-        progressTimers.current[i] = startProgressTimer((pct) =>
-          setSlotProgress((prev) => ({ ...prev, [i]: pct }))
-        );
-      }
-
-      // Fire all in parallel, each resolves independently
-      const promises = Array.from({ length: totalPages }, (_, i) =>
-        generatePreviewPage(orderId, i)
-          .then((result) => {
-            progressTimers.current[i]?.();
-            setSlotProgress((prev) => ({ ...prev, [i]: 100 }));
-            setSlots((prev) => prev.map((s, idx) =>
-              idx === i
-                ? { ...s, generating: false, history: [result.imageUrl], currentIndex: 0, regensUsed: 1 }
-                : s
-            ));
-          })
-          .catch((err) => {
-            progressTimers.current[i]?.();
-            console.error(`[preview] slot ${i}:`, (err as Error).message);
-            setSlots((prev) => prev.map((s, idx) =>
-              idx === i ? { ...s, generating: false, error: "Something went wrong. Please try again." } : s
-            ));
-          })
-      );
-
-      await Promise.allSettled(promises);
+      const pages = await startPreviewGeneration(orderId);
+      setSlots(pages.map(toSlot));
+      await Promise.allSettled(pages.filter((page) => page.status === "pending" && !page.imageUrl)
+        .map((page) => generateSlot(page.pageNumber)));
     } catch (err) {
       console.error("[preview]", (err as Error).message);
-      setError("Something went wrong generating your preview. Please try again.");
+      setError("We couldn't prepare your previews.");
     } finally {
       setInitializing(false);
     }
-  }, [orderId]);
+  }, [generateSlot, orderId]);
 
   useEffect(() => {
     window.scrollTo(0, 0);
-    if (existingPages.length > 0 || startedRef.current) return;
+    if (!canGenerate || existingPages.length > 0 || startedRef.current) return;
     startedRef.current = true;
-    runInitialGeneration();
-  }, [existingPages.length, runInitialGeneration]);
-
-  async function regenSlot(slotIndex: number) {
-    setSlots((prev) => prev.map((s, i) =>
-      i === slotIndex ? { ...s, generating: true, error: null } : s
-    ));
-
-    progressTimers.current[slotIndex] = startProgressTimer((pct) =>
-      setSlotProgress((prev) => ({ ...prev, [slotIndex]: pct }))
-    );
-
-    try {
-      const result = await generatePreviewPage(orderId, slotIndex);
-      progressTimers.current[slotIndex]?.();
-      setSlotProgress((prev) => ({ ...prev, [slotIndex]: 100 }));
-      setSlots((prev) => prev.map((s, i) =>
-        i === slotIndex
-          ? {
-              ...s,
-              generating: false,
-              history: [...s.history, result.imageUrl],
-              currentIndex: s.history.length,
-              regensUsed: s.regensUsed + 1,
-            }
-          : s
-      ));
-    } catch (err) {
-      console.error(`[preview] regenerate slot ${slotIndex}:`, (err as Error).message);
-      progressTimers.current[slotIndex]?.();
-      setSlots((prev) => prev.map((s, i) =>
-        i === slotIndex
-          ? {
-              ...s,
-              generating: false,
-              error: s.history.length > 0
-                ? "We couldn't create a new version of this page, so your previous one is still shown. Please try again."
-                : "Something went wrong. Please try again.",
-            }
-          : s
-      ));
-    }
-  }
+    void runInitialGeneration();
+  }, [canGenerate, existingPages.length, runInitialGeneration]);
 
   function navigateSlot(slotIndex: number, dir: -1 | 1) {
     setSlots((prev) => prev.map((s, i) =>
@@ -574,39 +535,44 @@ export function PreviewGenerator({
           // than the column itself, so phones are unchanged.
           style={wide ? { width: "max(100%, min(67.5vw, 135vh))", position: "relative", left: "50%", transform: "translateX(-50%)" } : undefined}
         >
-          {(slots.length > 0 ? slots : Array.from({ length: templateUrls.length || 2 }, () => ({} as SlotState))).map((slot, i) => {
-            const isReal = slots.length > 0;
-            const generating = isReal ? slot.generating : true;
-            const imageUrl = isReal && !slot.generating ? slot.history[slot.currentIndex] ?? null : null;
+          {(slots.length > 0 ? slots : Array.from({ length: 2 }, () => null)).map((slot, i) => {
+            const generating = slot?.generating ?? true;
+            const imageUrl = slot && !generating ? slot.history[slot.currentIndex] ?? null : null;
 
             return (
-              <div key={i} className="space-y-2">
+              <div key={slot?.pageNumber ?? `placeholder-${i}`} className="space-y-2">
               <PreviewSlot
                 orderId={orderId}
                 index={i}
-                templateUrl={templateUrls[i]}
+                templateUrl={slot?.templateUrl}
                 imageUrl={imageUrl}
-                text={isReal ? slot.text : ""}
-                textBgUrl={isReal ? slot.textBgUrl : null}
-                verticalAlign={isReal ? slot.verticalAlign : "bottom"}
+                text={slot?.text ?? ""}
+                textBgUrl={slot?.textBgUrl ?? null}
+                verticalAlign={slot?.verticalAlign ?? "bottom"}
                 textStyle={textStyle}
                 textPanelBg={textPanelBg}
                 generating={generating}
-                progress={slotProgress[i] ?? 0}
+                progress={slot ? slotProgress[slot.pageNumber] ?? 0 : 0}
                 phraseIndex={globalPhraseIndex}
-                history={isReal ? slot.history : []}
-                currentIndex={isReal ? slot.currentIndex : 0}
-                canRegen={!purchased && isReal && !slot.generating && slot.regensUsed < MAX_REGEN_PER_SLOT}
-                regensLeft={isReal ? MAX_REGEN_PER_SLOT - slot.regensUsed : 0}
+                history={slot?.history ?? []}
+                currentIndex={slot?.currentIndex ?? 0}
+                canRegen={!!slot && canGenerate && !slot.generating && !slot.error && slot.regensUsed < MAX_REGEN_PER_SLOT}
+                regensLeft={slot ? MAX_REGEN_PER_SLOT - slot.regensUsed : 0}
                 layoutType={layoutType}
-                onRegen={() => regenSlot(i)}
+                onRegen={() => { if (slot) void generateSlot(slot.pageNumber, true); }}
                 onNavigate={(dir) => navigateSlot(i, dir)}
                 onExpand={() => setExpandedIndex(i)}
               />
               {/* This page's own error, right under its card (not in a list after all of them). */}
-              {isReal && slot.error && !slot.generating && (
-                <div role="alert" className="mx-auto max-w-2xl bg-red-50 border border-red-200 rounded-2xl px-4 py-3 text-sm text-red-700 text-center">
-                  {slot.error}
+              {slot?.error && !slot.generating && (
+                <div className="mx-auto max-w-2xl flex flex-wrap items-center justify-between gap-3 bg-red-50 border border-red-200 rounded-2xl px-4 py-3 text-sm text-red-700">
+                  <p role="status">{slot.error}</p>
+                  {canGenerate && (
+                    <button type="button" onClick={() => void generateSlot(slot.pageNumber, slot.history.length > 0)}
+                      className="rounded-xl bg-brand-500 hover:bg-brand-600 px-4 py-2 text-sm font-semibold text-white">
+                      Retry preview {i + 1}
+                    </button>
+                  )}
                 </div>
               )}
               </div>
@@ -621,7 +587,7 @@ export function PreviewGenerator({
           <p className="text-sm text-red-700">{error}</p>
           <div className="flex items-center justify-center gap-3">
             <button
-              onClick={() => { setError(null); startedRef.current = false; runInitialGeneration(); }}
+              onClick={() => void runInitialGeneration()}
               className="text-sm bg-brand-500 hover:bg-brand-600 text-white font-semibold px-5 py-2.5 rounded-2xl transition-colors"
             >
               Try again
@@ -634,7 +600,7 @@ export function PreviewGenerator({
       )}
 
       {/* CTA — shown when all done, only before the order is paid */}
-      {allDone && !purchased && (
+      {allDone && canGenerate && (
         <>
           <div className="flex items-center justify-center gap-3">
             <button
