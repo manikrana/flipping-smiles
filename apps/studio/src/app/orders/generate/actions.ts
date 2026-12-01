@@ -1615,8 +1615,8 @@ export async function generateOrderPdf(orderId: string, includeReview = false): 
   if (uploadError) throw new Error(`PDF upload failed: ${uploadError.message}`);
 
   if (includeReview) return signAsset(supabase, storagePath);
-  // Gelato's pagesCount means inner pages only -- excludes the cover spread,
-  // the two blank endpaper leaves, and any review pages.
+  // Store the inner page count, excluding the cover spread and blank endpapers.
+  // The Gelato order request adds the cover faces to this count.
   const pdfPageCount = pageList.filter((p) => p.kind !== "cover" && p.kind !== "endpaper").length;
   const { data: recorded, error: recordError } = await supabase.rpc("record_order_pdf", {
     p_order_id: orderId, p_path: storagePath, p_page_count: pdfPageCount,

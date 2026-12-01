@@ -38,6 +38,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
     tracking_url: string | null;
     carrier_name: string | null;
     pdf_url: string | null;
+    order_fulfillment_jobs: { kind: string }[];
     cover_image_url: string | null;
     stories: StoryRow & {
       story_pages: StoryPageRow[];
@@ -60,6 +61,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
     .select(`
       id, hero_name, gender, language, status, amount_usd, created_at, shipping_address,
       tracking_number, tracking_url, carrier_name, pdf_url, cover_image_url,
+      order_fulfillment_jobs ( kind ),
       stories (
         *, story_pages ( * )
       ),
@@ -240,6 +242,11 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
               </span>
             )}
           </div>
+          {order.status === "pdf_ready" && order.order_fulfillment_jobs.some((job) => job.kind === "admin_print_failed") && (
+            <p role="alert" className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+              Studio could not confirm the previous print submission. Search Gelato for order {order.id} before retrying.
+            </p>
+          )}
           <OrderBookPreview
             orderId={order.id}
             heroName={order.hero_name}

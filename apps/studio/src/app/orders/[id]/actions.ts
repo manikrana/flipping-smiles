@@ -10,13 +10,14 @@ export async function sendToPrint(orderId: string) {
 
   const { data: order, error } = await supabase
     .from("orders")
-    .select("status, pdf_url, pdf_page_count, shipping_address")
+    .select("status, pdf_url, pdf_page_count, shipping_address, contact_email")
     .eq("id", orderId)
     .single() as unknown as {
       data: {
         status: string;
         pdf_url: string | null;
         pdf_page_count: number | null;
+        contact_email: string | null;
         shipping_address: { name?: string; address?: string; city?: string; state?: string; zip?: string; country?: string } | null;
       } | null;
       error: unknown;
@@ -52,8 +53,10 @@ export async function sendToPrint(orderId: string) {
   }
 
   const shipping = order.shipping_address;
-  if (!shipping?.name || !shipping?.address || !shipping?.city || !shipping?.zip) {
-    throw new Error("Shipping address incomplete");
+  const country = shipping?.country ?? "US";
+  if (!shipping?.name || !shipping?.address || !shipping?.city || !shipping?.zip ||
+      (["US", "CA", "AU"].includes(country) && !shipping.state) || !order.contact_email?.trim()) {
+    throw new Error("Shipping address or recipient email incomplete");
   }
 
   // Sign the PDF path so Gelato can download it
@@ -67,26 +70,41 @@ export async function sendToPrint(orderId: string) {
     throw new Error(`This book has ${pageCount} pages — Gelato requires between ${GELATO_MIN_PAGES} and ${GELATO_MAX_PAGES}.`);
   }
 
-  const gelato = await submitToGelato({
-    orderId,
-    pdfUrl: pdfSignedUrl,
-    pageCount,
-    shipping: {
-      name: shipping.name,
-      address: shipping.address,
-      city: shipping.city,
-      state: shipping.state ?? "",
-      zip: shipping.zip,
-      country: shipping.country ?? "US",
-    },
-  });
+  try {
+    const gelato = await submitToGelato({
+      orderId,
+      pdfUrl: pdfSignedUrl,
+      pageCount,
+      shipping: {
+        name: shipping.name,
+        address: shipping.address,
+        city: shipping.city,
+        state: shipping.state,
+        zip: shipping.zip,
+        country,
+        email: order.contact_email.trim(),
+      },
+    });
 
-  await supabase
-    .from("orders")
-    .update({ status: "sent_to_print", gelato_order_id: gelato.id })
-    .eq("id", orderId)
-    .eq("status", "pdf_ready");
-
-  revalidatePath("/orders");
-  revalidatePath(`/orders/${orderId}`);
+    const { data: updated, error: saveError } = await supabase
+      .from("orders")
+      .update({ status: "sent_to_print", gelato_order_id: gelato.id })
+      .eq("id", orderId)
+      .eq("status", "pdf_ready")
+      .select("id")
+      .maybeSingle();
+    if (saveError || !updated) {
+      throw new Error(`Gelato accepted order ${gelato.id}, but Studio could not save it. Reconcile it before retrying.`);
+    }
+  } catch (failure) {
+    const { error: flagError } = await supabase.from("order_fulfillment_jobs")
+      .upsert({ order_id: orderId, kind: "admin_print_failed" }, {
+        onConflict: "order_id,kind", ignoreDuplicates: true,
+      });
+    if (flagError) console.error("[print] Could not record failed submission", orderId, flagError.code);
+    throw failure;
+  } finally {
+    revalidatePath("/orders");
+    revalidatePath(`/orders/${orderId}`);
+  }
 }

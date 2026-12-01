@@ -1,5 +1,6 @@
 import { Resend } from "resend";
 import { renderOrderReceipt } from "./orderReceipt";
+import type { AdminFulfillmentJobKind } from "./supabase/types";
 
 // Lazy so importing this module doesn't throw at build/import time when
 // RESEND_API_KEY isn't set (Next collects route data at build time, which
@@ -12,6 +13,33 @@ function getResend(): Resend {
 
 const FROM = "Flipping Smiles <hello@flippingsmiles.com>";
 const ADMIN_EMAIL = "rohit.bhoompally@gmail.com";
+
+const ADMIN_MESSAGES = {
+  admin_print_review: ["Book ready for print review", "The final PDF is saved. Review the book and its page checks in Studio, then approve and send it to print when ready."],
+  admin_receipt_failed: ["Order receipt needs attention", "The order receipt could not be confirmed after the retry limit. Check Resend for prior acceptance before resending."],
+  admin_generate_failed: ["Book generation needs attention", "The worker could not finish building the book after its retries. Open the order in Studio and check generation and PDF export."],
+  admin_pdf_email_failed: ["Customer PDF email needs attention", "Delivery of the book email could not be confirmed after the retry limit. Check Resend for prior acceptance before resending."],
+  admin_print_failed: ["Print submission needs attention", "Studio could not confirm the print submission. Look up the order in Gelato using the full order ID before retrying to avoid a duplicate print."],
+} satisfies Record<AdminFulfillmentJobKind, [string, string]>;
+
+export async function sendAdminFulfillmentEmail({
+  kind, orderId, jobId,
+}: {
+  kind: AdminFulfillmentJobKind;
+  orderId: string;
+  jobId: string;
+}) {
+  const reference = orderId.slice(0, 8).toUpperCase();
+  const [title, body] = ADMIN_MESSAGES[kind];
+  const orderUrl = new URL(`/orders/${orderId}`, process.env.STUDIO_ADMIN_URL?.trim() || "http://localhost:3001");
+  const { error } = await getResend().emails.send({
+    from: FROM,
+    to: process.env.FULFILLMENT_ADMIN_EMAIL?.trim() || ADMIN_EMAIL,
+    subject: `${title} · ${reference}`,
+    text: `${body}\n\nOpen in Studio: ${orderUrl}\nOrder ID: ${orderId}`,
+  }, { idempotencyKey: `book-fulfillment/${jobId}` });
+  if (error) throw new Error(`Resend rejected the email: ${error.name}`);
+}
 
 export async function sendCustomerBookEmail({
   to, orderId, heroName, bookTitle, kind, jobId,

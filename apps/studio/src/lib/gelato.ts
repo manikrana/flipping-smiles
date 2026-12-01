@@ -1,5 +1,5 @@
 const GELATO_API_KEY = process.env.GELATO_API_KEY!;
-const GELATO_BASE = "https://api.gelato.com";
+const GELATO_ORDERS_BASE = "https://order.gelatoapis.com";
 const GELATO_PRODUCT_BASE = "https://product.gelatoapis.com";
 const PRODUCT_UID = "photobooks-hardcover_pf_200x200-mm-8x8-inch_pt_170-gsm-65lb-coated-silk_cl_4-4_ccl_4-4_bt_glued-left_ct_matt-lamination_prt_1-0_cpt_130-gsm-65-lb-cover-coated-silk_ver";
 
@@ -15,11 +15,11 @@ type ShippingAddress = {
   state?: string;
   zip: string;
   country: string;
+  email: string;
 };
 
 type GelatoOrderResult = {
   id: string;
-  status: string;
 };
 
 type GelatoBox = { width: number; height: number; left: number; top: number };
@@ -64,8 +64,13 @@ export async function submitToGelato({
   const [firstName, ...rest] = shipping.name.trim().split(" ");
   const lastName = rest.join(" ") || "-";
 
+  if (!GELATO_API_KEY?.trim()) throw new Error("Set GELATO_API_KEY in Studio before sending to print.");
+
   const body = {
+    orderType: "order",
     orderReferenceId: orderId,
+    // Guest checkouts have no separate customer account ID.
+    customerReferenceId: orderId,
     currency: "USD",
     shippingAddress: {
       firstName,
@@ -75,31 +80,45 @@ export async function submitToGelato({
       state: shipping.state ?? "",
       postCode: shipping.zip,
       country: shipping.country,
+      email: shipping.email,
     },
     items: [
       {
         itemReferenceId: `${orderId}-book`,
         productUid: PRODUCT_UID,
         quantity: 1,
-        pagesCount: pageCount,
+        // The Orders API counts both sides of the front and back covers.
+        pageCount: pageCount + 4,
         fileUrl: pdfUrl,
       },
     ],
   };
 
-  const res = await fetch(`${GELATO_BASE}/v3/orders`, {
+  const res = await fetch(`${GELATO_ORDERS_BASE}/v3/orders`, {
     method: "POST",
+    signal: AbortSignal.timeout(30_000),
     headers: {
       "Content-Type": "application/json",
-      "X-API-KEY": GELATO_API_KEY,
+      "X-API-KEY": GELATO_API_KEY.trim(),
     },
     body: JSON.stringify(body),
+  }).catch(() => {
+    throw new Error("Studio could not reach Gelato or the request timed out. Check its orders dashboard before retrying.");
   });
 
-  const json = await res.json();
+  if (res.status === 401 || res.status === 403) {
+    throw new Error("Gelato rejected Studio's API key. Check GELATO_API_KEY for this Studio instance.");
+  }
   if (!res.ok) {
-    throw new Error(`Gelato order failed: ${JSON.stringify(json)}`);
+    throw new Error(`Gelato could not confirm the order (HTTP ${res.status}). Check its orders dashboard before retrying.`);
   }
 
-  return { id: json.id, status: json.status };
+  const json = await res.json();
+  if (typeof json?.id !== "string" || !json.id) {
+    throw new Error("Gelato returned no order ID. Check its orders dashboard before retrying.");
+  }
+  if (json.fulfillmentStatus === "failed" || json.fulfillmentStatus === "canceled") {
+    throw new Error(`Gelato marked order ${json.id} as ${json.fulfillmentStatus}. Check its orders dashboard before retrying.`);
+  }
+  return { id: json.id };
 }

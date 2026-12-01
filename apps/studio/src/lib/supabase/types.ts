@@ -1,7 +1,14 @@
+export type AdminFulfillmentJobKind =
+  | "admin_print_review"
+  | "admin_receipt_failed"
+  | "admin_generate_failed"
+  | "admin_pdf_email_failed"
+  | "admin_print_failed";
+
 export type FulfillmentJob = {
   id: string;
   order_id: string;
-  kind: "receipt" | "generate" | "pdf_email";
+  kind: "receipt" | "generate" | "pdf_email" | AdminFulfillmentJobKind;
   attempts: number;
   available_at: string;
   lease_until: string | null;
@@ -320,7 +327,7 @@ export type Database = {
     Tables: {
       order_fulfillment_jobs: {
         Row: FulfillmentJob;
-        Insert: never;
+        Insert: Pick<FulfillmentJob, "order_id" | "kind">;
         Update: Partial<FulfillmentJob>;
         Relationships: [];
       };

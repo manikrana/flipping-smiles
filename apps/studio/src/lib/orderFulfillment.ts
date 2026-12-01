@@ -1,17 +1,22 @@
-import { sendCustomerBookEmail } from "@/lib/email";
+import { sendAdminFulfillmentEmail, sendCustomerBookEmail } from "@/lib/email";
 import { createServerClient } from "@/lib/supabase/server";
-import type { FulfillmentJob } from "@/lib/supabase/types";
+import type { AdminFulfillmentJobKind, FulfillmentJob } from "@/lib/supabase/types";
 
 type Client = ReturnType<typeof createServerClient>;
+const ADMIN_JOB_KINDS = [
+  "admin_print_review", "admin_receipt_failed", "admin_generate_failed",
+  "admin_pdf_email_failed", "admin_print_failed",
+] satisfies AdminFulfillmentJobKind[];
 
 async function runJob(supabase: Client, job: FulfillmentJob) {
   const { data, error } = await supabase.from("orders")
-    .select("status, pdf_url, hero_name, contact_email, stories(title)")
+    .select("status, pdf_url, hero_name, contact_email, archived, stories(title)")
     .eq("id", job.order_id).single();
   if (error || !data) throw new Error("Could not load the order");
   const order = data as unknown as {
     status: string; pdf_url: string | null; hero_name: string;
     contact_email: string | null; stories: { title: string } | null;
+    archived: boolean;
   };
 
   if (job.kind === "generate") {
@@ -28,6 +33,16 @@ async function runJob(supabase: Client, job: FulfillmentJob) {
       }
     }
     await generateOrderPdf(job.order_id);
+    return;
+  }
+
+  if (job.kind !== "receipt" && job.kind !== "pdf_email") {
+    if (order.archived) return;
+    if (job.kind === "admin_print_review" && (order.status !== "pdf_ready" || !order.pdf_url)) return;
+    if (job.kind === "admin_print_failed" && order.status !== "pdf_ready") return;
+    if (job.kind === "admin_generate_failed" && order.pdf_url &&
+        ["pdf_ready", "sent_to_print", "shipped", "delivered"].includes(order.status)) return;
+    await sendAdminFulfillmentEmail({ kind: job.kind, orderId: job.order_id, jobId: job.id });
     return;
   }
 
@@ -88,16 +103,23 @@ export async function processFulfillmentJob(kind: FulfillmentJob["kind"], orderI
 }
 
 export async function runFulfillmentJobs(orderId?: string) {
-  async function drainEmails(kind: "receipt" | "pdf_email") {
+  async function drainEmails(kind: Exclude<FulfillmentJob["kind"], "generate">) {
     for (let i = 0; i < (orderId ? 1 : 10); i++) {
       if (!await processFulfillmentJob(kind, orderId)) return;
     }
   }
 
+  async function drainAdminEmails() {
+    const results = await Promise.allSettled(ADMIN_JOB_KINDS.map(drainEmails));
+    for (const result of results) {
+      if (result.status === "rejected") console.error("[fulfillment] Could not process admin alerts", result.reason);
+    }
+  }
+
   await Promise.all([
-    drainEmails("receipt").then(() => drainEmails("pdf_email")),
-    processFulfillmentJob("generate", orderId).then((worked) => {
-      if (worked && orderId) return processFulfillmentJob("pdf_email", orderId);
-    }),
+    drainEmails("receipt").then(() => drainEmails("pdf_email")).finally(drainAdminEmails),
+    processFulfillmentJob("generate", orderId).then(async (worked) => {
+      if (worked) await drainEmails("pdf_email");
+    }).finally(drainAdminEmails),
   ]);
 }
