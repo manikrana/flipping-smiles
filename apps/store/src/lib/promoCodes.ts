@@ -8,7 +8,7 @@ export type PromoCode =
 const PROMO_CODES = new Map<string, Omit<PromoCode, "code">>([
   ["SNOWGLOBE", { amountOffCents: 1000 }], // $10 off
   ["STARDUST", { amountOffCents: 2500 }], // $25 off
-  ["WANDMAGIC", { amountOffCents: 2000 }], // $20 off
+  ["MAGICWAND", { amountOffCents: 2000 }], // $20 off
   ["F&F20", { percentOff: 20 }], // 20% off, friends and family
 ]);
 
