@@ -335,6 +335,7 @@ export async function generateSpreadScene(
       `ABSOLUTE RULES:\n` +
       `  - No text, letters, numbers, symbols anywhere in the image\n` +
       `  - One continuous scene — identical ground plane, sky, lighting, and camera angle across the full width\n` +
+      `  - Every object appears exactly once — furniture, doorways, windows, staircases, trees, fireplaces, rugs and wall decorations are never repeated, mirrored or cloned on the two sides of the center. The center of the frame is ordinary continuous floor and wall (or ground and sky), never a join between two copies of the same view\n` +
       `  - Do not introduce new objects or environments not implied by the scene`
 
     : `Create one continuous children's storybook illustration in 16:9 widescreen landscape, framed as a medium shot from a single virtual camera — not two separate images, panels, tiles, or compositions.\n\n` +
@@ -344,7 +345,7 @@ export async function generateSpreadScene(
 
       `━━━ COMPOSITION ━━━\n` +
       `Place the family and focal subjects together in the ${SCENE_HALF} portion of the image, leaving generous open environmental space on the ${TEXT_HALF} side — give the subjects real room, not a cramped half-width space. The ${TEXT_HALF} side is part of the exact same physical landscape, simply with fewer objects in it; it is not a different place.\n\n` +
-      `Identify the single most prominent continuous physical feature already implied by the scene above — a path, trail, shoreline, riverbank, canal, or ridge line — and render it running unbroken across the full width of the frame, physically connecting the two sides as one continuous piece of ground. If nothing like that is implied by the scene, use the horizon and mountain/tree line itself as that unbroken connecting thread instead. Maintain one continuous terrain, sky, horizon, and lighting across the full width.\n\n` +
+      `Identify the single most prominent continuous physical feature already implied by the scene above — a path, trail, shoreline, riverbank, canal, or ridge line — and render it running unbroken across the full width of the frame, physically connecting the two sides as one continuous piece of ground. If nothing like that is implied by the scene, use the horizon and mountain/tree line itself as that unbroken connecting thread instead. For an indoor scene, the connecting thread is the single floor and the single back wall of one room, running unbroken across the full width. Maintain one continuous terrain, sky, horizon, and lighting across the full width.\n\n` +
       `Render the ${TEXT_HALF} side exactly as sharp, crisp, and identically color-graded (same exposure, white balance, color temperature, contrast, saturation) as the ${SCENE_HALF} side. Nothing about either side should look like a separately generated patch stitched to the other.\n\n` +
 
       `━━━ HERO FRAMING ━━━\n` +
@@ -360,6 +361,7 @@ export async function generateSpreadScene(
       `ABSOLUTE RULES:\n` +
       `  - No text, letters, numbers, symbols anywhere in the image\n` +
       `  - One continuous terrain, sky, and horizon line across the full width — the connecting feature identified above must remain unbroken exactly where it crosses the center of the frame\n` +
+      `  - Every object appears exactly once — furniture, doorways, windows, staircases, trees, fireplaces, rugs and wall decorations are never repeated, mirrored or cloned on the two sides of the center. The center of the frame is ordinary continuous floor and wall (or ground and sky), never a join between two copies of the same view\n` +
       `  - The entire image is in sharp focus, edge to edge — no blur, no soft depth of field, no dissolve, no gradient, no vignette, anywhere. An uncluttered side is uncluttered because there is simply nothing else in it, not because it is out of focus.\n` +
       `  - Identical color grading edge to edge — same exposure, same white balance/color temperature, same contrast, same saturation everywhere in the frame. If you overlaid a strip from the far left and a strip from the far right, a colorist should not be able to tell them apart in tone.\n` +
       `  - Do not introduce new objects or environments not implied by the scene`;
