@@ -5,6 +5,7 @@ import { OrdersList, type OrderItem } from "./OrdersList";
 import { GenerationQueue, type QueueItem } from "./GenerationQueue";
 import { GELATO_MIN_PAGES, GELATO_MAX_PAGES } from "@/lib/gelato";
 import type { FulfillmentJob } from "@/lib/supabase/types";
+import type { BookShippingQuote } from "@kitabee/core";
 
 export const dynamic = "force-dynamic";
 
@@ -20,6 +21,9 @@ type RawOrder = {
   pdf_url: string | null;
   pdf_page_count: number | null;
   contact_email: string | null;
+  stripe_payment_intent_id: string | null;
+  delivery_details_in_stripe: boolean;
+  shipping_quote: BookShippingQuote | null;
   shipping_address: { name?: string; address?: string; city?: string; zip?: string; state?: string; country?: string } | null;
   stories: { id: string; title: string } | null;
   characters: {
@@ -90,9 +94,14 @@ function getQueueState(order: RawOrder, now: number) {
     printIssues.push("Page identity or wardrobe checks need review before printing.");
   }
   const shipping = order.shipping_address;
-  if (!shipping?.name || !shipping?.address || !shipping?.city || !shipping?.zip ||
-      (["US", "CA", "AU"].includes(shipping.country ?? "US") && !shipping.state) || !order.contact_email?.trim()) {
+  if (order.delivery_details_in_stripe ? !order.stripe_payment_intent_id : (
+    !shipping?.name || !shipping?.address || !shipping?.city || !shipping?.zip ||
+    (["US", "CA", "AU"].includes(shipping.country ?? "US") && !shipping.state) || !order.contact_email?.trim()
+  )) {
     printIssues.push("The shipping address or recipient email is incomplete.");
+  }
+  if (order.shipping_quote && order.pdf_page_count !== order.shipping_quote.innerPageCount) {
+    printIssues.push("The final PDF differs from the page count used to quote shipping. Review before sending to print.");
   }
   if (order.order_fulfillment_jobs.some((job) => job.kind === "admin_print_failed")) {
     printIssues.push("Studio could not confirm print submission. Look up the order in Gelato before retrying.");
@@ -132,6 +141,7 @@ export default async function OrdersPage() {
     .select(`
       id, hero_name, language, status, amount_usd, archived, created_at, updated_at,
       pdf_url, pdf_page_count, contact_email, shipping_address,
+      stripe_payment_intent_id, delivery_details_in_stripe, shipping_quote,
       stories ( id, title ), characters ( cartoon_image_url, sheet_url, generation_status, is_default ),
       order_pages ( generation_status, identity_verified ),
       order_fulfillment_jobs ( kind, available_at, lease_until, completed_at, failed_at )

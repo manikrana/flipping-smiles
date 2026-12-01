@@ -33,7 +33,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
     status: string;
     amount_usd: number;
     created_at: string;
-    shipping_address: Record<string, string>;
+    shipping_quote: import("@kitabee/core").BookShippingQuote | null;
     tracking_number: string | null;
     tracking_url: string | null;
     carrier_name: string | null;
@@ -59,7 +59,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
   const { data: rawOrder, error } = await supabase
     .from("orders")
     .select(`
-      id, hero_name, gender, language, status, amount_usd, created_at, shipping_address,
+      id, hero_name, gender, language, status, amount_usd, created_at, shipping_quote,
       tracking_number, tracking_url, carrier_name, pdf_url, cover_image_url,
       order_fulfillment_jobs ( kind ),
       stories (
@@ -184,6 +184,13 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
           <div>
             <p className="text-xs text-gray-400 uppercase tracking-wide font-semibold mb-0.5">Character</p>
             <p className="font-medium text-gray-500">Ready-made (no photo)</p>
+          </div>
+        )}
+        {order.shipping_quote && (
+          <div>
+            <p className="text-xs text-gray-400 uppercase tracking-wide font-semibold mb-0.5">Shipping selected</p>
+            <p className="font-medium capitalize">{order.shipping_quote.service} · {order.shipping_quote.methodName}</p>
+            <p className="text-xs text-gray-500">${(order.shipping_quote.cents / 100).toFixed(2)} paid for shipping</p>
           </div>
         )}
         {order.tracking_number && (

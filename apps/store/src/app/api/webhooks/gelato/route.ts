@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createServerClient } from "@/lib/supabase/server";
 import { sendShippingNotification } from "@/lib/email";
+import { getStripeDeliveryEmail } from "@/lib/stripeDelivery";
 
 export const runtime = "nodejs";
 
@@ -51,15 +52,21 @@ export async function POST(req: NextRequest) {
       // Idempotent + ordered: don't let a delivered event race ahead of a
       // shipped one, and don't re-fire the shipped email on webhook retries.
       .eq("status", status === "shipped" ? "sent_to_print" : "shipped")
-      .select("id, hero_name, contact_email, stories(title)")
+      .select("id, hero_name, contact_email, delivery_details_in_stripe, stripe_payment_intent_id, stories(title)")
       .single();
 
     if (!error && updated && status === "shipped") {
-      const order = updated as unknown as { hero_name: string; contact_email: string | null; stories: { title: string } | null };
-      if (order.contact_email) {
-        try {
+      const order = updated as unknown as {
+        hero_name: string; contact_email: string | null;
+        delivery_details_in_stripe: boolean; stripe_payment_intent_id: string | null;
+        stories: { title: string } | null;
+      };
+      try {
+        const email = order.delivery_details_in_stripe && order.stripe_payment_intent_id
+          ? await getStripeDeliveryEmail(order.stripe_payment_intent_id) : order.contact_email;
+        if (email) {
           await sendShippingNotification({
-            to: order.contact_email,
+            to: email,
             heroName: order.hero_name,
             bookTitle: order.stories?.title ? order.stories.title.replace(/{{hero_name}}/g, order.hero_name) : "your book",
             orderId,
@@ -67,9 +74,9 @@ export async function POST(req: NextRequest) {
             trackingUrl,
             carrierName,
           });
-        } catch (emailErr) {
-          console.error("[gelato webhook] shipping email failed:", emailErr);
         }
+      } catch {
+        console.error("[gelato webhook] shipping email failed", orderId);
       }
     }
   }

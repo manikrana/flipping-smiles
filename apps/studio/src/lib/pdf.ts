@@ -209,24 +209,7 @@ function personalizeText(text: string, heroName: string, gender: "boy" | "girl")
     .replace(/{{hero_himself}}/g, himself);
 }
 
-// Inner page count is fully determined by the story's own configuration
-// (layout, page count, whether an end page image is set) -- never by
-// order-specific data. So it can be estimated at the story level, before any
-// order exists, for e.g. sizing the cover's spine at generation time.
-// Mirrors buildPageList's per-kind page counts exactly.
-export function estimateInnerPageCount(params: {
-  layoutType: BookData["layoutType"];
-  storyPageCount: number;
-  hasEndPage: boolean;
-}): number {
-  const isSplitOrSpread = params.layoutType !== "overlay_bottom";
-  const perStoryPage = isSplitOrSpread ? 2 : 1;
-  return 1 // brand page
-    + 1 // dedication -- always present now, blank if unset
-    + 1 // title
-    + params.storyPageCount * perStoryPage
-    + (params.hasEndPage ? 1 : 0);
-}
+export { estimateInnerPageCount } from "@kitabee/core";
 
 export function buildPageList(data: BookData): BookPage[] {
   const pages: BookPage[] = [];

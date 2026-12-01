@@ -1,22 +1,11 @@
+import { GELATO_BOOK_PRODUCT_UID, gelatoOrderPageCount, type OrderDeliveryDetails } from "@kitabee/core";
+
 const GELATO_API_KEY = process.env.GELATO_API_KEY!;
 const GELATO_ORDERS_BASE = "https://order.gelatoapis.com";
 const GELATO_PRODUCT_BASE = "https://product.gelatoapis.com";
-const PRODUCT_UID = "photobooks-hardcover_pf_200x200-mm-8x8-inch_pt_170-gsm-65lb-coated-silk_cl_4-4_ccl_4-4_bt_glued-left_ct_matt-lamination_prt_1-0_cpt_130-gsm-65-lb-cover-coated-silk_ver";
-
 // Live-confirmed against product.gelatoapis.com/v3/products/{PRODUCT_UID}/cover-dimensions:
 // pageCount=27 -> INVALID_NUMBER_OF_PAGES, pageCount=28 -> accepted. Inner pages only.
-export const GELATO_MIN_PAGES = 28;
-export const GELATO_MAX_PAGES = 200;
-
-type ShippingAddress = {
-  name: string;
-  address: string;
-  city: string;
-  state?: string;
-  zip: string;
-  country: string;
-  email: string;
-};
+export { GELATO_MIN_PAGES, GELATO_MAX_PAGES } from "@kitabee/core";
 
 type GelatoOrderResult = {
   id: string;
@@ -40,7 +29,7 @@ export type GelatoCoverDimensions = {
 // case-binding hardware sizes. Always call this live per order.
 export async function getCoverDimensions(innerPageCount: number): Promise<GelatoCoverDimensions> {
   const res = await fetch(
-    `${GELATO_PRODUCT_BASE}/v3/products/${PRODUCT_UID}/cover-dimensions?pageCount=${innerPageCount}`,
+    `${GELATO_PRODUCT_BASE}/v3/products/${GELATO_BOOK_PRODUCT_UID}/cover-dimensions?pageCount=${innerPageCount}`,
     { headers: { "X-API-KEY": GELATO_API_KEY } }
   );
   const json = await res.json();
@@ -54,13 +43,16 @@ export async function submitToGelato({
   orderId,
   pdfUrl,
   pageCount,
-  shipping,
+  delivery,
+  shipmentMethodUid,
 }: {
   orderId: string;
   pdfUrl: string;
   pageCount: number;
-  shipping: ShippingAddress;
+  delivery: OrderDeliveryDetails;
+  shipmentMethodUid?: string;
 }): Promise<GelatoOrderResult> {
+  const { shipping, email, phone } = delivery;
   const [firstName, ...rest] = shipping.name.trim().split(" ");
   const lastName = rest.join(" ") || "-";
 
@@ -72,23 +64,25 @@ export async function submitToGelato({
     // Guest checkouts have no separate customer account ID.
     customerReferenceId: orderId,
     currency: "USD",
+    ...(shipmentMethodUid ? { shipmentMethodUid } : {}),
     shippingAddress: {
       firstName,
       lastName,
-      addressLine1: shipping.address,
+      addressLine1: shipping.line1,
+      ...(shipping.line2 ? { addressLine2: shipping.line2 } : {}),
       city: shipping.city,
       state: shipping.state ?? "",
       postCode: shipping.zip,
       country: shipping.country,
-      email: shipping.email,
+      email,
+      ...(phone ? { phone } : {}),
     },
     items: [
       {
         itemReferenceId: `${orderId}-book`,
-        productUid: PRODUCT_UID,
+        productUid: GELATO_BOOK_PRODUCT_UID,
         quantity: 1,
-        // The Orders API counts both sides of the front and back covers.
-        pageCount: pageCount + 4,
+        pageCount: gelatoOrderPageCount(pageCount),
         fileUrl: pdfUrl,
       },
     ],

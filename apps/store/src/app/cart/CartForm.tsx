@@ -13,7 +13,7 @@ import {
 import {
   applyCartPromo,
   removeFromCart,
-  saveCartContactAndShipping,
+  getCartShippingOptions,
   createCartPaymentIntent,
   confirmDummyCartPayment,
 } from "./actions";
@@ -23,6 +23,8 @@ import type { CoverLayout } from "@/lib/supabase/types";
 import { formatUsd, priceCart, usdToCents } from "@/lib/cartPricing";
 import { STRIPE_APPEARANCE } from "@/lib/holiday";
 import type { PromoCode } from "@/lib/promoCodes";
+import type { ShippingOption } from "@/lib/gelatoShipping";
+import type { ShippingService } from "@kitabee/core";
 
 const STRIPE_ENABLED = !!process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY;
 const stripePromise = STRIPE_ENABLED ? loadStripe(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY!) : null;
@@ -58,17 +60,34 @@ function CartCoverThumb({ item, companyName, className }: { item: CartItem; comp
   );
 }
 
-export function CartForm({ items, companyName }: { items: CartItem[]; companyName: string | null }) {
+const SHIPPING_LABELS = { standard: "Standard", express: "Express" };
+
+function deliveryEstimate(option: ShippingOption) {
+  return `${option.minDays === option.maxDays ? option.minDays : `${option.minDays}–${option.maxDays}`} days from print approval`;
+}
+
+export function CartForm({ items, companyName, shippingEnabled }: {
+  items: CartItem[]; companyName: string | null; shippingEnabled: boolean;
+}) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const [payment, setPayment] = useState<{ clientSecret: string; totalCents: number } | null>(null);
+  const [payment, setPayment] = useState<{ clientSecret: string; totalCents: number; shipping: ShippingOption | null } | null>(null);
+  const [shippingOptions, setShippingOptions] = useState<ShippingOption[]>([]);
+  const [shippingService, setShippingService] = useState<ShippingService | null>(null);
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [promoInput, setPromoInput] = useState("");
   const [promo, setPromo] = useState<PromoCode | null>(null);
   const [promoError, setPromoError] = useState<string | null>(null);
   const quote = priceCart(items.map((item) => usdToCents(item.amountUsd)), promo);
   const inPaymentStep = Boolean(payment);
+  const shipping = payment?.shipping ?? shippingOptions.find((option) => option.service === shippingService);
+  const totalCents = payment?.totalCents ?? quote.totalCents + (shipping?.cents ?? 0);
+
+  function clearShippingOptions() {
+    setShippingOptions([]);
+    setShippingService(null);
+  }
 
   function handleApplyPromo(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -95,7 +114,10 @@ export function CartForm({ items, companyName }: { items: CartItem[]; companyNam
       try {
         const result = await removeFromCart(orderId);
         if (result.error) setError(result.error);
-        else router.refresh();
+        else {
+          clearShippingOptions();
+          router.refresh();
+        }
       } catch {
         setError("Couldn't remove that book. Try again.");
       } finally {
@@ -107,21 +129,36 @@ export function CartForm({ items, companyName }: { items: CartItem[]; companyNam
   function handleDetailsSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError(null);
-    if (promoInput.trim() && !promo) {
+    if ((!shippingEnabled || shipping) && promoInput.trim() && !promo) {
       setPromoError("Apply the promo code or clear it before continuing.");
       return;
     }
     const formData = new FormData(e.currentTarget);
     startTransition(async () => {
       try {
-        await saveCartContactAndShipping(formData);
+        if (shippingEnabled && !shipping) {
+          const result = await getCartShippingOptions(formData);
+          const options = result.options ?? [];
+          setShippingOptions(options);
+          setShippingService(options[0]?.service ?? null);
+          if (!options.length) setError(result.error ?? "No shipping options are available for this address.");
+          return;
+        }
         if (STRIPE_ENABLED) {
-          const result = await createCartPaymentIntent(promo?.code ?? "", quote.totalCents);
+          const result = await createCartPaymentIntent(formData, promo?.code ?? "", totalCents, shipping?.service ?? null);
           if (result.error) {
             setError(result.error);
+            if (result.options) {
+              setShippingOptions(result.options);
+              setShippingService(result.options.find((option) => option.service === shippingService)?.service ??
+                result.options[0]?.service ?? null);
+              router.refresh();
+            }
             return;
           }
-          if (result.clientSecret) setPayment({ clientSecret: result.clientSecret, totalCents: result.totalCents });
+          if (result.clientSecret) setPayment({
+            clientSecret: result.clientSecret, totalCents: result.totalCents, shipping: result.shipping,
+          });
         } else {
           // Test-mode bypass — no Stripe keys configured for this environment.
           await confirmDummyCartPayment();
@@ -209,31 +246,39 @@ export function CartForm({ items, companyName }: { items: CartItem[]; companyNam
       )}
 
       <dl aria-live="polite" className="glass rounded-3xl p-5 space-y-2 text-sm text-ink">
-        {promo && (
+        {(promo || shippingEnabled) && (
           <>
             <div className="flex justify-between gap-3"><dt>Subtotal</dt><dd>{formatUsd(quote.subtotalCents)}</dd></div>
-            <div className="flex justify-between gap-3 text-brand-700">
+            {promo && <div className="flex justify-between gap-3 text-brand-700">
               <dt>Promo code {promo.code}</dt><dd>−{formatUsd(quote.discountCents)}</dd>
-            </div>
+            </div>}
           </>
         )}
+        {shippingEnabled && <div className="flex justify-between gap-3">
+          <dt>{shipping ? `${SHIPPING_LABELS[shipping.service]} shipping` : "Shipping"}</dt>
+          <dd>{shipping ? formatUsd(shipping.cents) : "Enter delivery address"}</dd>
+        </div>}
+        {payment?.shipping && <p className="text-xs text-ink/60">Estimated {deliveryEstimate(payment.shipping)}</p>}
         <div className="flex items-center justify-between gap-3 font-bold">
-          <dt>Total</dt><dd className="text-xl">{formatUsd(payment?.totalCents ?? quote.totalCents)}</dd>
+          <dt>{shippingEnabled && !shipping ? "Total before shipping" : "Total"}</dt>
+          <dd className="text-xl">{formatUsd(totalCents)}</dd>
         </div>
       </dl>
 
-      {payment ? (
+      {payment && (
         <Elements stripe={stripePromise} options={{ clientSecret: payment.clientSecret, appearance: STRIPE_APPEARANCE }}>
-          <PaymentStep totalCents={payment.totalCents} onBack={() => setPayment(null)} />
+          <PaymentStep totalCents={payment.totalCents} onBack={() => { setPayment(null); clearShippingOptions(); }} />
         </Elements>
-      ) : (
-        <form onSubmit={handleDetailsSubmit} className="space-y-5">
-          {!STRIPE_ENABLED && (
-            <div className="bg-amber-50 border border-amber-200 text-amber-800 px-4 py-3 rounded-2xl text-xs font-medium">
-              Test mode — Stripe isn&apos;t configured, payment will be simulated.
-            </div>
-          )}
+      )}
+      <form onSubmit={handleDetailsSubmit} hidden={inPaymentStep} className="space-y-5">
+        {!STRIPE_ENABLED && (
+          <div className="bg-amber-50 border border-amber-200 text-amber-800 px-4 py-3 rounded-2xl text-xs font-medium">
+            {shippingEnabled ? "Stripe test keys are required to test payment with live shipping." :
+              "Test mode — Stripe isn't configured, payment will be simulated."}
+          </div>
+        )}
 
+        <fieldset disabled={isPending} onChange={clearShippingOptions} className="space-y-5">
           <div className="glass rounded-3xl p-5 space-y-4">
             <p className="font-semibold text-ink">Contact</p>
             <div className="space-y-3">
@@ -265,6 +310,11 @@ export function CartForm({ items, companyName }: { items: CartItem[]; companyNam
                 <input name="address" required placeholder="123 Main St"
                   className="w-full border border-ink/10 rounded-xl px-4 py-2.5 text-sm bg-white/70 focus:outline-none focus:ring-2 focus:ring-brand-400 placeholder:text-ink/25" />
               </div>
+              <label className="block text-xs font-semibold text-ink/50">
+                Apartment or unit
+                <input name="address2" autoComplete="address-line2" maxLength={35}
+                  className="mt-1 block w-full border border-ink/10 rounded-xl px-4 py-2.5 text-sm text-ink bg-white/70 focus:outline-none focus:ring-2 focus:ring-brand-400" />
+              </label>
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-ink/50 mb-1">City *</label>
@@ -272,8 +322,8 @@ export function CartForm({ items, companyName }: { items: CartItem[]; companyNam
                     className="w-full border border-ink/10 rounded-xl px-4 py-2.5 text-sm bg-white/70 focus:outline-none focus:ring-2 focus:ring-brand-400 placeholder:text-ink/25" />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-ink/50 mb-1">State</label>
-                  <input name="state" placeholder="CA"
+                  <label className="block text-xs font-semibold text-ink/50 mb-1">State *</label>
+                  <input name="state" required maxLength={2} placeholder="CA"
                     className="w-full border border-ink/10 rounded-xl px-4 py-2.5 text-sm bg-white/70 focus:outline-none focus:ring-2 focus:ring-brand-400 placeholder:text-ink/25" />
                 </div>
               </div>
@@ -282,22 +332,43 @@ export function CartForm({ items, companyName }: { items: CartItem[]; companyNam
                 <input name="zip" required placeholder="94103" maxLength={10}
                   className="w-full border border-ink/10 rounded-xl px-4 py-2.5 text-sm bg-white/70 focus:outline-none focus:ring-2 focus:ring-brand-400 placeholder:text-ink/25" />
               </div>
+              <p className="text-xs text-ink/60">United States delivery</p>
             </div>
           </div>
+        </fieldset>
 
-          {error && (
-            <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-2xl text-sm">{error}</div>
-          )}
+        {shippingOptions.length > 0 && (
+          <fieldset disabled={isPending} className="glass rounded-3xl p-5 space-y-3">
+            <legend className="px-1 text-sm font-semibold text-ink">Shipping method</legend>
+            {shippingOptions.map((option) => (
+              <label key={option.service} className="flex cursor-pointer items-center gap-3 rounded-xl border border-ink/10 bg-white/70 px-4 py-3 text-sm">
+                <input type="radio" name="shippingService" value={option.service}
+                  checked={shippingService === option.service} onChange={() => { setShippingService(option.service); setError(null); }}
+                  className="accent-brand-600" />
+                <span className="flex-1">
+                  <span className="block font-semibold">{SHIPPING_LABELS[option.service]}</span>
+                  <span className="text-xs text-ink/60">Estimated {deliveryEstimate(option)}</span>
+                </span>
+                <span className="font-semibold">{formatUsd(option.cents)}</span>
+              </label>
+            ))}
+            {items.length > 1 && <p className="text-xs text-ink/60">Books may arrive separately. The shipping price covers all books.</p>}
+          </fieldset>
+        )}
 
-          <button
-            type="submit"
-            disabled={isPending}
-            className="w-full bg-brand-500 hover:bg-brand-600 disabled:opacity-40 text-white font-bold py-4 rounded-2xl text-base transition-all hover:scale-[1.02] shadow-warm"
-          >
-            {isPending ? "Loading…" : STRIPE_ENABLED ? "Continue to payment →" : `Simulate payment · ${formatUsd(quote.totalCents)}`}
-          </button>
-        </form>
-      )}
+        {error && (
+          <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-2xl text-sm">{error}</div>
+        )}
+
+        <button
+          type="submit"
+          disabled={isPending || (shippingEnabled && !!shipping && !STRIPE_ENABLED)}
+          className="w-full bg-brand-500 hover:bg-brand-600 disabled:opacity-40 text-white font-bold py-4 rounded-2xl text-base transition-all hover:scale-[1.02] shadow-warm"
+        >
+          {isPending ? "Loading…" : shippingEnabled && !shipping ? "See shipping options" :
+            STRIPE_ENABLED ? "Continue to payment →" : `Simulate payment · ${formatUsd(totalCents)}`}
+        </button>
+      </form>
     </div>
   );
 }

@@ -14,7 +14,7 @@ Stripe payment confirmation records the order and queues a receipt and full-book
 
 Production setup:
 
-1. Apply the order fulfillment migrations through `supabase/migrations/0073_admin_fulfillment_alerts.sql` to Supabase before deploying the updated apps.
+1. Apply the order fulfillment migrations through `supabase/migrations/0074_cart_shipping_quotes.sql` to Supabase before deploying the updated apps.
 2. Configure Store's Stripe keys and verify the `payment_intent.succeeded` webhook at `https://www.flippingsmiles.com/api/webhooks/stripe`. Use the same `FULFILLMENT_WEBHOOK_SECRET` in Store and Studio. Set Store's `STUDIO_APP_URL` to Studio's private HTTP URL and listening port. Configure `RESEND_API_KEY` and the existing generation credentials in Studio.
 3. Add a separate Railway cron service from the same repo and production environment. Keep the repo root, set the start command to `node scripts/run-order-fulfillment.mjs` and the schedule to `*/5 * * * *`. Give this service the same `STUDIO_APP_URL` and `FULFILLMENT_WEBHOOK_SECRET`. The cron wakes Studio to pick up missed, interrupted, or manually queued jobs. [Railway cron documentation](https://docs.railway.com/cron-jobs)
 4. Verify a Stripe test-mode order with a test recipient and test book. Check receipt arrival, the final PDF and download, and the absence of a duplicate send after retrying the webhook. Inspect `order_fulfillment_jobs` for job status, attempts, and terminal errors. Investigate a terminal generation failure in Studio before retrying, and check Resend for prior acceptance before replaying a terminal email job.
@@ -22,6 +22,14 @@ Production setup:
 Studio emails the admin once per order when the final PDF is saved, and once per failure stage when a job exhausts retries or Studio cannot confirm a print submission. Set `FULFILLMENT_ADMIN_EMAIL` in Studio to override its existing admin recipient. Set `STUDIO_ADMIN_URL` to the Studio origin that the recipient opens in their browser. It defaults to `http://localhost:3001`.
 
 The Orders page lists books ready for review and orders that need attention, including overdue jobs, page checks, missing print inputs, and failed print submissions. Check this queue if Resend is unavailable. Check the Stripe webhook delivery log if a paid checkout is still marked unpaid. If Studio cannot confirm print submission, search Gelato by the full Studio order ID before retrying.
+
+## Shipping at checkout
+
+New Stripe checkouts keep the recipient name, email, phone, and address on a Stripe Customer linked to the PaymentIntent. Supabase stores the PaymentIntent ID and selected shipping method, price, and estimate. Existing orders continue to use their saved delivery details. Studio gets the email or address on demand from Store using the shared `FULFILLMENT_WEBHOOK_SECRET`. Set Studio's optional `STORE_APP_URL` to the Store origin when using a custom environment. Its defaults are the local Store in development and the public Store in production.
+
+Set `GELATO_API_KEY` and `GELATO_LIVE_SHIPPING=true` in **Store** to enable shipping choices. Keep Studio's print key configured. Store quotes each book as a separate parcel to match Studio fulfillment, shows Standard and Express when available, and re-quotes before creating the Stripe PaymentIntent. Book discounts apply to the books. Stripe collects the discounted book subtotal plus shipping in one payment. Studio sends the selected service to Gelato after print approval.
+
+Verify with Stripe test keys and a test recipient on the local or staging Store. Select a shipping option, check the PaymentIntent amount and Stripe Customer, and use a signed test webhook to verify the receipt job and shipping selection. For an existing order, only click **Approve & Send to Print** when you intend to submit it or are using a non-production Gelato account.
 
 ---
 

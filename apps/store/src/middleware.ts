@@ -5,7 +5,8 @@ const COOKIE = "flippingsmiles_unlocked";
 
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
-  if (pathname === "/api/webhooks/stripe" || /^\/api\/books\/download\/[^/]+$/.test(pathname)) {
+  if (pathname === "/api/webhooks/stripe" || pathname === "/api/internal/order-delivery" ||
+      /^\/api\/books\/download\/[^/]+$/.test(pathname)) {
     return NextResponse.next();
   }
   const password = process.env.SITE_PASSWORD;

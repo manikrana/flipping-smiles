@@ -19,6 +19,12 @@ export interface ShippingAddress {
   country: string;
 }
 
+export interface OrderDeliveryDetails {
+  email: string;
+  phone: string | null;
+  shipping: ShippingAddress;
+}
+
 export interface Order {
   id: string;
   storyId: string;

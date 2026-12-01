@@ -6,6 +6,7 @@ import { WizardProgress } from "@/components/WizardProgress";
 import { CartForm, type CartItem } from "./CartForm";
 import { DEFAULT_COVER_LAYOUT, type CoverLayout } from "@/lib/supabase/types";
 import Link from "next/link";
+import { liveShippingEnabled } from "@/lib/gelatoShipping";
 
 export const dynamic = "force-dynamic";
 
@@ -93,7 +94,7 @@ export default async function CartPage() {
           </p>
         </div>
 
-        <CartForm items={items} companyName={companyName} />
+        <CartForm items={items} companyName={companyName} shippingEnabled={liveShippingEnabled()} />
       </div>
     </div>
   );

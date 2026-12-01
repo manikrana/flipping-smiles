@@ -1,6 +1,7 @@
 import { sendAdminFulfillmentEmail, sendCustomerBookEmail } from "@/lib/email";
 import { createServerClient } from "@/lib/supabase/server";
 import type { AdminFulfillmentJobKind, FulfillmentJob } from "@/lib/supabase/types";
+import { getStripeDelivery } from "@/lib/stripeDelivery";
 
 type Client = ReturnType<typeof createServerClient>;
 const ADMIN_JOB_KINDS = [
@@ -10,12 +11,13 @@ const ADMIN_JOB_KINDS = [
 
 async function runJob(supabase: Client, job: FulfillmentJob) {
   const { data, error } = await supabase.from("orders")
-    .select("status, pdf_url, hero_name, contact_email, archived, stories(title)")
+    .select("status, pdf_url, hero_name, contact_email, delivery_details_in_stripe, archived, stories(title)")
     .eq("id", job.order_id).single();
   if (error || !data) throw new Error("Could not load the order");
   const order = data as unknown as {
     status: string; pdf_url: string | null; hero_name: string;
     contact_email: string | null; stories: { title: string } | null;
+    delivery_details_in_stripe: boolean;
     archived: boolean;
   };
 
@@ -46,13 +48,15 @@ async function runJob(supabase: Client, job: FulfillmentJob) {
     return;
   }
 
-  if (!order.contact_email) throw new Error("Order has no recipient");
   if (job.kind === "pdf_email" && (!order.pdf_url ||
     !["pdf_ready", "sent_to_print", "shipped", "delivered"].includes(order.status))) {
     throw new Error("The final PDF is not available");
   }
+  const email = order.delivery_details_in_stripe
+    ? (await getStripeDelivery(job.order_id, "email")).email : order.contact_email;
+  if (!email) throw new Error("Order has no recipient");
   await sendCustomerBookEmail({
-    to: order.contact_email,
+    to: email,
     heroName: order.hero_name,
     bookTitle: order.stories?.title.replaceAll("{{hero_name}}", () => order.hero_name) ?? "your book",
     orderId: job.order_id,

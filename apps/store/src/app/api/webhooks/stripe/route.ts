@@ -40,12 +40,17 @@ export async function POST(req: NextRequest) {
     if (paymentIntent.metadata.cart_pricing === "1") {
       const lineAmounts = (paymentIntent.metadata.order_paid_cents ?? "").split(",");
       const paidCents = lineAmounts.map(Number);
+      const shippingAmounts = paymentIntent.metadata.order_shipping_cents?.split(",");
       if (
         paymentIntent.currency !== "usd" || orderIds.length !== paidCents.length ||
         new Set(orderIds).size !== orderIds.length ||
         lineAmounts.some((amount) => !/^\d+$/.test(amount)) ||
         paidCents.some((amount) => !Number.isSafeInteger(amount) || amount < 0) ||
-        paidCents.reduce((sum, amount) => sum + amount, 0) !== paymentIntent.amount_received
+        paidCents.reduce((sum, amount) => sum + amount, 0) !== paymentIntent.amount_received ||
+        (shippingAmounts && (
+          shippingAmounts.length !== paidCents.length ||
+          shippingAmounts.some((amount, index) => !/^\d+$/.test(amount) || Number(amount) > paidCents[index])
+        ))
       ) {
         console.error("[stripe webhook] Invalid cart payment breakdown:", paymentIntent.id);
         return NextResponse.json({ error: "Invalid payment breakdown" }, { status: 500 });

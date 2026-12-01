@@ -1,3 +1,5 @@
+import type { BookShippingQuote } from "@kitabee/core";
+
 export type Database = {
   public: {
     Tables: {
@@ -152,6 +154,8 @@ export type Database = {
           gender: "boy" | "girl";
           status: string;
           stripe_payment_intent_id: string | null;
+          delivery_details_in_stripe: boolean;
+          shipping_quote: BookShippingQuote | null;
           pdf_url: string | null;
           shipping_address: Record<string, unknown>;
           child_age: number | null;
@@ -168,7 +172,7 @@ export type Database = {
           created_at: string;
           updated_at: string;
         };
-        Insert: Omit<Database["public"]["Tables"]["orders"]["Row"], "id" | "created_at" | "updated_at" | "contact_email" | "contact_phone" | "gelato_order_id" | "tracking_number" | "tracking_url" | "carrier_name" | "cart_id" | "pdf_page_count" | "costumed_sheet_url">
+        Insert: Omit<Database["public"]["Tables"]["orders"]["Row"], "id" | "created_at" | "updated_at" | "contact_email" | "contact_phone" | "gelato_order_id" | "tracking_number" | "tracking_url" | "carrier_name" | "cart_id" | "pdf_page_count" | "costumed_sheet_url" | "delivery_details_in_stripe" | "shipping_quote">
           & { contact_email?: string | null; contact_phone?: string | null; gelato_order_id?: string | null; tracking_number?: string | null; tracking_url?: string | null; carrier_name?: string | null; cart_id?: string | null; pdf_page_count?: number | null; costumed_sheet_url?: string | null };
         Update: Partial<Omit<Database["public"]["Tables"]["orders"]["Row"], "id" | "created_at">>;
         Relationships: [];
@@ -247,6 +251,15 @@ export type Database = {
       mark_order_paid_and_enqueue: { Args: { p_order_id: string }; Returns: boolean };
       bind_cart_payment: {
         Args: { p_cart_id: string; p_expected: Record<string, string | null>; p_payment_intent_id: string };
+        Returns: boolean;
+      };
+      bind_cart_checkout: {
+        Args: {
+          p_cart_id: string;
+          p_expected: Record<string, string | null>;
+          p_payment_intent_id: string;
+          p_shipping_lines: Record<string, BookShippingQuote> | null;
+        };
         Returns: boolean;
       };
       record_priced_order_payment: {

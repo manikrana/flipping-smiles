@@ -4,13 +4,35 @@ import { createServerClient } from "@/lib/supabase/server";
 import { signAsset } from "@/lib/supabase/assets";
 import { submitToGelato, GELATO_MIN_PAGES, GELATO_MAX_PAGES } from "@/lib/gelato";
 import { revalidatePath } from "next/cache";
+import type { BookShippingQuote, OrderDeliveryDetails } from "@kitabee/core";
+import { getStripeDelivery } from "@/lib/stripeDelivery";
+
+function getLegacyDelivery(order: {
+  shipping_address: { name?: string; address?: string; address2?: string; city?: string; state?: string; zip?: string; country?: string } | null;
+  contact_email: string | null;
+}): OrderDeliveryDetails {
+  const shipping = order.shipping_address;
+  const country = shipping?.country ?? "US";
+  if (!shipping?.name || !shipping?.address || !shipping?.city || !shipping?.zip ||
+      (["US", "CA", "AU"].includes(country) && !shipping.state) || !order.contact_email?.trim()) {
+    throw new Error("Shipping address or recipient email incomplete.");
+  }
+  return {
+    email: order.contact_email.trim(),
+    phone: null,
+    shipping: {
+      name: shipping.name, line1: shipping.address, line2: shipping.address2, city: shipping.city,
+      state: shipping.state ?? "", zip: shipping.zip, country,
+    },
+  };
+}
 
 export async function sendToPrint(orderId: string) {
   const supabase = createServerClient();
 
   const { data: order, error } = await supabase
     .from("orders")
-    .select("status, pdf_url, pdf_page_count, shipping_address, contact_email")
+    .select("status, pdf_url, pdf_page_count, shipping_address, contact_email, delivery_details_in_stripe, shipping_quote")
     .eq("id", orderId)
     .single() as unknown as {
       data: {
@@ -18,7 +40,9 @@ export async function sendToPrint(orderId: string) {
         pdf_url: string | null;
         pdf_page_count: number | null;
         contact_email: string | null;
-        shipping_address: { name?: string; address?: string; city?: string; state?: string; zip?: string; country?: string } | null;
+        shipping_address: Parameters<typeof getLegacyDelivery>[0]["shipping_address"];
+        delivery_details_in_stripe: boolean;
+        shipping_quote: BookShippingQuote | null;
       } | null;
       error: unknown;
     };
@@ -52,13 +76,6 @@ export async function sendToPrint(orderId: string) {
     );
   }
 
-  const shipping = order.shipping_address;
-  const country = shipping?.country ?? "US";
-  if (!shipping?.name || !shipping?.address || !shipping?.city || !shipping?.zip ||
-      (["US", "CA", "AU"].includes(country) && !shipping.state) || !order.contact_email?.trim()) {
-    throw new Error("Shipping address or recipient email incomplete");
-  }
-
   // Sign the PDF path so Gelato can download it
   const pdfSignedUrl = await signAsset(supabase, order.pdf_url);
 
@@ -71,19 +88,17 @@ export async function sendToPrint(orderId: string) {
   }
 
   try {
+    if (order.shipping_quote && order.shipping_quote.innerPageCount !== pageCount) {
+      throw new Error("The PDF page count changed since the shipping quote. Review the booking and shipping method before sending to print.");
+    }
+    const delivery = order.delivery_details_in_stripe
+      ? await getStripeDelivery(orderId, "print") : getLegacyDelivery(order);
     const gelato = await submitToGelato({
       orderId,
       pdfUrl: pdfSignedUrl,
       pageCount,
-      shipping: {
-        name: shipping.name,
-        address: shipping.address,
-        city: shipping.city,
-        state: shipping.state,
-        zip: shipping.zip,
-        country,
-        email: order.contact_email.trim(),
-      },
+      delivery,
+      shipmentMethodUid: order.shipping_quote?.methodUid,
     });
 
     const { data: updated, error: saveError } = await supabase

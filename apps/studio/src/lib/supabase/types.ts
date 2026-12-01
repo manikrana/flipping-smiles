@@ -1,3 +1,5 @@
+import type { BookShippingQuote } from "@kitabee/core";
+
 export type AdminFulfillmentJobKind =
   | "admin_print_review"
   | "admin_receipt_failed"
@@ -201,6 +203,8 @@ type OrderRow_ = {
   gender: "boy" | "girl";
   status: string;
   stripe_payment_intent_id: string | null;
+  delivery_details_in_stripe: boolean;
+  shipping_quote: BookShippingQuote | null;
   pdf_url: string | null;
   cover_image_url: string | null;
   shipping_address: Record<string, unknown>;
@@ -430,7 +434,7 @@ export type Database = {
       };
       orders: {
         Row: OrderRow_;
-        Insert: Omit<OrderRow_, "id" | "created_at" | "updated_at" | "gelato_order_id" | "tracking_number" | "tracking_url" | "carrier_name" | "cart_id" | "pdf_page_count" | "child_age" | "costumed_sheet_url">
+        Insert: Omit<OrderRow_, "id" | "created_at" | "updated_at" | "gelato_order_id" | "tracking_number" | "tracking_url" | "carrier_name" | "cart_id" | "pdf_page_count" | "child_age" | "costumed_sheet_url" | "delivery_details_in_stripe" | "shipping_quote">
           & { gelato_order_id?: string | null; tracking_number?: string | null; tracking_url?: string | null; carrier_name?: string | null; cart_id?: string | null; pdf_page_count?: number | null; child_age?: number | null; costumed_sheet_url?: string | null };
         Update: Partial<Omit<OrderRow_, "id" | "created_at" | "updated_at">>;
         Relationships: [];
