@@ -20,10 +20,12 @@ import { getCoverDimensions } from "@/lib/gelato";
 import type { CoverLayout, TextStyle, TextPanelBg } from "@/lib/supabase/types";
 import { DEFAULT_COVER_LAYOUT, DEFAULT_TEXT_STYLE, DEFAULT_TEXT_PANEL_BG } from "@/lib/supabase/types";
 import { PRINT_DPI, PAGE_SIZE_PX } from "@/lib/layout";
+import { paddedGelatoInnerPageCount } from "@kitabee/core";
 
 export type BookPage =
   | { kind: "cover";          url: string; title: string; coverLayout: CoverLayout; backCover: BackCoverContent }
   | { kind: "endpaper" }
+  | { kind: "blank" }
   | { kind: "brand";          imageUrl: string | null }
   | { kind: "title";          title: string; coverLayout: CoverLayout }
   | { kind: "dedication";     text: string; coverLayout: CoverLayout }
@@ -89,6 +91,13 @@ function addPdfXCompliance(doc: PDFDocument) {
   context.lookup(context.trailerInfo.Info, PDFDict).set(PDFName.of("GTS_PDFXVersion"), PDFString.of("PDF/X-4"));
 }
 
+export function countBookInteriorPages(pages: BookPage[]): number {
+  return pages.filter((page) =>
+    page.kind !== "cover" && page.kind !== "endpaper" &&
+    page.kind !== "review-image" && page.kind !== "review-divider"
+  ).length;
+}
+
 export async function generatePdf(spec: BookSpec): Promise<Buffer> {
   const doc = await PDFDocument.create();
   doc.setCreator("Flipping Smiles");
@@ -107,7 +116,7 @@ export async function generatePdf(spec: BookSpec): Promise<Buffer> {
 
   // Gelato's cover geometry (spine width especially) depends on the real inner
   // page count and is never a formula -- resolved once, live, up front.
-  const innerPageCount = spec.pages.filter((p) => p.kind !== "cover" && p.kind !== "endpaper").length;
+  const innerPageCount = countBookInteriorPages(spec.pages);
   const coverPage = spec.pages.find((p): p is Extract<BookPage, { kind: "cover" }> => p.kind === "cover");
   const coverDims = coverPage ? await getCoverDimensions(innerPageCount) : null;
 
@@ -117,6 +126,9 @@ export async function generatePdf(spec: BookSpec): Promise<Buffer> {
 
     } else if (p.kind === "endpaper") {
       await embedPage(await renderEndpaperPage(PAGE_SIZE_PX, PAGE_SIZE_PX));
+
+    } else if (p.kind === "blank") {
+      doc.addPage([toPt(PAGE_SIZE_PX), toPt(PAGE_SIZE_PX)]);
 
     } else if (p.kind === "brand") {
       await embedPage(await renderImageOrBlankPage(PAGE_SIZE_PX, PAGE_SIZE_PX, p.imageUrl));
@@ -276,6 +288,11 @@ export function buildPageList(data: BookData): BookPage[] {
       if (url) pages.push({ kind: "overlay", url });
     }
   }
+
+  // Keep any closing artwork on the last left-hand page facing the endpaper.
+  const contentPages = countBookInteriorPages(pages) + Number(!!data.endPageImageUrl);
+  const blankPages = paddedGelatoInnerPageCount(contentPages) - contentPages;
+  for (let i = 0; i < blankPages; i++) pages.push({ kind: "blank" });
 
   // 6. End page -- left-hand page of the last interior spread, only if an
   // image is set. Its facing page (right-hand) is the closing blank endpaper

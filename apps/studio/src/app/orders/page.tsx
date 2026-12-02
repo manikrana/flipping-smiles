@@ -3,9 +3,8 @@ import { signAssets } from "@/lib/supabase/assets";
 import Link from "next/link";
 import { OrdersList, type OrderItem } from "./OrdersList";
 import { GenerationQueue, type QueueItem } from "./GenerationQueue";
-import { GELATO_MIN_PAGES, GELATO_MAX_PAGES } from "@/lib/gelato";
 import type { FulfillmentJob } from "@/lib/supabase/types";
-import type { BookShippingQuote } from "@kitabee/core";
+import { isGelatoInnerPageCountSupported, type BookShippingQuote } from "@kitabee/core";
 
 export const dynamic = "force-dynamic";
 
@@ -84,9 +83,8 @@ function getQueueState(order: RawOrder, now: number) {
   const printIssues: string[] = [];
   if (!order.pdf_url) {
     printIssues.push("The final PDF is missing. Export it from the order.");
-  } else if (order.pdf_page_count == null ||
-      order.pdf_page_count < GELATO_MIN_PAGES || order.pdf_page_count > GELATO_MAX_PAGES) {
-    printIssues.push("The PDF page count is missing or outside the print range. Check the export.");
+  } else if (order.pdf_page_count == null || !isGelatoInnerPageCountSupported(order.pdf_page_count)) {
+    printIssues.push("The PDF page count is missing or unsupported by Gelato. Regenerate the PDF before printing.");
   }
   if (!order.order_pages.length || order.order_pages.some(
     (page) => page.generation_status !== "done" || page.identity_verified !== true,

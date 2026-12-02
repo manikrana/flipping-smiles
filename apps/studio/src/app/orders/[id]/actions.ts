@@ -4,7 +4,7 @@ import { createServerClient } from "@/lib/supabase/server";
 import { signAsset } from "@/lib/supabase/assets";
 import { submitToGelato, GELATO_MIN_PAGES, GELATO_MAX_PAGES } from "@/lib/gelato";
 import { revalidatePath } from "next/cache";
-import type { BookShippingQuote, OrderDeliveryDetails } from "@kitabee/core";
+import { isGelatoInnerPageCountSupported, type BookShippingQuote, type OrderDeliveryDetails } from "@kitabee/core";
 import { getStripeDelivery } from "@/lib/stripeDelivery";
 
 function getLegacyDelivery(order: {
@@ -83,8 +83,8 @@ export async function sendToPrint(orderId: string) {
     throw new Error("Page count unknown for this PDF — regenerate the PDF before sending to print.");
   }
   const pageCount = order.pdf_page_count;
-  if (pageCount < GELATO_MIN_PAGES || pageCount > GELATO_MAX_PAGES) {
-    throw new Error(`This book has ${pageCount} pages — Gelato requires between ${GELATO_MIN_PAGES} and ${GELATO_MAX_PAGES}.`);
+  if (!isGelatoInnerPageCountSupported(pageCount)) {
+    throw new Error(`Gelato requires an even interior page count from ${GELATO_MIN_PAGES} to ${GELATO_MAX_PAGES}. Regenerate this PDF before sending it to print.`);
   }
 
   try {

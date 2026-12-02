@@ -1,6 +1,15 @@
 export const GELATO_BOOK_PRODUCT_UID = "photobooks-hardcover_pf_200x200-mm-8x8-inch_pt_170-gsm-65lb-coated-silk_cl_4-4_ccl_4-4_bt_glued-left_ct_matt-lamination_prt_1-0_cpt_130-gsm-65-lb-cover-coated-silk_ver";
+const COVER_FACE_COUNT = 4;
 export const GELATO_MIN_PAGES = 28;
-export const GELATO_MAX_PAGES = 200;
+export const GELATO_MAX_PAGES = 200 - COVER_FACE_COUNT;
+
+export function paddedGelatoInnerPageCount(contentPageCount: number): number {
+  return Math.max(GELATO_MIN_PAGES, Math.ceil(contentPageCount / 2) * 2);
+}
+
+export function isGelatoInnerPageCountSupported(innerPageCount: number): boolean {
+  return innerPageCount >= GELATO_MIN_PAGES && innerPageCount <= GELATO_MAX_PAGES && innerPageCount % 2 === 0;
+}
 
 export function estimateInnerPageCount(params: {
   layoutType: string | null;
@@ -9,12 +18,13 @@ export function estimateInnerPageCount(params: {
 }): number {
   const pagesPerScene = !params.layoutType || params.layoutType === "overlay_bottom" ? 1 : 2;
   // Brand, dedication, title, story pages and the optional end page.
-  return 3 + params.storyPageCount * pagesPerScene + Number(params.hasEndPage);
+  const contentPages = 3 + params.storyPageCount * pagesPerScene + Number(params.hasEndPage);
+  return paddedGelatoInnerPageCount(contentPages);
 }
 
 export function gelatoOrderPageCount(innerPageCount: number): number {
   // The order and quote APIs count both sides of both covers.
-  return innerPageCount + 4;
+  return innerPageCount + COVER_FACE_COUNT;
 }
 
 export type ShippingService = "standard" | "express";

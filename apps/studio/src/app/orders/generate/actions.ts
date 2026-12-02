@@ -1524,7 +1524,7 @@ export async function generateOrderPdf(orderId: string, includeReview = false): 
       };
     });
 
-  const { buildPageList, generatePdf } = await import("@/lib/pdf");
+  const { buildPageList, countBookInteriorPages, generatePdf } = await import("@/lib/pdf");
   type BookPage = import("@/lib/pdf").BookPage;
 
   // ── Back cover panel content (exterior print cover only) ──
@@ -1617,7 +1617,7 @@ export async function generateOrderPdf(orderId: string, includeReview = false): 
   if (includeReview) return signAsset(supabase, storagePath);
   // Store the inner page count, excluding the cover spread and blank endpapers.
   // The Gelato order request adds the cover faces to this count.
-  const pdfPageCount = pageList.filter((p) => p.kind !== "cover" && p.kind !== "endpaper").length;
+  const pdfPageCount = countBookInteriorPages(pageList);
   const { data: recorded, error: recordError } = await supabase.rpc("record_order_pdf", {
     p_order_id: orderId, p_path: storagePath, p_page_count: pdfPageCount,
   });

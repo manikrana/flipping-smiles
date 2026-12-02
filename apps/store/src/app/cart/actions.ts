@@ -7,7 +7,7 @@ import { getCartId } from "@/lib/cart";
 import { priceCart, usdToCents } from "@/lib/cartPricing";
 import { getPromoCode } from "@/lib/promoCodes";
 import { liveShippingEnabled, quoteCartShipping, readShippingDetails } from "@/lib/gelatoShipping";
-import { estimateInnerPageCount, GELATO_MIN_PAGES, GELATO_MAX_PAGES, type ShippingService } from "@kitabee/core";
+import { estimateInnerPageCount, isGelatoInnerPageCountSupported, type ShippingService } from "@kitabee/core";
 import type Stripe from "stripe";
 
 function isEditableIntent(intent: Stripe.PaymentIntent) {
@@ -96,7 +96,7 @@ async function loadCartOrders(cartId: string) {
 }
 
 async function getShippingOptions(books: Awaited<ReturnType<typeof loadCartOrders>>, details: ReturnType<typeof readShippingDetails>) {
-  if (books.some((book) => book.innerPageCount < GELATO_MIN_PAGES || book.innerPageCount > GELATO_MAX_PAGES)) {
+  if (books.some((book) => !isGelatoInnerPageCountSupported(book.innerPageCount))) {
     throw new Error("A book in your cart is outside the printer's page range. Remove it to continue.");
   }
   try {
@@ -104,7 +104,7 @@ async function getShippingOptions(books: Awaited<ReturnType<typeof loadCartOrder
   } catch (error) {
     // Provider response bodies can contain the shipping address.
     console.error("[cart] Gelato shipping quote failed", error instanceof Error && /^Gelato quote HTTP \d+$/.test(error.message) ? error.message : "");
-    throw new Error("We couldn't get shipping rates. Check your address and try again.");
+    throw new Error("We couldn't get shipping rates. Please try again.");
   }
 }
 
