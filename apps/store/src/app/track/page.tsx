@@ -3,15 +3,23 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { AnimatedSection } from "@/components/AnimatedSection";
+import { parseOrderId } from "@kitabee/core";
 
 export default function TrackOrderPage() {
   const [orderId, setOrderId] = useState("");
+  const [error, setError] = useState("");
   const router = useRouter();
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    const id = orderId.trim();
-    if (id) router.push(`/orders/${id}`);
+    const input = orderId.trim();
+    const link = /^https:\/\/(?:www\.)?flippingsmiles\.com\/(?:track|orders)\/([^/?#]+)\/?(?:[?#].*)?$/i.exec(input);
+    const id = parseOrderId(link?.[1] ?? input);
+    if (!id) {
+      setError("Enter the full order ID or paste the order link from your email.");
+      return;
+    }
+    router.push(`/track/${id}`);
   }
 
   return (
@@ -20,23 +28,26 @@ export default function TrackOrderPage() {
         <AnimatedSection className="text-center mb-10">
           <div className="text-5xl mb-5">📦</div>
           <h1 className="font-display text-4xl font-bold text-ink mb-3">Track your order</h1>
-          <p className="text-ink/50">Enter your order ID to see the status of your book.</p>
+          <p className="text-ink/60">Enter the full order ID or paste the link from your order email.</p>
         </AnimatedSection>
 
         <AnimatedSection delay={0.1}>
           <form onSubmit={handleSubmit} className="bg-white rounded-3xl p-8 shadow-card border border-ink/5 space-y-4">
             <div>
-              <label className="block text-sm font-semibold text-ink mb-2">Order ID</label>
+              <label htmlFor="order-id" className="block text-sm font-semibold text-ink mb-2">Order ID or link</label>
               <input
+                id="order-id"
                 type="text"
                 value={orderId}
-                onChange={(e) => setOrderId(e.target.value)}
-                placeholder="e.g. 3f2e9c7a-..."
+                onChange={(e) => { setOrderId(e.target.value); setError(""); }}
+                autoCapitalize="none"
+                autoComplete="off"
+                spellCheck={false}
+                aria-invalid={!!error}
+                aria-describedby={error ? "order-id-error" : undefined}
                 className="w-full border border-ink/10 rounded-2xl px-4 py-3.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand-400 bg-cream placeholder:text-ink/30"
               />
-              <p className="text-xs text-ink/40 mt-2">
-                Your order ID was included in the confirmation link when you placed your order.
-              </p>
+              {error && <p id="order-id-error" role="alert" className="text-sm text-red-700 mt-2">{error}</p>}
             </div>
             <button
               type="submit"

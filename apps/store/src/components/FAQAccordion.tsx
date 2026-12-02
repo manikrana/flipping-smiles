@@ -30,7 +30,7 @@ const FAQS = [
   },
   {
     q: "How do I track my order?",
-    a: "After placing your order, you'll receive a unique order link. You can also visit the Track Order page and enter your order ID at any time.",
+    a: "Use the tracking link in your order email to see your book’s status. You can also paste that link or enter your full order ID on the Track Order page.",
   },
 ];
 

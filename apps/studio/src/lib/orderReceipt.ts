@@ -1,4 +1,4 @@
-const SITE = "https://www.flippingsmiles.com";
+import { customerOrderUrl } from "@kitabee/core";
 
 const HTML_ENTITIES: Record<string, string> = {
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
@@ -8,26 +8,29 @@ function escapeHtml(value: string) {
   return value.replace(/[&<>"']/g, (character) => HTML_ENTITIES[character]);
 }
 
-export function renderOrderReceipt({ orderId, heroName, bookTitle, sample = false }: {
+export function renderOrderReceipt({ orderId, heroName, bookTitle, deliveryEstimate, sample = false }: {
   orderId: string;
   heroName: string;
   bookTitle: string;
+  deliveryEstimate?: string | null;
   sample?: boolean;
 }) {
   const reference = sample ? "DEMO-2026" : orderId.slice(0, 8).toUpperCase();
-  const orderUrl = sample ? `${SITE}/track` : `${SITE}/orders/${encodeURIComponent(orderId)}`;
+  const orderUrl = sample ? "https://www.flippingsmiles.com/track" : customerOrderUrl(orderId);
   const hero = escapeHtml(heroName);
   const title = escapeHtml(bookTitle);
   const story = "We’ve received your order and we’re making your personalized book.";
+  const nextSteps = "We’ll email you a private PDF link when your book is ready. Then we’ll review the print file and send your hardcover to our print partner. You’ll hear from us again when it ships, with tracking if available.";
 
   return {
     subject: `${sample ? "[Sample] " : ""}🎉 ${heroName}’s book is in the works! | Flipping Smiles`,
     text: [
       ...(sample ? ["Sample receipt for review. No order was placed."] : []),
       `🎉 Your order is in, and ${heroName} is the star!`,
-      `We’ve received your order for ${bookTitle}. We’re making your personalized book and will email you a private PDF download link when it’s ready.`,
+      `We’ve received your order for ${bookTitle}. ${nextSteps}`,
+      ...(deliveryEstimate ? [`Checkout delivery estimate: ${deliveryEstimate}.`] : []),
       `Order reference: ${reference}`,
-      `View your order: ${orderUrl}`,
+      `Track your order: ${orderUrl}`,
       "Questions? Reply to this email or reach us at hello@flippingsmiles.com.",
     ].join("\n\n"),
     html: `<!doctype html>
@@ -57,15 +60,16 @@ export function renderOrderReceipt({ orderId, heroName, bookTitle, sample = fals
           <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f7f1e8;border-radius:12px;">
             <tr><td style="padding:16px 18px;font-size:14px;line-height:1.6;">
               <strong>What happens next?</strong><br>
-              We’ll finish personalizing your book and email you a private link to download the PDF as soon as it’s ready.
+              ${nextSteps}
             </td></tr>
           </table>
+          ${deliveryEstimate ? `<p style="margin:18px 0 0;color:#675748;font-size:13px;">Checkout delivery estimate: ${escapeHtml(deliveryEstimate)}.</p>` : ""}
           <p style="margin:18px 0 0;color:#675748;font-size:13px;">Order reference <strong>${escapeHtml(reference)}</strong></p>
         </td></tr>
         <tr><td align="center" style="padding:8px 24px 28px;">
           <table role="presentation" cellspacing="0" cellpadding="0">
             <tr><td align="center" bgcolor="#754319" style="border-radius:12px;">
-              <a href="${orderUrl}" style="display:inline-block;padding:14px 24px;border:1px solid #754319;border-radius:12px;color:#ffffff;text-decoration:none;font-size:15px;font-weight:bold;">View your order</a>
+              <a href="${orderUrl}" style="display:inline-block;padding:14px 24px;border:1px solid #754319;border-radius:12px;color:#ffffff;text-decoration:none;font-size:15px;font-weight:bold;">Track your order</a>
             </td></tr>
           </table>
         </td></tr>

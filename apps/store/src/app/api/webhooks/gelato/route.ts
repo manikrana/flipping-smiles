@@ -1,9 +1,22 @@
 import { NextRequest, NextResponse } from "next/server";
+import { parseOrderId } from "@kitabee/core";
 import { createServerClient } from "@/lib/supabase/server";
 import { sendShippingNotification } from "@/lib/email";
 import { getStripeDeliveryEmail } from "@/lib/stripeDelivery";
 
 export const runtime = "nodejs";
+
+type Tracking = { trackingCode?: string; trackingUrl?: string; shipmentMethodName?: string };
+type GelatoEvent = Tracking & {
+  event?: string;
+  orderId?: string;
+  orderReferenceId?: string;
+  status?: string;
+  fulfillmentStatus?: string;
+  order?: { id?: string; orderReferenceId?: string };
+  items?: (Tracking & { fulfillments?: Tracking[] })[];
+  item?: Tracking;
+};
 
 // Gelato's Order Flow webhook fires on order status change and includes
 // tracking info once an item ships. Registered as this route's full URL
@@ -21,44 +34,55 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 
-  const body = await req.json();
+  const body = await req.json().catch(() => null) as GelatoEvent | null;
+  if (!body) return NextResponse.json({ error: "Invalid Gelato event" }, { status: 400 });
 
-  // Gelato's order status payload nests per-item fulfillment info; the
-  // top-level orderReferenceId is the id we passed in when we created the
-  // order in submitToGelato() (apps/studio/src/lib/gelato.ts).
-  const orderId: string | undefined = body.orderReferenceId ?? body.order?.orderReferenceId;
-  const status: string | undefined = body.status ?? body.fulfillmentStatus;
-  const item = Array.isArray(body.items) ? body.items[0] : body.item;
-  const trackingCode: string | null = item?.trackingCode ?? body.trackingCode ?? null;
-  const trackingUrl: string | null = item?.trackingUrl ?? body.trackingUrl ?? null;
-  const carrierName: string | null = item?.shipmentMethodName ?? body.shipmentMethodName ?? null;
-
-  if (!orderId || !status) {
+  const orderId = parseOrderId(body.orderReferenceId ?? body.order?.orderReferenceId ?? "");
+  const gelatoOrderId = parseOrderId(body.orderId ?? body.order?.id ?? "");
+  const trackingOnly = body.event === "order_item_tracking_code_updated";
+  const status = body.fulfillmentStatus ?? body.status;
+  if (!orderId || !gelatoOrderId || (body.event && !trackingOnly && body.event !== "order_status_updated") ||
+      (!trackingOnly && status !== "shipped" && status !== "delivered")) {
     return NextResponse.json({ received: true });
   }
 
   const supabase = createServerClient();
 
-  if (status === "shipped" || status === "delivered") {
+  // The merchant reference is reused on retry, so match the current Gelato
+  // order ID to ignore delayed events from older submissions.
+  const item = body.items?.[0] ?? body.item;
+  const fulfillment = body.items?.[0]?.fulfillments?.find((entry) => entry.trackingUrl || entry.trackingCode);
+  const trackingCode = fulfillment?.trackingCode || item?.trackingCode || body.trackingCode;
+  const trackingUrl = fulfillment?.trackingUrl || item?.trackingUrl || body.trackingUrl;
+  const carrierName = fulfillment?.shipmentMethodName || item?.shipmentMethodName || body.shipmentMethodName;
+  const tracking = {
+    ...(trackingCode ? { tracking_number: trackingCode } : {}),
+    ...(trackingUrl && /^https?:\/\//i.test(trackingUrl) ? { tracking_url: trackingUrl } : {}),
+    ...(carrierName ? { carrier_name: carrierName } : {}),
+  };
+  if (Object.keys(tracking).length) {
+    const { error } = await supabase.from("orders").update(tracking)
+      .eq("id", orderId).eq("gelato_order_id", gelatoOrderId)
+      .in("status", ["sent_to_print", "shipped", "delivered"]);
+    if (error) return NextResponse.json({ error: "Could not save tracking" }, { status: 500 });
+  }
+
+  if (!trackingOnly && (status === "shipped" || status === "delivered")) {
     const { data: updated, error } = await supabase
       .from("orders")
-      .update({
-        status,
-        tracking_number: trackingCode,
-        tracking_url: trackingUrl,
-        carrier_name: carrierName,
-      })
+      .update({ status })
       .eq("id", orderId)
-      // Idempotent + ordered: don't let a delivered event race ahead of a
-      // shipped one, and don't re-fire the shipped email on webhook retries.
-      .eq("status", status === "shipped" ? "sent_to_print" : "shipped")
-      .select("id, hero_name, contact_email, delivery_details_in_stripe, stripe_payment_intent_id, stories(title)")
-      .single();
+      .eq("gelato_order_id", gelatoOrderId)
+      .in("status", status === "shipped" ? ["sent_to_print"] : ["sent_to_print", "shipped"])
+      .select("hero_name, contact_email, delivery_details_in_stripe, stripe_payment_intent_id, tracking_number, tracking_url, carrier_name, stories(title)")
+      .maybeSingle();
+    if (error) return NextResponse.json({ error: "Could not update order status" }, { status: 500 });
 
-    if (!error && updated && status === "shipped") {
+    if (updated && status === "shipped") {
       const order = updated as unknown as {
         hero_name: string; contact_email: string | null;
         delivery_details_in_stripe: boolean; stripe_payment_intent_id: string | null;
+        tracking_number: string | null; tracking_url: string | null; carrier_name: string | null;
         stories: { title: string } | null;
       };
       try {
@@ -70,9 +94,9 @@ export async function POST(req: NextRequest) {
             heroName: order.hero_name,
             bookTitle: order.stories?.title ? order.stories.title.replace(/{{hero_name}}/g, order.hero_name) : "your book",
             orderId,
-            trackingNumber: trackingCode,
-            trackingUrl,
-            carrierName,
+            trackingNumber: order.tracking_number,
+            trackingUrl: order.tracking_url,
+            carrierName: order.carrier_name,
           });
         }
       } catch {

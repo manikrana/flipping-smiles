@@ -10,8 +10,8 @@ export function PageViewTracker() {
   useEffect(() => {
     track("page_view", {
       properties: {
-        path: pathname,
-        referrer: document.referrer || undefined,
+        path: pathname.startsWith("/track/") ? "/track/[id]" : pathname,
+        referrer: document.referrer.includes("/track/") ? undefined : document.referrer || undefined,
       },
     });
   }, [pathname]);

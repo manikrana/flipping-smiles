@@ -1,12 +1,14 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import { parseOrderId } from "@kitabee/core";
 
 const COOKIE = "flippingsmiles_unlocked";
 
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
-  if (pathname === "/api/webhooks/stripe" || pathname === "/api/internal/order-delivery" ||
-      /^\/api\/books\/download\/[^/]+$/.test(pathname)) {
+  if (pathname === "/api/webhooks/stripe" || pathname === "/api/webhooks/gelato" ||
+      pathname === "/api/internal/order-delivery" || pathname === "/track" ||
+      /^\/track\/[^/]+$/.test(pathname) || /^\/api\/books\/download\/[^/]+$/.test(pathname)) {
     return NextResponse.next();
   }
   const password = process.env.SITE_PASSWORD;
@@ -18,6 +20,14 @@ export function middleware(request: NextRequest) {
   if (unlocked) return NextResponse.next();
 
   const url = request.nextUrl.clone();
+  const legacyOrder = /^\/orders\/([^/]+)$/.exec(pathname);
+  const orderId = legacyOrder && parseOrderId(legacyOrder[1]);
+  if (orderId) {
+    url.pathname = `/track/${orderId}`;
+    url.search = "";
+    return NextResponse.redirect(url);
+  }
+
   const from = request.nextUrl.pathname;
   url.pathname = "/unlock";
   url.searchParams.set("from", from);

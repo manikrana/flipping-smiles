@@ -1,4 +1,5 @@
 import { Resend } from "resend";
+import { customerOrderUrl } from "@kitabee/core";
 import { renderOrderReceipt } from "./orderReceipt";
 import type { AdminFulfillmentJobKind } from "./supabase/types";
 
@@ -42,20 +43,28 @@ export async function sendAdminFulfillmentEmail({
 }
 
 export async function sendCustomerBookEmail({
-  to, orderId, heroName, bookTitle, kind, jobId,
+  to, orderId, heroName, bookTitle, deliveryEstimate, kind, jobId,
 }: {
   to: string;
   orderId: string;
   heroName: string;
   bookTitle: string;
+  deliveryEstimate: string | null;
   kind: "receipt" | "pdf_email";
   jobId: string;
 }) {
   const site = "https://www.flippingsmiles.com";
   const reference = orderId.slice(0, 8).toUpperCase();
-  const message = kind === "receipt" ? renderOrderReceipt({ orderId, heroName, bookTitle }) : {
+  const message = kind === "receipt" ? renderOrderReceipt({ orderId, heroName, bookTitle, deliveryEstimate }) : {
     subject: "Your personalized book is ready — Flipping Smiles",
-    text: `Your personalized copy of ${bookTitle} is ready to download.\n\nDownload your book: ${site}/api/books/download/${jobId}\n\nThis private link is available for 30 days.\nOrder reference: ${reference}`,
+    text: [
+      `Your digital copy of ${bookTitle} is ready to enjoy!`,
+      `Download your book: ${site}/api/books/download/${jobId}\nThis private link is available for 30 days.`,
+      "Your hardcover has a separate print and delivery step. You’ll get another email when it ships, with tracking if available.",
+      ...(deliveryEstimate ? [`Checkout delivery estimate: ${deliveryEstimate}.`] : []),
+      `Track your order: ${customerOrderUrl(orderId)}\nOrder reference: ${reference}`,
+      "Questions? Reply to this email or reach us at hello@flippingsmiles.com.",
+    ].join("\n\n"),
   };
 
   const { error } = await getResend().emails.send({ from: FROM, to, ...message }, {
