@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, type CSSProperties } from "react";
 import { panelBgStyle } from "@/lib/textPanelBg";
 import { computeCoverZones } from "@/lib/coverZones";
+import { SpreadHalfImage } from "@/components/SpreadHalfImage";
 import { getCoverPreviewData, type CoverPreviewData } from "./book/actions";
 import { BackCoverOverlay } from "./BackCoverOverlay";
 import { FrontCoverOverlay } from "./FrontCoverOverlay";
@@ -243,19 +244,17 @@ function PageRenderer({
   if (pg.kind === "story-spread-scene") {
     const spreadUrl = gender === "girl" ? (pg.page.image_url_girl ?? pg.page.image_url) : pg.page.image_url;
     if (!spreadUrl) return <div className="w-full h-full bg-gray-100 flex items-center justify-center text-gray-300 text-sm">No spread</div>;
-    // Show the scene half by rendering the full 2:1 image with object-position to crop the correct half
-    const objPos = pg.sceneDir === "left" ? "left center" : "right center";
-    return <img src={spreadUrl} alt={`Page ${pg.page.page_number} scene`} className="w-full h-full object-cover" style={{ objectPosition: objPos }} />;
+    return <SpreadHalfImage src={spreadUrl} alt={`Page ${pg.page.page_number} scene`} half={pg.sceneDir} />;
   }
 
   if (pg.kind === "story-spread-text") {
     const spreadUrl = gender === "girl" ? (pg.page.image_url_girl ?? pg.page.image_url) : pg.page.image_url;
     if (!spreadUrl) return <div className="w-full h-full bg-gray-100 flex items-center justify-center text-gray-300 text-sm">No spread</div>;
-    const objPos = pg.sceneDir === "left" ? "right center" : "left center";
+    const textHalf = pg.sceneDir === "left" ? "right" : "left";
     const showPill = textStyle.textBoxBg !== "none";
     return (
       <div className="w-full h-full relative" style={{ containerType: "size" }}>
-        <img src={spreadUrl} alt={`Page ${pg.page.page_number} text`} className="w-full h-full object-cover" style={{ objectPosition: objPos }} />
+        <SpreadHalfImage src={spreadUrl} alt={`Page ${pg.page.page_number} text`} half={textHalf} />
         {/* Box may reach 6% from each side, where renderSpreadTextPage draws its pill (text at 10% + 4% pill padding). Was 10cqw: the box sat narrower than print. (Old note: paddingX 10% of
             width) exactly -- a fixed Tailwind px-8 here made the preview's
             margins look nothing like the actual print output, which scales

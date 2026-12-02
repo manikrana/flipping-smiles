@@ -6,6 +6,7 @@ import { regenerateOrderCover, generateOrderPdf, generateSinglePage, regenerateE
 import { GOOGLE_FONTS_URL } from "@/lib/fonts";
 import { panelBgStyle } from "@/lib/textPanelBg";
 import { computeCoverZones } from "@/lib/coverZones";
+import { SpreadHalfImage } from "@/components/SpreadHalfImage";
 import { getSpineAppearance, type CoverPreviewData } from "../../stories/book/actions";
 import { BackCoverOverlay } from "../../stories/BackCoverOverlay";
 import { FrontCoverOverlay } from "../../stories/FrontCoverOverlay";
@@ -305,10 +306,9 @@ function PageContent({
   if (pg.kind === "story-spread-scene") {
     const displayUrl = pg.orderPage?.image_url ?? pg.storyPage.image_url;
     if (!displayUrl) return <GeneratingPlaceholder />;
-    const objPos = pg.sceneDir === "left" ? "left center" : "right center";
     return (
       <>
-        <img src={displayUrl} alt={`Page ${pg.storyPage.page_number} scene`} className="w-full h-full object-cover" style={{ objectPosition: objPos }} />
+        <SpreadHalfImage src={displayUrl} alt={`Page ${pg.storyPage.page_number} scene`} half={pg.sceneDir} />
         {pg.orderPage?.generation_status === "failed" && <FailedOverlay />}
       </>
     );
@@ -317,11 +317,11 @@ function PageContent({
   if (pg.kind === "story-spread-text") {
     const displayUrl = pg.orderPage?.image_url ?? pg.storyPage.image_url;
     if (!displayUrl) return <GeneratingPlaceholder />;
-    const objPos = pg.sceneDir === "left" ? "right center" : "left center";
+    const textHalf = pg.sceneDir === "left" ? "right" : "left";
     const showPill = textStyle.textBoxBg !== "none";
     return (
       <div className="w-full h-full relative" style={{ containerType: "size" }}>
-        <img src={displayUrl} alt={`Page ${pg.storyPage.page_number} text`} className="w-full h-full object-cover" style={{ objectPosition: objPos }} />
+        <SpreadHalfImage src={displayUrl} alt={`Page ${pg.storyPage.page_number} text`} half={textHalf} />
         <div className="absolute inset-0 flex justify-center text-center" style={{ paddingInline: "6cqw", ...textBoxPlacement(pg.storyPage.vertical_align) }}>
           <p
             className="whitespace-pre-wrap leading-relaxed"
