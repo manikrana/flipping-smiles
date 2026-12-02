@@ -130,6 +130,7 @@ export async function savePrintSettings(
   const { error } = await supabase.from("stories").update(settings).eq("id", storyId);
   if (error) throw new Error(error.message);
   revalidatePath("/stories");
+  revalidatePath(`/stories/${storyId}`);
 }
 
 export async function archiveStory(storyId: string) {

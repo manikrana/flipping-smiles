@@ -9,6 +9,7 @@ import type { GelatoCoverDimensions } from "@/lib/gelato";
 import type { CoverLayout, TextStyle } from "@/lib/supabase/types";
 import { HERO_SILHOUETTE_INSTRUCTION, storeAgeVariants } from "@/lib/heroSilhouette";
 import { logGeminiCall } from "@/lib/geminiLog";
+import { getGelatoBookPagination } from "@kitabee/core";
 
 // Signed URLs for all 3 age-band variants of a story's cover swap template,
 // for the admin band-switcher preview in CoverEditor.tsx. "5-8" is always
@@ -640,6 +641,29 @@ export async function generateBrandPageImage(storyId: string, prompt: string): P
 
 export async function setStoryStatus(storyId: string, status: "draft" | "ready") {
   const supabase = createServerClient();
+  if (status === "ready") {
+    const { data, error } = await supabase.from("stories")
+      .select("layout_type, end_page_image_url, story_pages(id)")
+      .eq("id", storyId).single();
+    if (error || !data) return { error: "Couldn't verify this book's print page count. Try again." };
+    const story = data as unknown as {
+      layout_type: string | null;
+      end_page_image_url: string | null;
+      story_pages: { id: string }[];
+    };
+    if (!story.story_pages.length) return { error: "Add at least one story page before publishing." };
+    const pagination = getGelatoBookPagination({
+      layoutType: story.layout_type,
+      storyPageCount: story.story_pages.length,
+      hasEndPage: !!story.end_page_image_url,
+    });
+    if (pagination.orderPageCount === null) {
+      return {
+        error: `This layout needs ${pagination.innerPageCount} interior pages. Gelato allows up to ${GELATO_MAX_PAGES}. Remove pages or change the layout before publishing.`,
+      };
+    }
+  }
+
   const { error } = await supabase
     .from("stories")
     .update({ status })
@@ -647,4 +671,5 @@ export async function setStoryStatus(storyId: string, status: "draft" | "ready")
   if (error) throw new Error(error.message);
   revalidatePath(`/stories/${storyId}`);
   revalidatePath("/stories");
+  return { ok: true };
 }

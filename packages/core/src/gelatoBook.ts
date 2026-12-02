@@ -11,18 +11,32 @@ export function isGelatoInnerPageCountSupported(innerPageCount: number): boolean
   return innerPageCount >= GELATO_MIN_PAGES && innerPageCount <= GELATO_MAX_PAGES && innerPageCount % 2 === 0;
 }
 
-export function estimateInnerPageCount(params: {
+type BookPaginationInput = {
   layoutType: string | null;
   storyPageCount: number;
   hasEndPage: boolean;
-}): number {
+};
+
+export function getGelatoBookPagination(params: BookPaginationInput) {
   const pagesPerScene = !params.layoutType || params.layoutType === "overlay_bottom" ? 1 : 2;
   // Brand, dedication, title, story pages and the optional end page.
   const contentPages = 3 + params.storyPageCount * pagesPerScene + Number(params.hasEndPage);
-  return paddedGelatoInnerPageCount(contentPages);
+  const innerPageCount = paddedGelatoInnerPageCount(contentPages);
+  return {
+    innerPageCount,
+    blankPageCount: innerPageCount - contentPages,
+    orderPageCount: isGelatoInnerPageCountSupported(innerPageCount) ? gelatoOrderPageCount(innerPageCount) : null,
+  };
+}
+
+export function estimateInnerPageCount(params: BookPaginationInput): number {
+  return getGelatoBookPagination(params).innerPageCount;
 }
 
 export function gelatoOrderPageCount(innerPageCount: number): number {
+  if (!isGelatoInnerPageCountSupported(innerPageCount)) {
+    throw new Error(`Gelato requires an even interior page count from ${GELATO_MIN_PAGES} to ${GELATO_MAX_PAGES}.`);
+  }
   // The order and quote APIs count both sides of both covers.
   return innerPageCount + COVER_FACE_COUNT;
 }

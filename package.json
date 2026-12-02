@@ -6,6 +6,7 @@
     "dev": "turbo dev",
     "lint": "turbo lint",
     "type-check": "turbo type-check",
+    "test:print-pagination": "node --test scripts/print-pagination.test.cjs",
     "clean": "turbo clean && rm -rf node_modules"
   },
   "devDependencies": {

@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { setStoryStatus } from "./book/actions";
 import type { StoryRow, StoryPageRow } from "@/lib/supabase/types";
+import { getGelatoBookPagination, GELATO_MAX_PAGES } from "@kitabee/core";
 
 interface Props {
   story: StoryRow;
@@ -26,6 +27,13 @@ export function PublishPanel({ story, pages }: Props) {
   const approvedPages = pages.filter((p) => p.image_approved);
   const previewPages = pages.filter((p) => p.preview_eligible && p.image_url);
   const pagesWithText = pages.filter((p) => p.text_image_url);
+  const { innerPageCount, blankPageCount, orderPageCount } = getGelatoBookPagination({
+    layoutType: story.layout_type,
+    storyPageCount: pages.length,
+    hasEndPage: !!story.end_page_image_url,
+  });
+  const padding = blankPageCount === 0 ? "No blank pages needed"
+    : `${blankPageCount} blank page${blankPageCount === 1 ? "" : "s"} added`;
 
   const checks: CheckItem[] = [
     {
@@ -60,6 +68,14 @@ export function PublishPanel({ story, pages }: Props) {
       detail: story.cover_image_url ? "Cover image is set" : "No cover image selected — go to Cover tab",
       passed: !!story.cover_image_url,
     },
+    {
+      id: "print_page_count",
+      label: "Gelato print page count",
+      detail: pages.length === 0 ? "Add at least one story page."
+        : orderPageCount === null ? `${innerPageCount} interior pages exceeds Gelato's ${GELATO_MAX_PAGES}-page limit. Remove pages or change the layout.`
+        : `${innerPageCount} interior pages · ${orderPageCount} including cover faces · ${padding}`,
+      passed: pages.length > 0 && orderPageCount !== null,
+    },
   ];
 
   const allPassed = checks.every((c) => c.passed);
@@ -70,8 +86,9 @@ export function PublishPanel({ story, pages }: Props) {
     setError(null);
     startTransition(async () => {
       try {
-        await setStoryStatus(story.id, newStatus);
-        setStatus(newStatus);
+        const result = await setStoryStatus(story.id, newStatus);
+        if (result.error) setError(result.error);
+        else setStatus(newStatus);
       } catch (e) {
         setError((e as Error).message);
       } finally {
@@ -136,7 +153,7 @@ export function PublishPanel({ story, pages }: Props) {
                 <p className={`text-sm font-medium ${check.passed ? "text-gray-700" : "text-gray-500"}`}>
                   {check.label}
                 </p>
-                <p className="text-xs text-gray-400 mt-0.5 truncate">{check.detail}</p>
+                <p className="text-xs text-gray-500 mt-0.5">{check.detail}</p>
               </div>
             </div>
           ))}
