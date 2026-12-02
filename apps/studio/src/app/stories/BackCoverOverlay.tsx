@@ -76,7 +76,7 @@ export function BackCoverOverlay({ featuredBooks, websiteQrUrl, instagramQrUrl, 
               className="rounded-xl flex flex-col items-center px-3 py-3"
               style={{ backgroundColor: "rgba(255,255,255,0.55)", backdropFilter: "blur(6px)", WebkitBackdropFilter: "blur(6px)" }}
             >
-              <FeaturedBooksRow books={featuredBooks} />
+              <FeaturedBooksRow books={featuredBooks} fontFamily={fontFamily} />
             </div>
           )}
         </div>

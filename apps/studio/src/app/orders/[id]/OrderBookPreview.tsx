@@ -224,7 +224,10 @@ function PageContent({
         <img src={coverUrl} alt="Back cover" className="w-full h-full object-cover" style={{ objectPosition: "left center" }} />
         {bc && (
           <BackCoverOverlay
-            featuredBooks={bc.featuredBooks}
+            featuredBooks={bc.featuredBooks.map((book) => ({
+              ...book,
+              title: sub(book.title, heroName, gender),
+            }))}
             websiteQrUrl={bc.websiteQrDataUrl}
             instagramQrUrl={bc.instagramQrDataUrl}
             companyName={bc.companyName}

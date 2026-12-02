@@ -3,6 +3,7 @@ import type { CoverLayout, TextStyle, TextPanelBg } from "@/lib/supabase/types";
 import type { GelatoCoverDimensions } from "@/lib/gelato";
 import { patternToSvgDefs } from "@/lib/patterns";
 import { resolveFontPath, neutralizeBrokenLigatures } from "@/lib/composite";
+import { getFeaturedBookTitleLayout } from "@/lib/featuredBookTitle";
 
 export type RenderedPage = { buffer: Buffer; width: number; height: number };
 
@@ -378,7 +379,11 @@ export async function renderCoverSpread(
     );
 
     const thumbTop = cursorY;
-    books.forEach((_, i) => {
+    backOverlaySvg += `<defs><linearGradient id="featuredBookShade" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="black" stop-opacity="0"/>
+      <stop offset="100%" stop-color="black" stop-opacity="0.82"/>
+    </linearGradient></defs>`;
+    books.forEach((book, i) => {
       const thumbLeft = Math.round(rowLeft + i * (thumbSize + thumbGap));
       const thumbBuf = thumbBuffers[i];
       if (thumbBuf) {
@@ -386,6 +391,15 @@ export async function renderCoverSpread(
       } else {
         backOverlaySvg += `<rect x="${thumbLeft}" y="${thumbTop}" width="${thumbSize}" height="${thumbSize}" rx="${thumbRadius}" fill="rgba(255,255,255,0.35)"/>`;
       }
+
+      const { lines, fontSize, lineHeight, firstBaseline, shadeTop } = getFeaturedBookTitleLayout(book.title);
+      if (lines.length === 0) return;
+      const scale = thumbSize / 100;
+      backOverlaySvg += `<rect x="${thumbLeft}" y="${thumbTop + shadeTop * scale}" width="${thumbSize}" height="${(100 - shadeTop) * scale}" rx="${thumbRadius}" fill="url(#featuredBookShade)"/>`;
+      backOverlaySvg += svgText(
+        lines, thumbLeft + thumbSize / 2, thumbTop + firstBaseline * scale,
+        lineHeight * scale, layout.fontFamily, fontSize * scale, "#ffffff", "middle",
+      );
     });
 
     const panelBottom = thumbTop + thumbSize + panelInnerPad;
