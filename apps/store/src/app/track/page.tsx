@@ -16,7 +16,9 @@ export default function TrackOrderPage() {
     const link = /^https:\/\/(?:www\.)?flippingsmiles\.com\/(?:track|orders)\/([^/?#]+)\/?(?:[?#].*)?$/i.exec(input);
     const id = parseOrderId(link?.[1] ?? input);
     if (!id) {
-      setError("Enter the full order ID or paste the order link from your email.");
+      setError(/^[0-9a-f]{8}$/i.test(input)
+        ? "That’s the short reference from an older email. Open its Track your order link or paste the full order ID."
+        : "Enter the full order ID or paste the order link from your email.");
       return;
     }
     router.push(`/track/${id}`);

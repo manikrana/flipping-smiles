@@ -51,6 +51,7 @@ export async function sendShippingNotification({
       ...(trackingLabel ? [`Tracking: ${trackingLabel}`] : []),
       ...(carrierUrl ? [`Track your package: ${carrierUrl}`] : []),
       `View your order status: ${orderUrl}`,
+      `Order ID: ${orderId}`,
       "Questions? Reply to this email or reach us at hello@flippingsmiles.com.",
     ].join("\n\n"),
     html: `
@@ -75,6 +76,8 @@ export async function sendShippingNotification({
         <a href="${orderUrl}" style="display:inline-block;color:#1a1a1a;text-decoration:underline;padding:12px 0;font-weight:600;font-size:14px">
           View your order status
         </a>
+
+        <p style="font-size:13px;color:#555;overflow-wrap:anywhere">Order ID <strong>${escapeHtml(orderId)}</strong></p>
 
         <p style="font-size:12px;color:#aaa;margin-top:32px">
           Questions? Reply to this email or reach us at hello@flippingsmiles.com

@@ -39,7 +39,7 @@ export default async function OrderTrackingPage({ params }: { params: Promise<{ 
         <h1 className="font-display text-3xl font-bold text-ink">Order status</h1>
         {order && step !== undefined ? (
           <>
-            <p className="mt-2 text-sm text-ink/60">Order reference {id?.slice(0, 8).toUpperCase()}</p>
+            <p className="mt-2 text-sm text-ink/70">Order ID <span className="block break-all font-mono">{id}</span></p>
             <ol className="my-6 space-y-3">
               {steps.map(({ label, detail }, index) => (
                 <li key={label} aria-current={index === step ? "step" : undefined} className={index === step ? "rounded-2xl bg-brand-50 p-4" : "px-4"}>

@@ -54,7 +54,6 @@ export async function sendCustomerBookEmail({
   jobId: string;
 }) {
   const site = "https://www.flippingsmiles.com";
-  const reference = orderId.slice(0, 8).toUpperCase();
   const message = kind === "receipt" ? renderOrderReceipt({ orderId, heroName, bookTitle, deliveryEstimate }) : {
     subject: "Your personalized book is ready — Flipping Smiles",
     text: [
@@ -62,7 +61,7 @@ export async function sendCustomerBookEmail({
       `Download your book: ${site}/api/books/download/${jobId}\nThis private link is available for 30 days.`,
       "Your hardcover has a separate print and delivery step. You’ll get another email when it ships, with tracking if available.",
       ...(deliveryEstimate ? [`Checkout delivery estimate: ${deliveryEstimate}.`] : []),
-      `Track your order: ${customerOrderUrl(orderId)}\nOrder reference: ${reference}`,
+      `Track your order: ${customerOrderUrl(orderId)}\nOrder ID: ${orderId}`,
       "Questions? Reply to this email or reach us at hello@flippingsmiles.com.",
     ].join("\n\n"),
   };

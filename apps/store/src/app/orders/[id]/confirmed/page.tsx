@@ -54,9 +54,12 @@ export default async function OrderConfirmedPage({ params }: { params: Promise<{
               We&apos;ll keep you updated at <strong>{order.contact_email}</strong>
             </p>
           )}
-          <div className="text-xs font-mono text-ink/25 pt-1">
-            Order {id.slice(0, 8).toUpperCase()}
+          <div className="pt-1 text-sm text-ink/70">
+            Order ID <span className="block break-all font-mono">{order.id}</span>
           </div>
+          <Link href={`/track/${order.id}`} className="inline-block text-sm font-semibold text-brand-700 underline">
+            Track your order
+          </Link>
         </div>
 
         {/* What happens next */}

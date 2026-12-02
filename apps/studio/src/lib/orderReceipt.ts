@@ -15,7 +15,7 @@ export function renderOrderReceipt({ orderId, heroName, bookTitle, deliveryEstim
   deliveryEstimate?: string | null;
   sample?: boolean;
 }) {
-  const reference = sample ? "DEMO-2026" : orderId.slice(0, 8).toUpperCase();
+  const displayOrderId = sample ? "DEMO-2026" : orderId;
   const orderUrl = sample ? "https://www.flippingsmiles.com/track" : customerOrderUrl(orderId);
   const hero = escapeHtml(heroName);
   const title = escapeHtml(bookTitle);
@@ -29,7 +29,7 @@ export function renderOrderReceipt({ orderId, heroName, bookTitle, deliveryEstim
       `🎉 Your order is in, and ${heroName} is the star!`,
       `We’ve received your order for ${bookTitle}. ${nextSteps}`,
       ...(deliveryEstimate ? [`Checkout delivery estimate: ${deliveryEstimate}.`] : []),
-      `Order reference: ${reference}`,
+      `Order ID: ${displayOrderId}`,
       `Track your order: ${orderUrl}`,
       "Questions? Reply to this email or reach us at hello@flippingsmiles.com.",
     ].join("\n\n"),
@@ -64,7 +64,7 @@ export function renderOrderReceipt({ orderId, heroName, bookTitle, deliveryEstim
             </td></tr>
           </table>
           ${deliveryEstimate ? `<p style="margin:18px 0 0;color:#675748;font-size:13px;">Checkout delivery estimate: ${escapeHtml(deliveryEstimate)}.</p>` : ""}
-          <p style="margin:18px 0 0;color:#675748;font-size:13px;">Order reference <strong>${escapeHtml(reference)}</strong></p>
+          <p style="margin:18px 0 0;color:#675748;font-size:13px;overflow-wrap:anywhere;">Order ID <strong>${escapeHtml(displayOrderId)}</strong></p>
         </td></tr>
         <tr><td align="center" style="padding:8px 24px 28px;">
           <table role="presentation" cellspacing="0" cellpadding="0">
