@@ -37,7 +37,7 @@ export function gelatoOrderPageCount(innerPageCount: number): number {
   if (!isGelatoInnerPageCountSupported(innerPageCount)) {
     throw new Error(`Gelato requires an even interior page count from ${GELATO_MIN_PAGES} to ${GELATO_MAX_PAGES}.`);
   }
-  // The order and quote APIs count both sides of both covers.
+  // Cover-inclusive product count used for shipping quotes.
   return innerPageCount + COVER_FACE_COUNT;
 }
 

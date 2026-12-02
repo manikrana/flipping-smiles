@@ -1,4 +1,7 @@
-import { GELATO_BOOK_PRODUCT_UID, gelatoOrderPageCount, type OrderDeliveryDetails } from "@kitabee/core";
+import {
+  GELATO_BOOK_PRODUCT_UID, GELATO_MIN_PAGES, GELATO_MAX_PAGES,
+  isGelatoInnerPageCountSupported, type OrderDeliveryDetails,
+} from "@kitabee/core";
 
 const GELATO_API_KEY = process.env.GELATO_API_KEY!;
 const GELATO_ORDERS_BASE = "https://order.gelatoapis.com";
@@ -57,6 +60,9 @@ export async function submitToGelato({
   const lastName = rest.join(" ") || "-";
 
   if (!GELATO_API_KEY?.trim()) throw new Error("Set GELATO_API_KEY in Studio before sending to print.");
+  if (!isGelatoInnerPageCountSupported(pageCount)) {
+    throw new Error(`Gelato requires an even interior page count from ${GELATO_MIN_PAGES} to ${GELATO_MAX_PAGES}.`);
+  }
 
   const body = {
     orderType: "order",
@@ -82,7 +88,9 @@ export async function submitToGelato({
         itemReferenceId: `${orderId}-book`,
         productUid: GELATO_BOOK_PRODUCT_UID,
         quantity: 1,
-        pageCount: gelatoOrderPageCount(pageCount),
+        // This hardcover's v3 order validator expects three PDF pages beyond
+        // pageCount: the wraparound cover and two endpapers.
+        pageCount,
         fileUrl: pdfUrl,
       },
     ],

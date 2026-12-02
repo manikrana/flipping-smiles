@@ -130,7 +130,7 @@ test("checkout, the exported PDF, and the Gelato print request agree on paginati
   const innerPageCount = countBookInteriorPages(pages);
   assert.equal(innerPageCount, pagination.innerPageCount);
   const pdf = await PDFDocument.load(await generatePdf({ pages }));
-  assert.equal(pdf.getPageCount(), innerPageCount + 3); // Cover spread and two endpapers.
+  assert.equal(pdf.getPageCount(), 39); // 36 interior pages, one cover spread, and two endpapers.
   const proof = await PDFDocument.load(await generatePdf({ pages: [{ kind: "review-divider", title: "Review" }, ...pages] }));
   assert.equal(proof.getPageCount(), pdf.getPageCount() + 1);
 
@@ -152,5 +152,5 @@ test("checkout, the exported PDF, and the Gelato print request agree on paginati
   await assert.rejects(quoteCartShipping([{ id: "book", innerPageCount: 35 }], {
     address, email: "buyer@example.com", phone: "",
   }), /even interior page count/);
-  assert.deepEqual(requests, [["cover", 36], ["cover", 36], ["quote", 40], ["print", 40]]);
+  assert.deepEqual(requests, [["cover", 36], ["cover", 36], ["quote", 40], ["print", pdf.getPageCount() - 3]]);
 });
