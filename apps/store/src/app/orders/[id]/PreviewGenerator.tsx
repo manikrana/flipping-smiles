@@ -497,7 +497,7 @@ export function PreviewGenerator({
     ));
   }
 
-  const allDone = slots.length > 0 && slots.every((s) => !s.generating && s.history.length > 0);
+  const allDone = !isGenerating && slots.length > 0 && slots.every((s) => s.history.length > 0);
   const spread = isSpreadLayout(layoutType);
   const split = isSplitLayout(layoutType);
   const wide = spread || split;
@@ -506,6 +506,8 @@ export function PreviewGenerator({
   const expandedUrl = expandedSlot ? expandedSlot.history[expandedSlot.currentIndex] ?? null : null;
 
   function handleCheckout() {
+    if (!allDone || checkingOut) return;
+
     setCheckoutError(null);
     startCheckout(async () => {
       try {
@@ -619,57 +621,63 @@ export function PreviewGenerator({
         </div>
       )}
 
-      {/* CTA — shown when all done, only before the order is paid */}
       {allDone && canGenerate && (
-        <>
-          <div className="flex items-center justify-center gap-3">
-            <button
-              onClick={async () => {
-                try {
-                  const url = await exportPreviewPdf(orderId);
-                  window.open(url, "_blank");
-                } catch {
-                  // silent fail
-                }
-              }}
-              className="text-sm border border-ink/10 text-ink/50 hover:text-brand-500 hover:border-brand-300 font-medium px-5 py-2.5 rounded-2xl transition-colors"
-            >
-              Download PDF
-            </button>
-            <a
-              href={`/books/${bookSlug}`}
-              className="text-sm border border-ink/10 text-ink/50 hover:text-purple-500 hover:border-purple-300 font-medium px-5 py-2.5 rounded-2xl transition-colors"
-            >
-              ← Try a different photo
-            </a>
-          </div>
+        <div className="flex items-center justify-center gap-3">
+          <button
+            onClick={async () => {
+              try {
+                const url = await exportPreviewPdf(orderId);
+                window.open(url, "_blank");
+              } catch {
+                // silent fail
+              }
+            }}
+            className="text-sm border border-ink/10 text-ink/50 hover:text-brand-500 hover:border-brand-300 font-medium px-5 py-2.5 rounded-2xl transition-colors"
+          >
+            Download PDF
+          </button>
+          <a
+            href={`/books/${bookSlug}`}
+            className="text-sm border border-ink/10 text-ink/50 hover:text-purple-500 hover:border-purple-300 font-medium px-5 py-2.5 rounded-2xl transition-colors"
+          >
+            ← Try a different photo
+          </a>
+        </div>
+      )}
 
-          <div className="bg-white rounded-3xl border border-ink/5 shadow-card p-6 text-center space-y-4">
-            <h3 className="text-lg font-bold text-ink">
-              Love {heroName}&apos;s adventure?
-            </h3>
-            <p className="text-sm text-ink/50">
-              Get the full hardcover book with {heroName} as the star of every scene.
-            </p>
-            <p className="flex items-baseline justify-center gap-1.5">
-              <span className="font-bold text-ink">${priceUsd}</span>
-              <ShippingNote />
-            </p>
-            <button
-              type="button"
-              onClick={handleCheckout}
-              disabled={checkingOut}
-              className="w-full bg-brand-500 hover:bg-brand-600 disabled:opacity-50 text-white font-bold py-4 rounded-2xl text-base transition-all hover:scale-[1.02] shadow-warm"
-            >
-              {checkingOut ? "Adding to cart…" : "Checkout"}
-            </button>
-            {checkoutError && <p role="alert" className="text-sm text-red-600">{checkoutError}</p>}
-            <p className="text-xs text-ink/30">Printed &amp; shipped to your door</p>
+      {canGenerate && (
+        <div className="bg-white rounded-3xl border border-ink/5 shadow-card p-6 text-center space-y-4">
+          <h3 className="text-lg font-bold text-ink">
+            Love {heroName}&apos;s adventure?
+          </h3>
+          <p className="text-sm text-ink/50">
+            Get the full hardcover book with {heroName} as the star of every scene.
+          </p>
+          <p className="flex items-baseline justify-center gap-1.5">
+            <span className="font-bold text-ink">${priceUsd}</span>
+            <ShippingNote />
+          </p>
+          <button
+            type="button"
+            onClick={handleCheckout}
+            disabled={!allDone || checkingOut}
+            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-brand-500 py-4 text-base font-bold text-white shadow-warm transition-all enabled:hover:scale-[1.02] enabled:hover:bg-brand-600 disabled:cursor-not-allowed disabled:bg-ink/10 disabled:text-ink/60 disabled:shadow-none"
+          >
+            {isGenerating && <span aria-hidden="true" className="h-4 w-4 animate-spin rounded-full border-2 border-current border-r-transparent motion-reduce:animate-none" />}
+            {checkingOut ? "Adding to cart…" : "Checkout"}
+          </button>
+          {checkoutError && <p role="alert" className="text-sm text-red-600">{checkoutError}</p>}
+          <p role="status" className="text-xs text-ink/60">
+            {allDone ? "Preview ready. Printed and shipped to your door." : isGenerating
+              ? "Checkout will be available when your preview is ready."
+              : error ? "Use Try again above to continue." : "Retry the unfinished preview above to continue."}
+          </p>
+          {allDone && (
             <a href="/books" className="inline-block text-xs text-ink/40 hover:text-brand-600 transition-colors">
               Browse more books
             </a>
-          </div>
-        </>
+          )}
+        </div>
       )}
 
       <style jsx>{`

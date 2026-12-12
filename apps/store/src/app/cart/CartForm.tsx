@@ -63,6 +63,25 @@ function CartCoverThumb({ item, companyName, className }: { item: CartItem; comp
   );
 }
 
+function CartBookPrice({ originalCents, priceCents, className }: { originalCents: number; priceCents: number; className: string }) {
+  const discounted = priceCents < originalCents;
+  return (
+    <p className={`flex shrink-0 flex-col items-end text-ink ${className}`}>
+      {discounted && (
+        <span className="text-xs font-medium text-ink/70">
+          <span className="sr-only">Original price </span>
+          <s>{formatUsd(originalCents)}</s>
+        </span>
+      )}
+      <span>
+        {discounted && <span className="sr-only">Discounted price </span>}
+        {formatUsd(priceCents)}
+      </span>
+      <ShippingNote />
+    </p>
+  );
+}
+
 const SHIPPING_LABELS = { standard: "Standard", express: "Express" };
 const ADDRESS_OPTIONS: StripeAddressElementOptions = {
   mode: "shipping",
@@ -117,7 +136,8 @@ function Checkout({ items, companyName, shippingEnabled }: CartFormProps) {
   const quotedAddress = useRef<string | null>(null);
   const addressVersion = useRef(0);
   const checkoutInProgress = useRef(false);
-  const quote = priceCart(items.map((item) => usdToCents(item.amountUsd)), promo);
+  const itemAmounts = items.map((item) => usdToCents(item.amountUsd));
+  const quote = priceCart(itemAmounts, promo);
   const shipping = shippingOptions.find((option) => option.service === shippingService);
   const totalCents = quote.totalCents + (shipping?.cents ?? 0);
   const needsShippingQuote = shippingEnabled && !shipping;
@@ -301,10 +321,7 @@ function Checkout({ items, companyName, shippingEnabled }: CartFormProps) {
             <p className="font-semibold text-ink truncate">{items[0].heroName}&apos;s Book</p>
             <p className="text-xs text-ink/40 mt-0.5">{items[0].storyTitle} · Hardcover, printed &amp; shipped</p>
           </div>
-          <p className="flex shrink-0 flex-col items-end text-xl font-bold text-ink">
-            {formatUsd(usdToCents(items[0].amountUsd))}
-            <ShippingNote />
-          </p>
+          <CartBookPrice originalCents={itemAmounts[0]} priceCents={quote.linePayments[0]} className="text-xl font-bold" />
           <button
             type="button"
             onClick={() => handleRemove(items[0].id)}
@@ -316,17 +333,14 @@ function Checkout({ items, companyName, shippingEnabled }: CartFormProps) {
         </div>
       ) : (
         <div className="glass rounded-3xl p-5 space-y-3">
-          {items.map((item) => (
+          {items.map((item, index) => (
             <div key={item.id} className="flex items-center gap-4">
               <CartCoverThumb item={item} companyName={companyName} className="w-12 h-12" />
               <div className="flex-1 min-w-0">
                 <p className="font-semibold text-ink text-sm truncate">{item.heroName}&apos;s Book</p>
                 <p className="text-xs text-ink/40 truncate">{item.storyTitle}</p>
               </div>
-              <p className="flex shrink-0 flex-col items-end font-semibold text-ink">
-                {formatUsd(usdToCents(item.amountUsd))}
-                <ShippingNote />
-              </p>
+              <CartBookPrice originalCents={itemAmounts[index]} priceCents={quote.linePayments[index]} className="font-semibold" />
               <button
                 type="button"
                 onClick={() => handleRemove(item.id)}
