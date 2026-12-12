@@ -21,6 +21,7 @@ import {
 } from "./actions";
 import { FRONT_COVER_IMAGE_CLASSES } from "@/lib/coverCrop";
 import { FrontCoverOverlay } from "@/components/FrontCoverOverlay";
+import { ShippingNote } from "@/components/ShippingNote";
 import type { CoverLayout } from "@/lib/supabase/types";
 import { formatUsd, priceCart, usdToCents } from "@/lib/cartPricing";
 import { STRIPE_APPEARANCE } from "@/lib/holiday";
@@ -300,7 +301,10 @@ function Checkout({ items, companyName, shippingEnabled }: CartFormProps) {
             <p className="font-semibold text-ink truncate">{items[0].heroName}&apos;s Book</p>
             <p className="text-xs text-ink/40 mt-0.5">{items[0].storyTitle} · Hardcover, printed &amp; shipped</p>
           </div>
-          <p className="text-xl font-bold text-ink shrink-0">{formatUsd(usdToCents(items[0].amountUsd))}</p>
+          <p className="flex shrink-0 flex-col items-end text-xl font-bold text-ink">
+            {formatUsd(usdToCents(items[0].amountUsd))}
+            <ShippingNote />
+          </p>
           <button
             type="button"
             onClick={() => handleRemove(items[0].id)}
@@ -319,7 +323,10 @@ function Checkout({ items, companyName, shippingEnabled }: CartFormProps) {
                 <p className="font-semibold text-ink text-sm truncate">{item.heroName}&apos;s Book</p>
                 <p className="text-xs text-ink/40 truncate">{item.storyTitle}</p>
               </div>
-              <p className="font-semibold text-ink shrink-0">{formatUsd(usdToCents(item.amountUsd))}</p>
+              <p className="flex shrink-0 flex-col items-end font-semibold text-ink">
+                {formatUsd(usdToCents(item.amountUsd))}
+                <ShippingNote />
+              </p>
               <button
                 type="button"
                 onClick={() => handleRemove(item.id)}
@@ -418,7 +425,13 @@ function Checkout({ items, companyName, shippingEnabled }: CartFormProps) {
         <dl aria-live="polite" className="glass rounded-3xl p-5 space-y-2 text-sm text-ink">
           {(promo || shippingEnabled) && (
             <>
-              <div className="flex justify-between gap-3"><dt>Subtotal</dt><dd>{formatUsd(quote.subtotalCents)}</dd></div>
+              <div className="flex justify-between gap-3">
+                <dt>Subtotal</dt>
+                <dd className="flex items-baseline gap-1.5">
+                  {formatUsd(quote.subtotalCents)}
+                  {shippingEnabled && <ShippingNote />}
+                </dd>
+              </div>
               {promo && <div className="flex justify-between gap-3 text-brand-700">
                 <dt>Promo code {promo.code}</dt><dd>−{formatUsd(quote.discountCents)}</dd>
               </div>}
@@ -429,8 +442,11 @@ function Checkout({ items, companyName, shippingEnabled }: CartFormProps) {
             <dd>{shipping ? formatUsd(shipping.cents) : "Enter delivery address"}</dd>
           </div>}
           <div className="flex items-center justify-between gap-3 font-bold">
-            <dt>{shippingEnabled && !shipping ? "Total before shipping" : "Total"}</dt>
-            <dd className="text-xl">{formatUsd(totalCents)}</dd>
+            <dt>Total</dt>
+            <dd className="flex items-baseline gap-1.5 text-xl">
+              {formatUsd(totalCents)}
+              {needsShippingQuote && <ShippingNote />}
+            </dd>
           </div>
         </dl>
 

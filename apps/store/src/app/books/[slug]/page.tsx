@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { TrackedImage } from "@/components/TrackedImage";
 import { FrontCoverOverlay } from "@/components/FrontCoverOverlay";
+import { ShippingNote } from "@/components/ShippingNote";
 import { FRONT_COVER_IMAGE_CLASSES } from "@/lib/coverCrop";
 import { DEFAULT_COVER_LAYOUT } from "@/lib/supabase/types";
 import { sampleHeroName, fillHeroName } from "@/lib/heroNames";
@@ -118,8 +119,11 @@ export default async function BookPage({ params }: { params: Promise<{ slug: str
 
             <p className="text-ink/60 leading-relaxed mb-6">{fillHeroName(story.description ?? "", sampleHeroName(story))}</p>
 
-            <div className="flex items-center gap-2 mb-8">
-              <span className="text-2xl font-display font-bold text-ink">${story.price_usd}</span>
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 mb-8">
+              <span className="inline-flex items-baseline gap-1.5">
+                <span className="text-2xl font-display font-bold text-ink">${story.price_usd}</span>
+                <ShippingNote />
+              </span>
               <span className="text-sm text-ink/40">hardcover · free preview included</span>
             </div>
 

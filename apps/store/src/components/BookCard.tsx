@@ -2,6 +2,7 @@ import Link from "next/link";
 import { DEFAULT_COVER_LAYOUT, type StoryRow } from "@/lib/supabase/types";
 import { TrackedImage } from "./TrackedImage";
 import { FrontCoverOverlay } from "./FrontCoverOverlay";
+import { ShippingNote } from "./ShippingNote";
 import { FRONT_COVER_IMAGE_CLASSES } from "@/lib/coverCrop";
 import { sampleHeroName, fillHeroName } from "@/lib/heroNames";
 
@@ -55,8 +56,11 @@ export function BookCard({ story, companyName }: { story: StoryRow; companyName:
           {fillHeroName(story.description ?? "", sampleHeroName(story))}
         </p>
 
-        <div className="flex items-center justify-between">
-          <span className="font-display font-bold text-ink">${story.price_usd}</span>
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+          <span className="inline-flex items-baseline gap-1.5">
+            <span className="font-display font-bold text-ink">${story.price_usd}</span>
+            <ShippingNote />
+          </span>
           <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-600 group-hover:text-brand-700 transition-colors">
             Try Now for Free
             <span aria-hidden="true">→</span>

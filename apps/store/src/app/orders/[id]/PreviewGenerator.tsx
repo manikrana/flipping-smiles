@@ -4,6 +4,7 @@ import { useEffect, useState, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { startPreviewGeneration, generatePreviewPage, exportPreviewPdf, type VerticalAlign } from "./actions";
 import { TrackedImage } from "@/components/TrackedImage";
+import { ShippingNote } from "@/components/ShippingNote";
 import { panelBgStyle } from "@/lib/textPanelBg";
 import type { LayoutType, TextStyle, TextPanelBg } from "@/lib/supabase/types";
 
@@ -631,11 +632,15 @@ export function PreviewGenerator({
             <p className="text-sm text-ink/50">
               Get the full hardcover book with {heroName} as the star of every scene.
             </p>
+            <p className="flex items-baseline justify-center gap-1.5">
+              <span className="font-bold text-ink">${priceUsd}</span>
+              <ShippingNote />
+            </p>
             <button
               onClick={() => router.push("/cart")}
               className="w-full bg-brand-500 hover:bg-brand-600 text-white font-bold py-4 rounded-2xl text-base transition-all hover:scale-[1.02] shadow-warm"
             >
-              Checkout · ${priceUsd}
+              Checkout
             </button>
             <p className="text-xs text-ink/30">Printed &amp; shipped to your door</p>
             <a href="/books" className="inline-block text-xs text-ink/40 hover:text-brand-600 transition-colors">

@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { ShippingNote } from "./ShippingNote";
 import { HOLIDAY_MODE } from "@/lib/holiday";
 import { StringLights } from "./holiday/StringLights";
 import { SantaHat } from "./holiday/Decorations";
@@ -66,9 +67,10 @@ export function Nav({ cartCount = 0, cartTotal = 0 }: { cartCount?: number; cart
             {cartCount > 0 && (
               <Link
                 href="/cart"
-                className="inline-flex items-center gap-1.5 text-sm font-medium text-ink/60 hover:text-ink transition-colors"
+                className="inline-flex shrink-0 flex-col items-end gap-0.5 whitespace-nowrap text-sm font-medium text-ink/60 hover:text-ink transition-colors"
               >
-                🛒 {cartCount} · ${cartTotal}
+                <span>🛒 {cartCount} · ${cartTotal}</span>
+                <ShippingNote />
               </Link>
             )}
             <Link
@@ -114,10 +116,11 @@ export function Nav({ cartCount = 0, cartTotal = 0 }: { cartCount?: number; cart
             {cartCount > 0 && (
               <Link
                 href="/cart"
-                className="block text-sm font-medium text-ink/70 hover:text-ink py-1"
+                className="flex flex-wrap items-baseline gap-x-1.5 text-sm font-medium text-ink/70 hover:text-ink py-1"
                 onClick={() => setMenuOpen(false)}
               >
-                🛒 Cart · {cartCount} · ${cartTotal}
+                <span>🛒 Cart · {cartCount} · ${cartTotal}</span>
+                <ShippingNote />
               </Link>
             )}
             <Link
