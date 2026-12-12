@@ -1,4 +1,4 @@
-import { frontCoverTextSvg } from "@kitabee/core";
+import { frontCoverTextSvg, frontCoverTitleGlow } from "@kitabee/core";
 import type { TitleBlockPosition } from "@/lib/supabase/types";
 
 export type FrontCoverOverlayProps = {
@@ -15,9 +15,8 @@ export type FrontCoverOverlayProps = {
 };
 
 export function FrontCoverOverlay({ overlayOpacity, ...text }: FrontCoverOverlayProps) {
-  const [vertical, horizontal] = text.titlePosition.split("-");
-  const glowX = horizontal === "left" ? 28 : horizontal === "right" ? 72 : 50;
-  const glowY = vertical === "top" ? 28 : vertical === "bottom" ? 72 : 50;
+  // Shadow only behind the title block, not across the whole cover.
+  const glow = frontCoverTitleGlow(text);
 
   return (
     <svg
@@ -27,7 +26,7 @@ export function FrontCoverOverlay({ overlayOpacity, ...text }: FrontCoverOverlay
       role="img"
       aria-label={[text.title, text.subtitle, text.companyName].filter(Boolean).join(". ")}
       style={{
-        background: `radial-gradient(circle at ${glowX}% ${glowY}%, rgba(0,0,0,${overlayOpacity}) 0%, rgba(0,0,0,0) 65%)`,
+        background: `radial-gradient(ellipse ${glow.rx}% ${glow.ry}% at ${glow.cx}% ${glow.cy}%, rgba(0,0,0,${overlayOpacity}) 0%, rgba(0,0,0,${overlayOpacity * 0.6}) 45%, rgba(0,0,0,0) 100%)`,
       }}
     >
       <g style={{ filter: "drop-shadow(0 0.1px 0.18px rgba(0,0,0,0.5))" }}

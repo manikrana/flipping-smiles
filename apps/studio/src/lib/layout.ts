@@ -1,5 +1,5 @@
 import sharp from "sharp";
-import { frontCoverTextSvg } from "@kitabee/core";
+import { frontCoverTextSvg, frontCoverTitleGlow } from "@kitabee/core";
 import type { CoverLayout, TextStyle, TextPanelBg } from "@/lib/supabase/types";
 import type { GelatoCoverDimensions } from "@/lib/gelato";
 import { patternToSvgDefs } from "@/lib/patterns";
@@ -245,25 +245,24 @@ export async function renderCoverSpread(
   // story's actual font file, not baked into the generated art (see
   // lib/coverPrompt.ts's buildCoverPrompt -- the scene is pure, text-free
   // artwork now). Position follows layout.titlePosition's 9-zone grid; a
-  // dark scrim across the front panel keeps it legible against the art,
+  // dark glow behind the title block keeps it legible against the art,
   // sized by layout.overlayOpacity.
-  const [vPos, hPos] = layout.titlePosition.split("-");
   const frontText = frontCoverTextSvg({ ...layout, title, companyName: backCover.companyName });
 
-  // A flat scrim across the whole front panel read as dull -- darkening the
-  // entire image just to keep text over one corner of it legible. A radial
-  // glow centered on wherever the title block actually sits keeps the rest
-  // of the art at full brightness instead.
+  // The shadow sits only behind the title block (an ellipse around the
+  // text, same shape as the storefront/Studio preview via
+  // frontCoverTitleGlow), so the rest of the cover art stays untouched.
   const frontOverlayAlpha = layout.overlayOpacity.toFixed(3);
-  const gradCx = hPos === "left" ? 0.28 : hPos === "right" ? 0.72 : 0.5;
-  const gradCy = vPos === "top" ? 0.28 : vPos === "bottom" ? 0.72 : 0.5;
+  const glow = frontCoverTitleGlow({ ...layout, title, companyName: backCover.companyName });
   const frontGradId = "frontScrim";
   const frontOverlaySvg =
-    `<defs><radialGradient id="${frontGradId}" cx="${gradCx}" cy="${gradCy}" r="0.65">` +
+    `<defs><radialGradient id="${frontGradId}" cx="0.5" cy="0.5" r="0.5">` +
     `<stop offset="0%" stop-color="black" stop-opacity="${frontOverlayAlpha}"/>` +
+    `<stop offset="45%" stop-color="black" stop-opacity="${(layout.overlayOpacity * 0.6).toFixed(3)}"/>` +
     `<stop offset="100%" stop-color="black" stop-opacity="0"/>` +
     `</radialGradient></defs>` +
-    `<rect x="${front.left}" y="${front.top}" width="${front.width}" height="${front.height}" fill="url(#${frontGradId})"/>` +
+    `<ellipse cx="${front.left + (front.width * glow.cx) / 100}" cy="${front.top + (front.height * glow.cy) / 100}" ` +
+    `rx="${(front.width * glow.rx) / 100}" ry="${(front.height * glow.ry) / 100}" fill="url(#${frontGradId})"/>` +
     `<g filter="url(#shadow)"><svg x="${front.left}" y="${front.top}" width="${front.width}" height="${front.height}" ` +
     `viewBox="0 0 100 100" preserveAspectRatio="none">${frontText}</svg></g>`;
 

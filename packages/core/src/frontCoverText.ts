@@ -80,3 +80,34 @@ export function frontCoverTextSvg({
     ...(companyName ? [textLine(companyName, 50, 97.5, 2.2, "#ffffff", "middle")] : []),
   ].join("")}</g>`;
 }
+
+// The dark glow that keeps the title readable sits only behind the title
+// block itself (not across the whole cover): an ellipse around the text's
+// estimated bounds, a little padding on every side, in the same 100 × 100
+// front-cover units as frontCoverTextSvg. Storefront, Studio and print all
+// use this, so the shadow matches everywhere.
+export function frontCoverTitleGlow(input: Omit<FrontCoverText, "titleColor" | "subtitleColor" | "fontFamily">): {
+  cx: number; cy: number; rx: number; ry: number;
+} {
+  const { title, subtitle, companyName, titlePosition, titleSize, subtitleSize } = input;
+  const [vertical, horizontal] = titlePosition.split("-");
+  const titleLines = wrap(title, titleSize);
+  const subtitleLines = wrap(subtitle, subtitleSize);
+  const titleHeight = titleLines.length * titleSize * 1.2;
+  const gap = titleLines.length && subtitleLines.length ? 1.5 : 0;
+  const textHeight = titleHeight + gap + subtitleLines.length * subtitleSize * 1.3;
+  const companyReserve = companyName ? 2.2 * 1.8 + 2.5 : 0;
+  const top = vertical === "top" ? 4 : vertical === "middle" ? (100 - textHeight) / 2 : 96 - companyReserve - textHeight;
+
+  const lineWidth = (line: string, size: number) => Math.min(88, estimateWidth(line) * Math.min(size, 88 / (estimateWidth(line) || 1)));
+  const width = Math.max(10, ...titleLines.map((l) => lineWidth(l, titleSize)), ...subtitleLines.map((l) => lineWidth(l, subtitleSize)));
+  const anchorX = horizontal === "left" ? 6 : horizontal === "right" ? 94 : 50;
+  const centerX = horizontal === "left" ? anchorX + width / 2 : horizontal === "right" ? anchorX - width / 2 : anchorX;
+
+  return {
+    cx: centerX,
+    cy: top + textHeight / 2 + titleSize * 0.15,
+    rx: Math.min(60, width / 2 + 12),
+    ry: Math.min(45, textHeight / 2 + 10),
+  };
+}
