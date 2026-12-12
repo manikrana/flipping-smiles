@@ -21,7 +21,13 @@ export function BackCoverPanel({ story }: Props) {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    fetchPublishedStories(story.id).then(setPublishedStories).catch(() => {});
+    fetchPublishedStories(story.id).then((stories) => {
+      setPublishedStories(stories);
+      // Drop saved picks that are no longer live (they can't be shown or
+      // unticked here), so the next save clears them.
+      const live = new Set(stories.map((s) => s.id));
+      setFeaturedIds((prev) => prev.filter((id) => live.has(id)));
+    }).catch(() => {});
     getBrandSettings().then((s) => {
       setCompanyName(s.company_name || null);
       if (!story.back_cover_tagline) setLeadingText(s.back_cover_leading_text || null);

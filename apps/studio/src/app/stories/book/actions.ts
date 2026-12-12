@@ -95,7 +95,11 @@ export async function getCoverPreviewData(storyId: string): Promise<CoverPreview
   const featuredIds = story.back_cover_featured_story_ids ?? [];
   let featuredBooks: { title: string; coverUrl: string | null }[] = [];
   if (featuredIds.length > 0) {
-    const { data: featured } = await supabase.from("stories").select("id, title, cover_image_url").in("id", featuredIds);
+    const { data: featured } = await supabase.from("stories").select("id, title, cover_image_url").in("id", featuredIds)
+      // Only books that are actually live: a book saved as "featured" earlier
+      // and since unpublished or archived no longer shows (the Back Cover
+      // panel lists only live books, so it couldn't be unticked there).
+      .eq("status", "ready").eq("archived", false);
     const byId = new Map((featured ?? []).map((f: { id: string; title: string; cover_image_url: string | null }) => [f.id, f]));
     const paths = (featured ?? [])
       .map((f: { cover_image_url: string | null }) => f.cover_image_url)
