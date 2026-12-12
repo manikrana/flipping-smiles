@@ -5,6 +5,7 @@ import { FrontCoverOverlay } from "./FrontCoverOverlay";
 import { ShippingNote } from "./ShippingNote";
 import { FRONT_COVER_IMAGE_CLASSES } from "@/lib/coverCrop";
 import { sampleHeroName, fillHeroName } from "@/lib/heroNames";
+import { SHOW_REVIEWS } from "@/lib/socialProof";
 
 const STARS = "★★★★★";
 
@@ -48,7 +49,7 @@ export function BookCard({ story, companyName }: { story: StoryRow; companyName:
       </div>
 
       <div className="p-5">
-        <div className="text-brand-500 text-sm tracking-widest mb-1.5">{STARS}</div>
+        {SHOW_REVIEWS && <div className="text-brand-500 text-sm tracking-widest mb-1.5">{STARS}</div>}
         <h3 className="font-display font-semibold text-lg text-ink leading-snug mb-1">
           {fillHeroName(story.title, sampleHeroName(story))}
         </h3>

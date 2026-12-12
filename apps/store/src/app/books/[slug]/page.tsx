@@ -9,6 +9,7 @@ import { ShippingNote } from "@/components/ShippingNote";
 import { FRONT_COVER_IMAGE_CLASSES } from "@/lib/coverCrop";
 import { DEFAULT_COVER_LAYOUT } from "@/lib/supabase/types";
 import { sampleHeroName, fillHeroName } from "@/lib/heroNames";
+import { SHOW_REVIEWS } from "@/lib/socialProof";
 
 export const dynamic = "force-dynamic";
 
@@ -112,10 +113,12 @@ export default async function BookPage({ params }: { params: Promise<{ slug: str
               {fillHeroName(story.title, sampleHeroName(story))}
             </h1>
 
-            <div className="flex items-center gap-3 mb-4">
-              <span className="text-brand-500">★★★★★</span>
-              <span className="text-sm text-ink/40">4.9 · Loved by 500+ families</span>
-            </div>
+            {SHOW_REVIEWS && (
+              <div className="flex items-center gap-3 mb-4">
+                <span className="text-brand-500">★★★★★</span>
+                <span className="text-sm text-ink/40">4.9 · Loved by 500+ families</span>
+              </div>
+            )}
 
             <p className="text-ink/60 leading-relaxed mb-6">{fillHeroName(story.description ?? "", sampleHeroName(story))}</p>
 

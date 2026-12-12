@@ -10,6 +10,7 @@ import { Wordmark } from "@/components/Wordmark";
 import { fillHeroName, sampleHeroName } from "@/lib/heroNames";
 import { DEFAULT_COVER_LAYOUT } from "@/lib/supabase/types";
 import { HOLIDAY_MODE, HOLIDAY_HERO_STORY_SLUG } from "@/lib/holiday";
+import { SHOW_REVIEWS } from "@/lib/socialProof";
 import { SnowCap } from "@/components/holiday/SnowCap";
 import { HeroBackdrop } from "@/components/holiday/HeroBackdrop";
 import { HolidayHeroBook } from "@/components/holiday/HolidayHeroBook";
@@ -205,8 +206,8 @@ export default async function HomePage() {
               </div>
             </div>
 
-            {/* Social proof */}
-            <div className="flex items-center gap-3">
+            {/* Social proof (hidden until there are real reviews) */}
+            {SHOW_REVIEWS && <div className="flex items-center gap-3">
               <div className="flex -space-x-2">
                 {["SM", "JT", "PK", "AL"].map((i, idx) => (
                   <div
@@ -223,7 +224,7 @@ export default async function HomePage() {
                 <div className="text-brand-500 text-sm">★★★★★</div>
                 <div className="text-xs text-ink/50">Loved by 500+ families</div>
               </div>
-            </div>
+            </div>}
           </div>
 
           {/* Hero visual -- the real transformation: photo, cartoon, scene */}
@@ -321,8 +322,8 @@ export default async function HomePage() {
         </section>
       )}
 
-      {/* ── Reviews ──────────────────────────────────────────────────────────── */}
-      <section className="bg-white py-24">
+      {/* ── Reviews (hidden until there are real reviews) ───────────────────── */}
+      {SHOW_REVIEWS && <section className="bg-white py-24">
         <div className="max-w-6xl mx-auto px-6">
           <AnimatedSection className="text-center mb-14">
             <div className="text-brand-500 text-2xl tracking-widest mb-3">★★★★★</div>
@@ -354,7 +355,7 @@ export default async function HomePage() {
             ))}
           </div>
         </div>
-      </section>
+      </section>}
 
       {/* ── Why Flipping Smiles ──────────────────────────────────────────────── */}
       <section className="bg-ink py-24">
