@@ -7,6 +7,7 @@ import { SiteSnowfall } from "@/components/holiday/SiteSnowfall";
 import { Nav } from "@/components/Nav";
 import { Footer } from "@/components/Footer";
 import { PageViewTracker } from "@/components/PageViewTracker";
+import { GoogleTagManagerScript, GoogleTagManagerNoScript } from "@/components/GoogleTagManager";
 import { getCartId } from "@/lib/cart";
 import { createServerClient } from "@/lib/supabase/server";
 import { GOOGLE_FONTS_URL } from "@/lib/fonts";
@@ -67,6 +68,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <link rel="stylesheet" href={GOOGLE_FONTS_URL} />
       </head>
       <body className={`min-h-screen bg-cream text-ink antialiased font-sans${HOLIDAY_MODE ? " fs-holiday" : ""}`}>
+        <GoogleTagManagerNoScript />
+        <GoogleTagManagerScript />
         <PageViewTracker />
         {HOLIDAY_MODE && <SiteSnowfall />}
         <Nav cartCount={cartCount} cartTotal={cartTotal} />
