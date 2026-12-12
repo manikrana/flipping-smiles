@@ -8,5 +8,5 @@ import { createServerClient } from "./supabase/server";
 export async function getCompanyName(): Promise<string | null> {
   const supabase = createServerClient();
   const { data } = await supabase.from("brand_settings").select("company_name").eq("id", "default").single();
-  return data?.company_name ? `${data.company_name}™` : null;
+  return data?.company_name ? data.company_name : null;
 }

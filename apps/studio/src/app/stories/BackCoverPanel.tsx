@@ -23,7 +23,7 @@ export function BackCoverPanel({ story }: Props) {
   useEffect(() => {
     fetchPublishedStories(story.id).then(setPublishedStories).catch(() => {});
     getBrandSettings().then((s) => {
-      setCompanyName(s.company_name ? `${s.company_name}™` : null);
+      setCompanyName(s.company_name || null);
       if (!story.back_cover_tagline) setLeadingText(s.back_cover_leading_text || null);
     }).catch(() => {});
   }, [story.id, story.back_cover_tagline]);

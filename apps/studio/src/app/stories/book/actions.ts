@@ -124,7 +124,7 @@ export async function getCoverPreviewData(storyId: string): Promise<CoverPreview
     backCover: {
       websiteQrDataUrl,
       instagramQrDataUrl,
-      companyName: brand.company_name ? `${brand.company_name}™` : null,
+      companyName: brand.company_name || null,
       leadingText: story.back_cover_tagline || brand.back_cover_leading_text || null,
       featuredBooks,
     },

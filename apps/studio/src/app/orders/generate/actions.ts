@@ -1593,7 +1593,7 @@ export async function generateOrderPdf(orderId: string, includeReview = false): 
     backCover: {
       websiteQrUrl: brand.website_url ?? null,
       instagramQrUrl: brand.instagram_url ?? null,
-      companyName: brand.company_name ? `${brand.company_name}™` : null,
+      companyName: brand.company_name || null,
       leadingText: personalizeText(story.back_cover_tagline || brand.back_cover_leading_text || "", order.hero_name, order.gender === "girl" ? "girl" : "boy") || null,
       featuredBooks,
     },
