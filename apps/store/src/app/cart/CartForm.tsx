@@ -362,6 +362,13 @@ function Checkout({ items, companyName, shippingEnabled }: CartFormProps) {
           )}
         </div>
         {promoError && <p id="cart-promo-error" role="alert" className="text-sm text-red-700">{promoError}</p>}
+        <div role="status" className="!mt-0">
+          {promo && (
+            <p className="mt-2 rounded-xl bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-800">
+              Promo code applied. You save {formatUsd(quote.discountCents)}.
+            </p>
+          )}
+        </div>
       </form>
 
       <form onSubmit={handleCheckout} className="space-y-5">
