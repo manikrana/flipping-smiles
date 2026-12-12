@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState, useRef, useCallback } from "react";
+import { useEffect, useState, useRef, useCallback, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { addPreviewToCart } from "@/app/cart/actions";
 import { startPreviewGeneration, generatePreviewPage, exportPreviewPdf, type VerticalAlign } from "./actions";
 import { TrackedImage } from "@/components/TrackedImage";
 import { ShippingNote } from "@/components/ShippingNote";
@@ -400,6 +401,8 @@ export function PreviewGenerator({
   const [slots, setSlots] = useState(() => existingPages.map(toSlot));
   const [initializing, setInitializing] = useState(canGenerate && existingPages.length === 0);
   const [error, setError] = useState<string | null>(null);
+  const [checkoutError, setCheckoutError] = useState<string | null>(null);
+  const [checkingOut, startCheckout] = useTransition();
   const startedRef = useRef(false);
   const [globalPhraseIndex, setGlobalPhraseIndex] = useState(0);
   const isGenerating = initializing || slots.some((slot) => slot.generating);
@@ -501,6 +504,22 @@ export function PreviewGenerator({
 
   const expandedSlot = expandedIndex !== null ? slots[expandedIndex] : null;
   const expandedUrl = expandedSlot ? expandedSlot.history[expandedSlot.currentIndex] ?? null : null;
+
+  function handleCheckout() {
+    setCheckoutError(null);
+    startCheckout(async () => {
+      try {
+        const result = await addPreviewToCart(orderId);
+        if ("error" in result) {
+          setCheckoutError(result.error);
+          return;
+        }
+        router.push("/cart");
+      } catch {
+        setCheckoutError("We couldn't add your book to the cart. Please try again.");
+      }
+    });
+  }
 
   return (
     <div className="space-y-5">
@@ -637,14 +656,17 @@ export function PreviewGenerator({
               <ShippingNote />
             </p>
             <button
-              onClick={() => router.push("/cart")}
-              className="w-full bg-brand-500 hover:bg-brand-600 text-white font-bold py-4 rounded-2xl text-base transition-all hover:scale-[1.02] shadow-warm"
+              type="button"
+              onClick={handleCheckout}
+              disabled={checkingOut}
+              className="w-full bg-brand-500 hover:bg-brand-600 disabled:opacity-50 text-white font-bold py-4 rounded-2xl text-base transition-all hover:scale-[1.02] shadow-warm"
             >
-              Checkout
+              {checkingOut ? "Adding to cart…" : "Checkout"}
             </button>
+            {checkoutError && <p role="alert" className="text-sm text-red-600">{checkoutError}</p>}
             <p className="text-xs text-ink/30">Printed &amp; shipped to your door</p>
             <a href="/books" className="inline-block text-xs text-ink/40 hover:text-brand-600 transition-colors">
-              + Add another book
+              Browse more books
             </a>
           </div>
         </>

@@ -291,7 +291,8 @@ export async function placeOrder(formData: FormData) {
     characterId = existingCharacterId;
   }
 
-  const cartId = await getOrCreateCartId();
+  // Establish a browser cart for future checkout, without adding the preview.
+  await getOrCreateCartId();
 
   // Create order record
   const { data: order, error: orderError } = await supabase
@@ -308,7 +309,6 @@ export async function placeOrder(formData: FormData) {
       amount_usd: story.price_usd,
       stripe_payment_intent_id: null,
       pdf_url: null,
-      cart_id: cartId,
     })
     .select("id")
     .single();

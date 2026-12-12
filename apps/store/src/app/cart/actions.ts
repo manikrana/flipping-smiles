@@ -1,14 +1,43 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { createServerClient } from "@/lib/supabase/server";
 import { getStripe } from "@/lib/stripe";
 import { markOrderPaidAndFulfill } from "@/lib/fulfillment";
-import { getCartId } from "@/lib/cart";
+import { getCartId, getOrCreateCartId } from "@/lib/cart";
 import { priceCart, usdToCents } from "@/lib/cartPricing";
 import { getPromoCode } from "@/lib/promoCodes";
 import { liveShippingEnabled, quoteCartShipping, readShippingDetails } from "@/lib/gelatoShipping";
-import { estimateInnerPageCount, isGelatoInnerPageCountSupported, type ShippingService } from "@kitabee/core";
+import { estimateInnerPageCount, isGelatoInnerPageCountSupported, parseOrderId, type ShippingService } from "@kitabee/core";
 import type Stripe from "stripe";
+
+export async function addPreviewToCart(previewId: string): Promise<{ ok: true } | { error: string }> {
+  const orderId = parseOrderId(previewId);
+  const unavailable = { error: "This preview is no longer available for checkout in this cart." };
+  const failed = { error: "We couldn't add your book to the cart. Please try again." };
+  if (!orderId) return unavailable;
+
+  const cartId = await getOrCreateCartId();
+  const supabase = createServerClient();
+  const { data: added, error: addError } = await supabase.from("orders")
+    .update({ cart_id: cartId })
+    .eq("id", orderId).eq("status", "pending_payment")
+    .is("cart_id", null).is("stripe_payment_intent_id", null)
+    .select("id").maybeSingle();
+  if (addError) return failed;
+
+  if (!added) {
+    // Existing carts and repeat clicks can continue without moving the book.
+    const { data: existing, error: lookupError } = await supabase.from("orders")
+      .select("id").eq("id", orderId).eq("cart_id", cartId)
+      .eq("status", "pending_payment").maybeSingle();
+    if (lookupError) return failed;
+    if (!existing) return unavailable;
+  }
+
+  revalidatePath("/cart");
+  return { ok: true };
+}
 
 function isEditableIntent(intent: Stripe.PaymentIntent) {
   return ["requires_payment_method", "requires_confirmation", "requires_action"].includes(intent.status);
