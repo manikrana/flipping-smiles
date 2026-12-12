@@ -24,7 +24,7 @@ export function BackCoverPanel({ story }: Props) {
     fetchPublishedStories(story.id).then(setPublishedStories).catch(() => {});
     getBrandSettings().then((s) => {
       setCompanyName(s.company_name ? `${s.company_name}™` : null);
-      if (!story.back_cover_tagline) setLeadingText(s.back_cover_leading_text || "There's more smiles ahead");
+      if (!story.back_cover_tagline) setLeadingText(s.back_cover_leading_text || null);
     }).catch(() => {});
   }, [story.id, story.back_cover_tagline]);
 

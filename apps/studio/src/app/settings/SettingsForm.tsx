@@ -91,7 +91,7 @@ export function SettingsForm({ settings }: { settings: BrandSettingsRow }) {
             value={leadingText}
             onChange={(e) => { setLeadingText(e.target.value); setSaved(false); }}
             className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
-            placeholder="There's more smiles ahead"
+            placeholder="Leave blank for no text"
           />
           <p className="text-xs text-gray-400 mt-1">
             Shown as a real overlay above the featured-books row on the back cover. A story can override this in its own Front Cover tab.

@@ -261,7 +261,7 @@ export function CoverEditor({ story, approvedPages, allCharacters }: Props) {
                       websiteQrUrl={previewData.backCover.websiteQrDataUrl}
                       instagramQrUrl={previewData.backCover.instagramQrDataUrl}
                       companyName={previewData.backCover.companyName}
-                      leadingText={backLeadingText || brandSettings?.back_cover_leading_text || "There's more smiles ahead"}
+                      leadingText={backLeadingText || brandSettings?.back_cover_leading_text || null}
                       fontFamily={layout.fontFamily}
                     />
                   )}
@@ -633,7 +633,7 @@ export function CoverEditor({ story, approvedPages, allCharacters }: Props) {
               <input
                 value={backLeadingText}
                 onChange={(e) => { setBackLeadingText(e.target.value); setSaved(false); }}
-                placeholder={brandSettings?.back_cover_leading_text || "There's more smiles ahead"}
+                placeholder={brandSettings?.back_cover_leading_text || "No text (leave blank)"}
                 className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
               />
               <p className="text-xs text-gray-400 mt-1">Optional override for this story only — leave blank to use the global default.</p>
