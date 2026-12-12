@@ -1141,26 +1141,16 @@ export async function exportPreviewPdf(orderId: string): Promise<string> {
     const text = textByNum[p.page_number] ?? "";
 
     if (split) {
-      // Text lives on a genuinely separate page in print (no shared source
-      // image) -- pdf pages are naturally paginated, so this is actually
-      // more print-accurate here than the single-card storefront preview.
-      // Build pages in the right order directly (split_image_left = image
-      // then text; split_image_right = reverse) rather than adding then
-      // reordering, which pdf-lib doesn't support cleanly mid-document.
+      const spread = pdf.addPage([pageWidth * 2, pageHeight]);
+      const imageOnLeft = layoutType === "split_image_left";
+      const imageX = imageOnLeft ? 0 : pageWidth;
+      const textX = imageOnLeft ? pageWidth : 0;
       const fontSize = pageHeight * (textStyle.fontSizePct / 100);
-      const drawImagePage = () => {
-        const pg = pdf.addPage([pageWidth, pageHeight]);
-        pg.drawImage(image, { x: 0, y: 0, width: pageWidth, height: pageHeight });
-      };
-      const drawTextPage = () => {
-        const pg = pdf.addPage([pageWidth, pageHeight]);
-        pg.drawRectangle({ x: 0, y: 0, width: pageWidth, height: pageHeight, color: panelBgPdfColor(textPanelBg, rgb) });
-        drawWrappedPdfText(pg, text, font, fontSize, textColor,
-          { x: pageWidth * 0.1, y: pageHeight * 0.1, width: pageWidth * 0.8, height: pageHeight * 0.8 },
-          textStyle.alignment);
-      };
-      if (layoutType === "split_image_left") { drawImagePage(); drawTextPage(); }
-      else { drawTextPage(); drawImagePage(); }
+      spread.drawImage(image, { x: imageX, y: 0, width: pageWidth, height: pageHeight });
+      spread.drawRectangle({ x: textX, y: 0, width: pageWidth, height: pageHeight, color: panelBgPdfColor(textPanelBg, rgb) });
+      drawWrappedPdfText(spread, text, font, fontSize, textColor,
+        { x: textX + pageWidth * 0.1, y: pageHeight * 0.1, width: pageWidth * 0.8, height: pageHeight * 0.8 },
+        textStyle.alignment);
     } else {
       const pdfPage = pdf.addPage([pageWidth, pageHeight]);
       pdfPage.drawImage(image, { x: 0, y: 0, width: pageWidth, height: pageHeight });

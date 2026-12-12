@@ -106,7 +106,8 @@ test("checkout, the exported PDF, and the Gelato print request agree on paginati
     "@/lib/gelato": gelato,
     "@/lib/supabase/types": defaults,
     "@/lib/layout": {
-      PRINT_DPI: 300, PAGE_SIZE_PX: 2433, renderCoverSpread: render, renderEndpaperPage: render,
+      PRINT_DPI: 300, PAGE_SIZE_PX: 2433,
+      renderCoverSpread: async () => ({ buffer: jpeg, width: 5409, height: 2906 }), renderEndpaperPage: render,
       renderImageOrBlankPage: render, renderTitlePage: render, renderDedicationPage: render,
       renderSpreadScenePage: render, renderSpreadTextPage: render, renderReviewDividerPage: render,
     },
@@ -133,6 +134,15 @@ test("checkout, the exported PDF, and the Gelato print request agree on paginati
   assert.equal(pdf.getPageCount(), 39); // 36 interior pages, one cover spread, and two endpapers.
   const proof = await PDFDocument.load(await generatePdf({ pages: [{ kind: "review-divider", title: "Review" }, ...pages] }));
   assert.equal(proof.getPageCount(), pdf.getPageCount() + 1);
+
+  const { createReadingPdf } = loadSource("apps/store/src/lib/readingPdf.ts");
+  const readingPdf = await PDFDocument.load(await createReadingPdf(await pdf.save()));
+  assert.equal(readingPdf.getPageCount(), 20); // Same cover, then 19 pairs of facing pages.
+  assert.deepEqual(readingPdf.getPage(0).getSize(), pdf.getPage(0).getSize());
+  for (const spread of readingPdf.getPages().slice(1)) {
+    assert.equal(spread.getWidth(), pdf.getPage(1).getWidth() * 2);
+    assert.equal(spread.getHeight(), pdf.getPage(1).getHeight());
+  }
 
   const address = {
     name: "Test Buyer", address: "100 Example Street", address2: "",
