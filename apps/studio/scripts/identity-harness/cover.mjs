@@ -33,11 +33,11 @@ async function generatePatch(crop, portrait) {
   let response;
   try {
     ({ response } = await model.generateContent([
-      { text: "Image 1 is the exact cover crop to edit. Keep its framing, coordinates and dimensions." },
+      { text: "Image 1 is the Christmas cover crop and the rendering style reference. Keep its framing, coordinates and dimensions." },
       inlineImage(crop),
       { text: "Image 2 is the approved cartoon likeness from the same child in the homepage photo. Use it for identity only." },
       inlineImage(portrait),
-      { text: "Return the edited Image 1 crop as a single square illustration. Replace only the existing boy’s head with the specific child in Image 2. Match the pale blue rectangular eyeglasses, side-swept dark brown fringe, brown eyes, face proportions, nose and cheek shape. Fit the new head to the exact position, size, and neck of the old head. Give him a delighted smile in the cover’s original cinematic lighting. Reconstruct the original shelves immediately behind the removed spiky hair. Retain the original plaid pajamas, raised arm, wand, shoulders, robot, shelving, and all other scene elements at their exact coordinates. Keep the crop boundaries and background aligned. Do not add lettering, a frame, or a new backdrop." },
+      { text: "Return one square rendered frame from a Pixar-style 3D animated feature. Rebuild only the existing boy’s head as a fully shaded 3D character using the rendering style of the original boy in Image 1. Use sculpted cheeks, rounded forms, soft skin shading, ambient occlusion, individually shaded hair strands, and subtle reflections in the glasses. Match Image 1’s warm light direction and soft shadows, including where the head meets the neck. All contours come from lighting and geometry. Keep the original image free of ink outlines, cel shading, flat vector fills, or sticker edges. Transfer the specific likeness from Image 2: the pale blue rectangular glasses with yellow temple tips, tousled dark brown fringe, brown eyes, face proportions, nose and cheeks. Preserve the existing head’s position, scale and delighted expression. Reconstruct the shelves where the original hair used to be. Retain the plaid pajamas, raised arm, wand, shoulders, robot and surroundings in the original positions. Keep the crop boundaries aligned. Output only the edited crop, with no lettering or frames." },
     ]));
   } catch (error) {
     throw new Error(`Gemini cover edit request failed${error.status ? ` (HTTP ${error.status})` : ""}.`);
