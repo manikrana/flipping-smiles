@@ -21,8 +21,8 @@ const PREVIEW_PAGE_COUNT = 3;
 // Paid but not yet printing: the page used to look like an unpaid preview
 // (step 2, regenerate buttons, "Checkout" again).
 function paidStatusCopy(status: string, hero: string): string | null {
-  if (status === "pdf_ready") return `${hero}'s book is ready! Check your email for the download link.`;
-  if (["paid", "generating", "preview_ready"].includes(status)) return `Order confirmed! We're creating ${hero}'s book and will email you when it's ready.`;
+  if (status === "pdf_ready") return `We're reviewing ${hero}'s book. We'll email your PDF once the hardcover is sent to print.`;
+  if (["paid", "generating", "preview_ready"].includes(status)) return `Order confirmed! We're creating ${hero}'s book and will email your PDF once the hardcover is sent to print.`;
   return null;
 }
 

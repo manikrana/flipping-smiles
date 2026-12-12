@@ -6,6 +6,8 @@ import { submitToGelato, GELATO_MIN_PAGES, GELATO_MAX_PAGES } from "@/lib/gelato
 import { revalidatePath } from "next/cache";
 import { isGelatoInnerPageCountSupported, type BookShippingQuote, type OrderDeliveryDetails } from "@kitabee/core";
 import { getStripeDelivery } from "@/lib/stripeDelivery";
+import { processFulfillmentJob } from "@/lib/orderFulfillment";
+import { after } from "next/server";
 
 function getLegacyDelivery(order: {
   shipping_address: { name?: string; address?: string; address2?: string; city?: string; state?: string; zip?: string; country?: string } | null;
@@ -122,4 +124,14 @@ export async function sendToPrint(orderId: string) {
     revalidatePath("/orders");
     revalidatePath(`/orders/${orderId}`);
   }
+
+  // The saved print submission enqueues the approved PDF. Leave any email
+  // failure to fulfillment retries so it cannot look like a failed print.
+  after(async () => {
+    try {
+      await processFulfillmentJob("pdf_email", orderId);
+    } catch (error) {
+      console.error("[print] Could not start the approved PDF email job", orderId, error);
+    }
+  });
 }

@@ -59,7 +59,7 @@ export async function sendCustomerBookEmail({
     text: [
       `Your digital copy of ${bookTitle} is ready to enjoy!`,
       `Download your book: ${site}/api/books/download/${jobId}\nThis private link is available for 30 days.`,
-      "Your hardcover has a separate print and delivery step. You’ll get another email when it ships, with tracking if available.",
+      "We’ve reviewed your book and sent your hardcover to our print partner. You’ll get another email when it ships, with tracking if available.",
       ...(deliveryEstimate ? [`Checkout delivery estimate: ${deliveryEstimate}.`] : []),
       `Track your order: ${customerOrderUrl(orderId)}\nOrder ID: ${orderId}`,
       "Questions? Reply to this email or reach us at hello@flippingsmiles.com.",

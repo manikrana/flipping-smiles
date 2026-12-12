@@ -20,7 +20,7 @@ export function renderOrderReceipt({ orderId, heroName, bookTitle, deliveryEstim
   const hero = escapeHtml(heroName);
   const title = escapeHtml(bookTitle);
   const story = "We’ve received your order and we’re making your personalized book.";
-  const nextSteps = "We’ll email you a private PDF link when your book is ready. Then we’ll review the print file and send your hardcover to our print partner. You’ll hear from us again when it ships, with tracking if available.";
+  const nextSteps = "We’ll create and review your book, then send your hardcover to our print partner. Once it’s submitted for printing, we’ll email you a private PDF link. You’ll hear from us again when it ships, with tracking if available.";
 
   return {
     subject: `${sample ? "[Sample] " : ""}🎉 ${heroName}’s book is in the works! | Flipping Smiles`,
@@ -41,7 +41,7 @@ export function renderOrderReceipt({ orderId, heroName, bookTitle, deliveryEstim
   <title>Order received | Flipping Smiles</title>
 </head>
 <body style="margin:0;padding:0;background:#f7f1e8;color:#29231c;font-family:Arial,sans-serif;">
-  <div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all;">${story} We’ll email your PDF when it’s ready.</div>
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all;">${story} We’ll email your PDF once your hardcover is submitted for printing.</div>
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f7f1e8;">
     <tr><td align="center" style="padding:28px 14px;">
       <!--[if mso]><table role="presentation" width="560"><tr><td><![endif]-->

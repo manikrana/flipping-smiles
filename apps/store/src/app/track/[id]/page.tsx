@@ -11,9 +11,9 @@ export const metadata: Metadata = {
 };
 
 const steps = [
-  { label: "Order received", detail: "We’re personalizing your book. We’ll email you a private PDF link when it’s ready." },
-  { label: "Book ready for print review", detail: "Your digital book is ready. We’ll check the print file before sending the hardcover to our print partner." },
-  { label: "Sent to our print partner", detail: "We’ve submitted your hardcover for printing. We’ll email you when it ships and share tracking if available." },
+  { label: "Order received", detail: "We’re personalizing your book. We’ll email you a private PDF link after we send your hardcover to print." },
+  { label: "Book ready for print review", detail: "We’re reviewing your book before sending it to our print partner and emailing your PDF." },
+  { label: "Sent to our print partner", detail: "We’ve submitted your hardcover for printing. Look for your PDF by email. We’ll send another update when it ships." },
   { label: "Shipped", detail: "Your hardcover is on its way." },
   { label: "Delivered", detail: "The carrier marked your hardcover as delivered." },
 ];

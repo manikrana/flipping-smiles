@@ -12,14 +12,14 @@ Apply the files in `supabase/migrations/` in order when setting up a database. R
 
 ## Paid order delivery
 
-Stripe payment confirmation records the order and queues a receipt and full-book generation in the same database transaction. Studio sends the receipt and builds the book independently. Final PDF export, including Studio's manual export, queues the download email after the PDF is saved. The private email link stays valid for 30 days and downloads a reading PDF with facing pages side by side. Studio keeps separate print and review PDFs. Sending a printed book to Gelato remains an operator action.
+Stripe payment confirmation records the order and queues a receipt and full-book generation in the same database transaction. Studio sends the receipt and builds the book independently. PDF export makes the book available for print review in Studio. After an operator approves the book and Gelato accepts the print submission, Studio queues and attempts the PDF email. The private email link stays valid for 30 days and downloads a reading PDF with facing pages side by side. Studio keeps separate print and review PDFs.
 
 Production setup:
 
 1. Apply pending Supabase migrations before deploying the updated apps.
 2. Configure Store's Stripe keys and verify the `payment_intent.succeeded` webhook at `https://www.flippingsmiles.com/api/webhooks/stripe`. Use the same `FULFILLMENT_WEBHOOK_SECRET` in Store and Studio. Set Store's `STUDIO_APP_URL` to Studio's private HTTP URL and listening port. Configure `RESEND_API_KEY` and the existing generation credentials in Studio.
 3. Add a separate Railway cron service from the same repo and production environment. Keep the repo root, set the start command to `node scripts/run-order-fulfillment.mjs` and the schedule to `*/5 * * * *`. Give this service the same `STUDIO_APP_URL` and `FULFILLMENT_WEBHOOK_SECRET`. The cron wakes Studio to pick up missed, interrupted, or manually queued jobs. [Railway cron documentation](https://docs.railway.com/cron-jobs)
-4. Verify a Stripe test-mode order with a test recipient and test book. Check receipt arrival, the final PDF and download, and the absence of a duplicate send after retrying the webhook. Inspect `order_fulfillment_jobs` for job status, attempts, and terminal errors. Investigate a terminal generation failure in Studio before retrying, and check Resend for prior acceptance before replaying a terminal email job.
+4. Verify a Stripe test-mode order with a test recipient and test book. Check receipt arrival and confirm the PDF email waits for a successful print submission in a test environment. Check the reading PDF download and retry the webhook to verify email deduplication. Inspect `order_fulfillment_jobs` for job status, attempts, and terminal errors. Investigate a terminal generation failure in Studio before retrying, and check Resend for prior acceptance before replaying a terminal email job.
 
 Studio emails the admin once per order when the final PDF is saved, and once per failure stage when a job exhausts retries or Studio cannot confirm a print submission. Set `FULFILLMENT_ADMIN_EMAIL` in Studio to override its existing admin recipient. Set `STUDIO_ADMIN_URL` to the Studio origin that the recipient opens in their browser. It defaults to `http://localhost:3001`.
 

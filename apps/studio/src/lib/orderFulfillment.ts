@@ -12,11 +12,11 @@ const ADMIN_JOB_KINDS = [
 
 async function runJob(supabase: Client, job: FulfillmentJob) {
   const { data, error } = await supabase.from("orders")
-    .select("status, pdf_url, hero_name, contact_email, delivery_details_in_stripe, archived, shipping_quote, stories(title)")
+    .select("status, pdf_url, gelato_order_id, hero_name, contact_email, delivery_details_in_stripe, archived, shipping_quote, stories(title)")
     .eq("id", job.order_id).single();
   if (error || !data) throw new Error("Could not load the order");
   const order = data as unknown as {
-    status: string; pdf_url: string | null; hero_name: string;
+    status: string; pdf_url: string | null; gelato_order_id: string | null; hero_name: string;
     contact_email: string | null; stories: { title: string } | null;
     delivery_details_in_stripe: boolean;
     archived: boolean;
@@ -50,9 +50,9 @@ async function runJob(supabase: Client, job: FulfillmentJob) {
     return;
   }
 
-  if (job.kind === "pdf_email" && (!order.pdf_url ||
-    !["pdf_ready", "sent_to_print", "shipped", "delivered"].includes(order.status))) {
-    throw new Error("The final PDF is not available");
+  if (job.kind === "pdf_email" && (order.pdf_url !== `order-pdfs/${job.order_id}/book.pdf` ||
+    !order.gelato_order_id?.trim() || !["sent_to_print", "shipped", "delivered"].includes(order.status))) {
+    throw new Error("The PDF is awaiting confirmed print submission");
   }
   const email = order.delivery_details_in_stripe
     ? (await getStripeDelivery(job.order_id, "email")).email : order.contact_email;
@@ -125,8 +125,6 @@ export async function runFulfillmentJobs(orderId?: string) {
 
   await Promise.all([
     drainEmails("receipt").then(() => drainEmails("pdf_email")).finally(drainAdminEmails),
-    processFulfillmentJob("generate", orderId).then(async (worked) => {
-      if (worked) await drainEmails("pdf_email");
-    }).finally(drainAdminEmails),
+    processFulfillmentJob("generate", orderId).finally(drainAdminEmails),
   ]);
 }
