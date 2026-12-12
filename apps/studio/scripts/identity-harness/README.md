@@ -69,6 +69,28 @@ The harness reads `GOOGLE_GEMINI_API_KEY` from the environment, then falls
 back to `apps/studio/.env.local`. It never uploads or uses the raw child photo;
 only the AI-created portrait and optional derived sheets are sent.
 
+## Homepage Christmas cover preview
+
+Use the homepage's approved cartoon portrait as the likeness reference and
+the original wraparound artwork as the cover. Choose a square crop around the
+hero's head, using pixel coordinates from the full-size artwork:
+
+```sh
+pnpm --filter @kitabee/studio identity:cover \
+  --cover /absolute/path/to/cover.webp \
+  --portrait /absolute/path/to/cartoon.jpg \
+  --crop 3130,600,1000 \
+  --output /absolute/path/to/cover-review
+```
+
+This validates the inputs locally. Add `--confirm-spend` to send just the
+cover crop and cartoon reference to Gemini for one image edit. The script
+blends the patch into the original wraparound art and writes `cover.webp`,
+`front-preview.png`, and the raw `generated-patch.png` to a local directory.
+Use `--patch` with a saved patch in place of `--portrait` and
+`--confirm-spend` to test compositing locally. Review the front preview before
+publishing it as a homepage asset.
+
 ## Sunburst masked-crop experiment
 
 The focused Sunburst experiment uses the same manifest, requires

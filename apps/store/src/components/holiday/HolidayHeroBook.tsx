@@ -7,8 +7,7 @@ import { HollySprig } from "./Decorations";
 // Holiday hero visual: the Christmas book as a 3D hardcover (front cover,
 // spine, page block, shadow), the child's photo as a tilted polaroid with an
 // arrow onto the book, a holly sprig and a "New for Christmas" badge. The
-// cover is the real front cover the store shows everywhere else (same crop +
-// composited title as BookCard).
+// cover uses the same crop and title overlay as BookCard.
 export function HolidayHeroBook({
   photoUrl,
   coverUrl,

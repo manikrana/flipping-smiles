@@ -112,8 +112,8 @@ export default async function HomePage() {
     .eq("slug", HERO_DEMO_STORY_SLUG)
     .single();
 
-  // Holiday hero: the Christmas book as a hardcover, with its real front
-  // cover (signed, same crop + composited title as the book cards).
+  // The homepage uses a personalized demo cover made from the same sample
+  // child as the photo. The story record still controls its catalog artwork.
   let holidayBook: React.ComponentProps<typeof HolidayHeroBook> | null = null;
   if (HOLIDAY_MODE) {
     const { data: xmas } = await supabase
@@ -121,15 +121,13 @@ export default async function HomePage() {
       .select("*")
       .eq("slug", HOLIDAY_HERO_STORY_SLUG)
       .single();
-    const coverPath = xmas?.cover_image_url ? resolveStoragePath(xmas.cover_image_url) : null;
-    const coverUrl = coverPath ? (await signAssets(supabase, [coverPath]))[coverPath] : null;
-    if (xmas && coverUrl && heroPhotoUrl) {
+    if (xmas && heroPhotoUrl) {
       const name = sampleHeroName(xmas);
       const layout = { ...DEFAULT_COVER_LAYOUT, ...(xmas.cover_layout ?? {}) };
       const title = fillHeroName(xmas.title, name);
       holidayBook = {
         photoUrl: heroPhotoUrl,
-        coverUrl,
+        coverUrl: "/holiday/hero-christmas-cover.webp",
         storyId: xmas.id,
         storySlug: xmas.slug,
         storyTitle: title,

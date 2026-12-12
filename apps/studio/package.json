@@ -11,7 +11,8 @@
     "identity:harness": "node scripts/identity-harness/run.mjs",
     "identity:wardrobe-judge": "node scripts/identity-harness/wardrobe-judge.mjs",
     "identity:sunburst": "node scripts/identity-harness/sunburst-crop.mjs",
-    "identity:hybrid": "node scripts/identity-harness/hybrid-composite.mjs"
+    "identity:hybrid": "node scripts/identity-harness/hybrid-composite.mjs",
+    "identity:cover": "node scripts/identity-harness/cover.mjs"
   },
   "dependencies": {
     "@fal-ai/client": "^1.10.1",
