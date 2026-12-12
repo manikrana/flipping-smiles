@@ -49,7 +49,6 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
       cartoon_image_url: string | null;
       sheet_url: string | null;
       generation_status: "pending" | "processing" | "done" | "failed";
-      replicate_job_id: string | null;
       is_default: boolean;
       default_gender: "boy" | "girl" | null;
     } | null;
@@ -65,7 +64,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
       stories (
         *, story_pages ( * )
       ),
-      characters ( id, source_image_url, cartoon_image_url, sheet_url, generation_status, replicate_job_id, is_default, default_gender ),
+      characters ( id, source_image_url, cartoon_image_url, sheet_url, generation_status, is_default, default_gender ),
       order_pages ( * )
     `)
     .eq("id", id)
@@ -220,7 +219,6 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
           sourceImageUrl={signedCharacter.source_image_url}
           cartoonImageUrl={signedCharacter.cartoon_image_url}
           sheetUrl={signedCharacter.sheet_url}
-          isDefault={signedCharacter.is_default}
         />
       )}
 
@@ -231,7 +229,6 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
           <PageGenerator
             orderId={order.id}
             initialPages={signedOrderPages}
-            orderStatus={order.status}
             cartoonReady={!!order.characters?.cartoon_image_url}
           />
         </div>

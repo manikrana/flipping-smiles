@@ -231,7 +231,6 @@ export function buildPageList(data: BookData): BookPage[] {
   const isSplit = data.layoutType === "split_image_left" || data.layoutType === "split_image_right";
   const isSpread = data.layoutType === "spread_left" || data.layoutType === "spread_right" || data.layoutType === "spread_left_clean" || data.layoutType === "spread_right_clean";
   const sceneDir: "left" | "right" = (data.layoutType === "spread_left" || data.layoutType === "spread_left_clean") ? "left" : "right";
-  const imageRight = data.layoutType === "split_image_right";
 
   // 1. Cover (+ the blank endpaper leaf right behind it). Subtitle is
   // composited as real text at render time (renderCoverSpread), not baked

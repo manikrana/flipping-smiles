@@ -55,30 +55,8 @@ export function getGemini(): GoogleGenerativeAI {
   return cachedGemini;
 }
 
-// Nano Banana 2 — Google's current recommended default image model. Used for
-// every identity-preservation edit (order-time fill-in, age-band resize,
-// costumed-sheet generation, character sheet/cartoon), every judge/verify
-// call, AND (as of this session) base scene/cover generation again
-// (generateSpreadScene, generateNanaBananaScene, generateCoverSpread,
-// generateCoverSwapTemplate) -- Pro was trialed for scene gen to fix
-// multi-character hallucination but a real production regen (page 17, 3
-// cast refs) still hallucinated a 5th person on Pro, so scene gen moved
-// back here.
+// Image generation and verification for Studio.
 export const NANO_BANANA_2_MODEL = "gemini-3.1-flash-image";
-// Nano Banana Pro — the higher tier. Confirmed via direct side-by-side
-// testing this session: Flash was unreliable at holding an exact headcount
-// across multiple simultaneous character references (hallucinating/
-// duplicating people even with an explicit "exact cast" rule), and Pro
-// reduced but did NOT eliminate this -- a real production regen (page 17,
-// 3 cast refs) still hallucinated a 5th person on Pro. Currently unused;
-// kept in case it's worth reinstating.
-export const NANO_BANANA_PRO_MODEL = "gemini-3-pro-image-preview";
-// Nano Banana Lite -- cheapest/fastest tier, normally reserved for
-// high-volume lightweight tasks. Trialed for base scene/cover generation
-// after Pro failed to reliably fix the multi-character hallucination
-// problem; currently unused (scene gen is back on NANO_BANANA_2_MODEL)
-// but kept for reference.
-export const NANO_BANANA_LITE_MODEL = "gemini-3.1-flash-lite-image";
 // Google's current recommended default text model.
 export const GEMINI_TEXT_MODEL = "gemini-3.1-flash";
 

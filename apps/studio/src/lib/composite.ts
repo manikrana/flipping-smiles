@@ -43,29 +43,6 @@ async function fetchFontPath(googleFontName: string): Promise<string | null> {
   }
 }
 
-// Keep fetchFontBase64 for the SVG overlay compositing path (Sharp/librsvg — system fonts only)
-const fontBase64Cache = new Map<string, string>();
-
-export async function fetchFontBase64(googleFontName: string): Promise<string | null> {
-  if (fontBase64Cache.has(googleFontName)) return fontBase64Cache.get(googleFontName)!;
-  try {
-    // See fetchFontPath's comment -- googleFontName must not be encoded here either.
-    const cssRes = await fetch(
-      `https://fonts.googleapis.com/css2?family=${googleFontName}&display=swap`,
-      { headers: { "User-Agent": "Mozilla/4.0 (compatible)" } }
-    );
-    const css = await cssRes.text();
-    const match = css.match(/src:\s*url\(([^)]+)\)/);
-    if (!match) return null;
-    const fontRes = await fetch(match[1]);
-    const base64 = Buffer.from(await fontRes.arrayBuffer()).toString("base64");
-    fontBase64Cache.set(googleFontName, base64);
-    return base64;
-  } catch {
-    return null;
-  }
-}
-
 function wrapParagraph(paragraph: string, charsPerLine: number): string[] {
   const words = paragraph.split(/[ \t]+/);
   const lines: string[] = [];
@@ -218,11 +195,6 @@ export async function compositeTextOntoImage(
   console.log(`[composite] saved debug image, result size=${result.length}`);
 
   return result;
-}
-
-export async function resolveFontBase64(fontFamily: string): Promise<string | null> {
-  const googleFontName = getGoogleFontName(fontFamily);
-  return googleFontName ? fetchFontBase64(googleFontName) : null;
 }
 
 export async function resolveFontPath(fontFamily: string): Promise<string | null> {

@@ -32,13 +32,11 @@ export function CharacterPipeline({
   sourceImageUrl,
   cartoonImageUrl,
   sheetUrl,
-  isDefault,
 }: {
   characterId: string;
   sourceImageUrl: string | null;
   cartoonImageUrl: string | null;
   sheetUrl: string | null;
-  isDefault: boolean;
 }) {
   return (
     <div className="bg-white border border-gray-200 rounded-xl p-4">

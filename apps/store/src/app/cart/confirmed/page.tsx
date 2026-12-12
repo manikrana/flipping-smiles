@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { AutoRefresh } from "../../orders/[id]/confirmed/AutoRefresh";
 import { ClearCartCookie } from "./ClearCartCookie";
-import { fillHeroName, sampleHeroName } from "@/lib/heroNames";
+import { fillHeroName } from "@/lib/heroNames";
 
 export const dynamic = "force-dynamic";
 

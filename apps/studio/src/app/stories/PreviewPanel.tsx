@@ -377,8 +377,6 @@ export function PreviewPanel({ story, pages, textStyle, panelBg, layoutType }: P
   }, [prev, next]);
 
   const spread = spreads[index];
-  const isExteriorLeft = spread.left.kind === "blank" && index === 0;
-  const isExteriorRight = spread.right.kind === "blank" && index === spreads.length - 1;
   const isCoverSpread = index === 0;
 
   const [coverPreviewData, setCoverPreviewData] = useState<CoverPreviewData | null>(null);

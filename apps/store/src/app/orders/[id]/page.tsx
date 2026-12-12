@@ -172,7 +172,6 @@ export default async function OrderConfirmationPage({ params }: { params: Promis
           orderId={id}
           existingPages={existingPages}
           canGenerate={canGenerate}
-          storyTitle={story.title.replace(/{{hero_name}}/g, order.hero_name)}
           priceUsd={story.price_usd}
           heroName={order.hero_name}
           bookSlug={story.slug}

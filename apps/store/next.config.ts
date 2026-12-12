@@ -7,11 +7,10 @@ const nextConfig: NextConfig = {
       bodySizeLimit: "10mb",
     },
   },
-  transpilePackages: ["@kitabee/core", "@kitabee/pdf-engine"],
+  transpilePackages: ["@kitabee/core"],
   images: {
     remotePatterns: [
       { hostname: "*.supabase.co" },
-      { hostname: "replicate.delivery" },
     ],
   },
 };

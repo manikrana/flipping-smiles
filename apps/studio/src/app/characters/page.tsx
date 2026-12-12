@@ -1,7 +1,6 @@
 import { createServerClient } from "@/lib/supabase/server";
 import { signAssets } from "@/lib/supabase/assets";
 import Link from "next/link";
-import { TrainingPoller } from "./TrainingPoller";
 import { DeleteCharacterButton } from "./DeleteCharacterButton";
 
 export const dynamic = "force-dynamic";
@@ -10,7 +9,7 @@ export default async function CharactersPage() {
   const supabase = createServerClient();
   const { data: characters } = await supabase
     .from("cast_characters")
-    .select("*")
+    .select("id, name, description, reference_url, cloned_from_id")
     .order("created_at", { ascending: false });
 
   const refPaths = (characters ?? []).map((c) => c.reference_url).filter((p): p is string => !!p);
@@ -19,10 +18,6 @@ export default async function CharactersPage() {
     ...c,
     reference_url: c.reference_url ? (signedMap[c.reference_url] ?? c.reference_url) : null,
   }));
-
-  const trainingJobs = (characters ?? [])
-    .filter((c) => c.lora_status === "training" && c.lora_training_id)
-    .map((c) => ({ characterId: c.id, trainingId: c.lora_training_id! }));
 
   return (
     <div>
@@ -38,18 +33,6 @@ export default async function CharactersPage() {
           + New character
         </Link>
       </div>
-
-      {trainingJobs.length > 0 && (
-        <>
-          <TrainingPoller jobs={trainingJobs} />
-          <div className="mb-4 flex items-center gap-2 text-sm text-blue-600 bg-blue-50 border border-blue-100 rounded-lg px-4 py-2.5">
-            <span className="w-3.5 h-3.5 border-2 border-blue-400 border-t-transparent rounded-full animate-spin shrink-0" />
-            {trainingJobs.length === 1
-              ? "1 character LoRA is training — this page will update automatically when it's done."
-              : `${trainingJobs.length} character LoRAs are training — this page will update automatically.`}
-          </div>
-        </>
-      )}
 
       {(!characters || characters.length === 0) && (
         <div className="text-center py-20 text-gray-400">
@@ -78,17 +61,6 @@ export default async function CharactersPage() {
                 <div className="w-full h-full flex items-center justify-center text-gray-300 text-4xl">?</div>
               )}
               <DeleteCharacterButton id={c.id} name={c.name} />
-              {c.lora_status === "training" && (
-                <div className="absolute top-2 right-2 flex items-center gap-1 bg-blue-500 text-white text-xs font-medium px-2 py-0.5 rounded-full">
-                  <span className="w-2.5 h-2.5 border border-white border-t-transparent rounded-full animate-spin" />
-                  Training
-                </div>
-              )}
-              {c.lora_status === "ready" && (
-                <div className="absolute top-2 right-2 bg-green-500 text-white text-xs font-medium px-2 py-0.5 rounded-full">
-                  LoRA ✓
-                </div>
-              )}
               {c.cloned_from_id && (
                 <div className="absolute bottom-2 right-2 bg-purple-500 text-white text-xs font-medium px-2 py-0.5 rounded-full">
                   🔀 Clone

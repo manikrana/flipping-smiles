@@ -153,7 +153,6 @@ export default async function AnalyticsPage() {
   const pageViews = count("page_view");
   const bookViews = count("book_viewed");
   const ordersStarted = count("order_started");
-  const cartoonizeStarted = count("cartoonize_started");
   const cartoonizeCompleted = count("cartoonize_completed");
   const ordersSubmitted = count("order_submitted");
   const ordersAbandoned = count("order_abandoned");

@@ -1653,19 +1653,3 @@ export async function regenerateEntireBook(orderId: string) {
     await generateOrderPdf(orderId);
   }
 }
-
-export async function pollPageGeneration(orderId: string) {
-  const supabase = createServerClient();
-  const { data: pages } = await supabase
-    .from("order_pages")
-    .select("generation_status")
-    .eq("order_id", orderId);
-
-  const counts = { total: pages?.length ?? 0, done: 0, failed: 0, processing: 0 };
-  for (const p of pages ?? []) {
-    if (p.generation_status === "done") counts.done++;
-    else if (p.generation_status === "failed") counts.failed++;
-    else counts.processing++;
-  }
-  return counts;
-}

@@ -7,8 +7,6 @@ interface StyleConfig {
   description: string;
   // Gemini system instruction fragment for scene generation
   sceneStyleInstruction: string;
-  // Flux prompt prefix
-  fluxPromptPrefix: string;
   // Gemini system instruction fragment for character/hero sheet generation
   sheetStyleInstruction: string;
   // Context line used inside Enhance prompt instructions
@@ -21,8 +19,6 @@ export const STYLES: Record<GenerationStyle, StyleConfig> = {
     description: "Vibrant, warm 3D animation — like a Pixar film",
     sceneStyleInstruction:
       "Pixar 3D animated movie style — vibrant, warm, polished, child-friendly",
-    fluxPromptPrefix:
-      "Pixar 3D animated movie style, children's storybook illustration",
     sheetStyleInstruction:
       "Pixar 3D animated movie style — vibrant, polished, child-friendly",
     enhanceContext:

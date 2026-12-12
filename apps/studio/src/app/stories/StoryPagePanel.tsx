@@ -4,7 +4,7 @@ import { useState, useTransition, useRef, useEffect } from "react";
 import { savePageContent } from "./actions";
 import { savePageCharacterDescription, generateSinglePageScene, clearPageImages } from "./backgrounds/actions";
 import { setPageApproval, setPreviewEligible as setPreviewEligibleAction, generateSceneBleed, generateSpreadScene, setPageVerticalAlign, getPageAgeVariantUrls, generateAgeVariantsForPage, getPageGeminiCallCount } from "./backgrounds/approve/actions";
-import { togglePageCharacter, setPageHeroCharacters } from "./page_cast/actions";
+import { togglePageCharacter } from "./page_cast/actions";
 import { TokenizeText } from "@/components/TokenizeText";
 import { compositePageText } from "./backgrounds/text/actions";
 import { EnhancePrompt } from "@/components/EnhancePrompt";
@@ -87,7 +87,7 @@ export function StoryPagePanel({
 
   const [text, setText] = useState(page.text);
   const [scenePrompt, setScenePrompt] = useState(page.scene_prompt);
-  const [scenePromptGirl, setScenePromptGirl] = useState(page.scene_prompt_girl ?? "");
+  const scenePromptGirl = page.scene_prompt_girl;
   const [continuityRefPageId, setContinuityRefPageId] = useState<string | null>(page.continuity_reference_page_id);
   const [continuityPopoverOpen, setContinuityPopoverOpen] = useState(false);
   const continuityPopoverRef = useRef<HTMLDivElement>(null);
@@ -123,9 +123,6 @@ export function StoryPagePanel({
   const [compositing, setCompositing] = useState(false);
 
   const [pageCastIds, setPageCastIds] = useState<Set<string>>(new Set(initialPageCast));
-  const [heroBoyCharId, setHeroBoyCharId] = useState<string | null>(page.hero_boy_character_id);
-  const [heroGirlCharId, setHeroGirlCharId] = useState<string | null>(page.hero_girl_character_id);
-  const [previewGender, setPreviewGender] = useState<"boy" | "girl">("boy");
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
 
   // Age-band variant preview -- lets the admin spot-check that the 1-4/9-12
@@ -167,10 +164,7 @@ export function StoryPagePanel({
   }
 
   const isGenerating = boyGenerating || girlGenerating;
-  // girlUrl is null after a regen under the new single-template system (see
-  // generateSpreadScene/generateSinglePageScene) -- fall back to boyUrl, same
-  // pattern as every other image_url_girl reader in the admin UI.
-  const previewImageUrl = previewGender === "boy" ? boyUrl : (girlUrl ?? boyUrl);
+  const previewImageUrl = boyUrl;
 
   const SCENE_GPT_CONTEXT = `You are helping write scene prompts for Flipping Smiles — a children's book personalization platform. Scene prompts are sent to Gemini to generate a Pixar 3D illustrated storybook scene.
 
@@ -232,7 +226,6 @@ When I give you a scene idea, output the scene prompt in the correct format.`;
   }
 
   const handleScenePromptBlur = handleTextBlur;
-  const handleScenePromptGirlBlur = handleTextBlur;
 
   async function handleSavePrompts() {
     setPromptSaving(true);
@@ -283,8 +276,7 @@ When I give you a scene idea, output the scene prompt in the correct format.`;
     setError(null);
     try {
       await savePrompts(); // ensure latest prompts are in DB before generation fetches them
-      const result = await generateSinglePageScene(story.id, page.id);
-      const url = result.boyImageUrl ?? null;
+      const url = await generateSinglePageScene(story.id, page.id);
       setBoyUrl(url);
       setGirlUrl(url);
       onUpdate({ image_url: url, image_url_girl: url });
@@ -326,24 +318,6 @@ When I give you a scene idea, output the scene prompt in the correct format.`;
           adding ? next.delete(characterId) : next.add(characterId);
           return next;
         });
-      }
-    });
-  }
-
-  function handleHeroChange(gender: "boy" | "girl", characterId: string | null) {
-    const nextBoy  = gender === "boy"  ? characterId : heroBoyCharId;
-    const nextGirl = gender === "girl" ? characterId : heroGirlCharId;
-    if (gender === "boy")  setHeroBoyCharId(characterId);
-    if (gender === "girl") setHeroGirlCharId(characterId);
-    onUpdate({ hero_boy_character_id: nextBoy, hero_girl_character_id: nextGirl });
-    startTransition(async () => {
-      try {
-        await setPageHeroCharacters(story.id, page.id, nextBoy, nextGirl);
-      } catch (e) {
-        // Revert on error
-        if (gender === "boy")  setHeroBoyCharId(heroBoyCharId);
-        if (gender === "girl") setHeroGirlCharId(heroGirlCharId);
-        setError(e instanceof Error ? e.message : String(e));
       }
     });
   }

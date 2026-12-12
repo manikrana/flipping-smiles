@@ -7,7 +7,6 @@ import type { OrderPageRow } from "@/lib/supabase/types";
 interface Props {
   orderId: string;
   initialPages: OrderPageRow[];
-  orderStatus: string;
   cartoonReady: boolean;
 }
 
@@ -126,7 +125,7 @@ function PageCard({
   );
 }
 
-export function PageGenerator({ orderId, initialPages, orderStatus, cartoonReady }: Props) {
+export function PageGenerator({ orderId, initialPages, cartoonReady }: Props) {
   const [isPending, startTransition] = useTransition();
   const [isResetting, setIsResetting] = useState(false);
 

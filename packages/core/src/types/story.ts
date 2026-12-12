@@ -21,10 +21,3 @@ export interface Story {
   createdAt: string;
   updatedAt: string;
 }
-
-export interface LocalizedStory extends Omit<Story, "pages" | "title" | "description"> {
-  language: Language;
-  title: string;
-  description: string;
-  pages: StoryPage[];
-}

@@ -28,10 +28,9 @@ export function buildSheetUserParts(params: {
   characterDescription: string;
   styleInstruction: string;
   isClone: boolean;
-  primaryName?: string | null;
   generationToken: string;
 }): string[] {
-  const { characterName, characterDescription, styleInstruction, isClone, primaryName, generationToken } = params;
+  const { characterName, characterDescription, styleInstruction, isClone, generationToken } = params;
   const nameUpper = characterName.toUpperCase();
 
   const parts: string[] = [];

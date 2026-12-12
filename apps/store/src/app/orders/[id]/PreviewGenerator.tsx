@@ -377,7 +377,6 @@ export function PreviewGenerator({
   orderId,
   existingPages,
   canGenerate,
-  storyTitle,
   priceUsd,
   heroName,
   bookSlug,
@@ -388,7 +387,6 @@ export function PreviewGenerator({
   orderId: string;
   existingPages: PreviewPage[];
   canGenerate: boolean;
-  storyTitle: string;
   priceUsd: number;
   heroName: string;
   bookSlug: string;

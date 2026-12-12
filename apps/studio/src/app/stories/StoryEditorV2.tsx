@@ -1,9 +1,8 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { addStoryPage, deleteStoryPage } from "./actions";
-import { setStoryStatus } from "./book/actions";
 import { StoryInfoPanel } from "./StoryInfoPanel";
 import { PrintPanel } from "./PrintPanel";
 import { StoryPagePanel, type PageSummary } from "./StoryPagePanel";
@@ -54,7 +53,6 @@ export function StoryEditorV2({
   trimSizes,
   printProviders,
 }: Props) {
-  const [, startTransition] = useTransition();
   const [topTab, setTopTab] = useState<TopTab>("details");
 
   // Shared print state — lifted so PrintPanel edits immediately reflect in the page preview
@@ -90,7 +88,7 @@ export function StoryEditorV2({
   const [selected, setSelected] = useState<SidebarItem>(
     initialPages.length > 0 ? initialPages[0].id : "end-page"
   );
-  const [storyStatus, setStoryStatusState] = useState(initialStory.status);
+  const storyStatus = initialStory.status;
   const [addingPage, setAddingPage] = useState(false);
   const [sidebarError, setSidebarError] = useState<string | null>(null);
 

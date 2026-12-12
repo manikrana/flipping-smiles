@@ -91,7 +91,6 @@ export async function generateCharacterSheet(
     characterDescription: character.description,
     styleInstruction: style.sheetStyleInstruction,
     isClone,
-    primaryName,
     generationToken,
   });
 

@@ -156,24 +156,6 @@ export async function unarchiveStory(storyId: string) {
   revalidatePath(`/stories/${storyId}`);
 }
 
-export async function saveStoryMeta(
-  storyId: string,
-  meta: {
-    title: string; slug: string; description: string;
-    age_min: number; age_max: number; price_usd: number; languages: string[];
-    scene_model: "flux" | "nano-banana-pro"; generation_style: string;
-    layout_type: "overlay_bottom" | "split_image_left" | "split_image_right" | "spread_left" | "spread_right" | "spread_left_clean" | "spread_right_clean";
-    trim_size_id: string | null; binding_type: "hardcover" | "paperback";
-    print_provider_id: string | null;
-  }
-) {
-  const supabase = createServerClient();
-  const { error } = await supabase.from("stories").update(meta).eq("id", storyId);
-  if (error) throw new Error(error.message);
-  revalidatePath("/stories");
-  revalidatePath(`/stories/${storyId}`);
-}
-
 export async function saveStoryDetails(
   storyId: string,
   details: {

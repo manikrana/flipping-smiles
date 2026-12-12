@@ -3,7 +3,7 @@
 import { useState, useTransition, useCallback } from "react";
 import { saveCharacter, deleteCharacter, deleteCharacterReference, cloneCharacter } from "./actions";
 import { generateCharacterSheet } from "./sheet/actions";
-import { buildSystemInstruction, buildSheetUserParts } from "./sheet/prompt";
+import { buildSheetUserParts } from "./sheet/prompt";
 import { EnhancePrompt } from "@/components/EnhancePrompt";
 import { getStyle, DEFAULT_STYLE } from "@/lib/styles";
 import type { CastCharacterRow, CastCharacterReferenceRow } from "@/lib/supabase/types";
@@ -89,13 +89,11 @@ When I give you an outfit idea, output the clothing description in the correct f
   const latestSheet = sheets[sheets.length - 1];
 
   const style = getStyle(DEFAULT_STYLE);
-  const systemPromptText = buildSystemInstruction();
   const specsPreview = buildSheetUserParts({
     characterName: name || "[name]",
     characterDescription: description || "[description]",
     styleInstruction: style.sheetStyleInstruction,
     isClone,
-    primaryName: primaryCharacter?.name ?? null,
     generationToken: "auto-assigned",
   });
 

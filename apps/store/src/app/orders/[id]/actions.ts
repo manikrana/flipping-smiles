@@ -708,24 +708,6 @@ async function getOrCreateCostumedSheet(
   }
 }
 
-export async function getPreviewPages(orderId: string) {
-  const supabase = createServerClient();
-
-  const { data: pages } = await supabase
-    .from("order_pages")
-    .select("page_number, image_url, generation_status")
-    .eq("order_id", orderId)
-    .order("page_number", { ascending: true });
-
-  const paths = (pages ?? []).map((p) => p.image_url).filter((p): p is string => !!p);
-  const signedMap = await signAssets(supabase, paths);
-
-  return (pages ?? []).map((p) => ({
-    ...p,
-    image_url: p.image_url ? (signedMap[p.image_url] ?? p.image_url) : null,
-  }));
-}
-
 export async function startPreviewGeneration(orderId: string) {
   const supabase = createServerClient();
 

@@ -149,11 +149,6 @@ Generic Pixar face, anime features, beauty retouching, altered nose, altered hai
   revalidatePath("/default-characters");
 }
 
-// Kept for backwards compatibility with any in-flight Replicate jobs
-export async function checkCharacterStatus(_characterId: string, _jobId: string): Promise<"done" | "failed" | "processing"> {
-  return "failed";
-}
-
 
 export async function confirmPayment(orderId: string) {
   const supabase = createServerClient();

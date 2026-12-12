@@ -21,7 +21,7 @@ export async function cartoonize(
   formData: FormData
 ): Promise<{ cartoonUrl: string; characterId: string } | { error: string }> {
   const ip = (await headers()).get("x-forwarded-for")?.split(",")[0].trim() ?? "anonymous";
-  const { success, remaining } = await cartoonizeRatelimit.limit(ip);
+  const { success } = await cartoonizeRatelimit.limit(ip);
   if (!success) throw new Error(`Too many requests — you can cartoonize ${CARTOONIZE_MAX_ATTEMPTS} photos per hour. Please try again later.`);
 
   trackServer("cartoonize_started");
@@ -29,7 +29,6 @@ export async function cartoonize(
 
   const photo = formData.get("photo") as File | null;
   const heroName = formData.get("hero_name") as string;
-  const gender = formData.get("gender") as string;
 
   if (!photo || photo.size === 0) throw new Error("Please upload a photo.");
   if (!photo.type.startsWith("image/")) throw new Error("Please upload a valid image file.");
@@ -245,7 +244,6 @@ export async function placeOrder(formData: FormData) {
   const gender = (formData.get("gender") as string) === "girl" ? "girl" : "boy";
   const language = formData.get("language") as string;
   const age = parseInt(formData.get("age") as string, 10) || null;
-  const photo = formData.get("photo") as File | null;
   const consent = formData.get("consent");
   const useDefaultCharacter = (formData.get("character_source") as string) === "default";
 

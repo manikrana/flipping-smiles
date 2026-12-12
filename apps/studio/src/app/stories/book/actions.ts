@@ -49,7 +49,7 @@ export type CoverPreviewData = {
 };
 
 // Shared by every "show the real wraparound cover" preview surface
-// (CoverEditor, PreviewPanel, BookPagesEditor, OrderBookPreview) so they all
+// (CoverEditor, PreviewPanel, OrderBookPreview) so they all
 // derive the same real geometry + back-cover content the same way, instead
 // of four separate re-implementations drifting apart. `dims` is null when
 // the story's page count falls outside Gelato's valid 28-200 range (e.g. an
@@ -471,8 +471,7 @@ export async function saveCoverLayout(storyId: string, layout: CoverLayout, back
 }
 
 // Which cast_characters (per-story hero pool) the cover art depicts, if any --
-// see generateCoverSpread's heroCharacterId. Mirrors setPageHeroCharacters
-// (page_cast/actions.ts) but on the story itself rather than one page.
+// see generateCoverSpread's heroCharacterId.
 export async function setCoverHeroCharacters(
   storyId: string,
   heroBoyCharacterId: string | null,
@@ -495,16 +494,6 @@ export async function saveBookPages(
   const { error } = await supabase
     .from("stories")
     .update(fields)
-    .eq("id", storyId);
-  if (error) throw new Error(error.message);
-  revalidatePath(`/stories/${storyId}`);
-}
-
-export async function saveFrontSpreadTextStyle(storyId: string, style: TextStyle) {
-  const supabase = createServerClient();
-  const { error } = await supabase
-    .from("stories")
-    .update({ front_spread_text_style: style })
     .eq("id", storyId);
   if (error) throw new Error(error.message);
   revalidatePath(`/stories/${storyId}`);

@@ -2,7 +2,7 @@ import type { GelatoCoverDimensions } from "@/lib/gelato";
 
 // Pure geometry helper shared by every "show the real wraparound cover as a
 // two-page spread" preview surface (CoverEditor, PreviewPanel,
-// BookPagesEditor, OrderBookPreview). A spread container sized to
+// OrderBookPreview). A spread container sized to
 // `aspectRatio` and split into two equal-width halves naturally crops each
 // half to (almost) exactly the real front/back content zones, because the
 // spine sits close to the true midpoint of the wraparound cover by
