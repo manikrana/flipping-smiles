@@ -5,11 +5,11 @@ import { FRONT_COVER_IMAGE_CLASSES } from "@/lib/coverCrop";
 import { HollySprig } from "./Decorations";
 
 // Holiday hero visual: the Christmas book as a 3D hardcover (front cover,
-// spine, page block, shadow), the child's photo as a tilted polaroid with an
+// spine, page block, shadow), the character portrait as a tilted polaroid with an
 // arrow onto the book, a holly sprig and a "New for Christmas" badge. The
 // cover uses the same crop and title overlay as BookCard.
 export function HolidayHeroBook({
-  photoUrl,
+  characterUrl,
   coverUrl,
   storyId,
   storySlug,
@@ -18,7 +18,7 @@ export function HolidayHeroBook({
   ageMax,
   overlay,
 }: {
-  photoUrl: string;
+  characterUrl: string;
   coverUrl: string;
   storyId: string;
   storySlug: string;
@@ -60,15 +60,14 @@ export function HolidayHeroBook({
 
       <HollySprig className="absolute -left-2 -top-5 z-[5]" />
 
-      {/* The child's photo, about to become the hero on the cover */}
       <figure className="absolute z-[5] m-0 -left-4 -bottom-[58px] w-[88px] sm:-left-16 sm:-bottom-8 sm:w-[132px] rotate-[-7deg] rounded-md bg-white fs-keep-white px-2 pt-2 text-center shadow-[0_18px_30px_-10px_rgba(0,0,0,0.55)]">
         <TrackedImage
-          context="homepage_hero_photo"
-          src={photoUrl}
-          alt="Your child's photo"
+          context="homepage_holiday_hero_character"
+          src={characterUrl}
+          alt="Sample storybook character"
           className="block w-full aspect-square object-cover rounded-[3px]"
         />
-        <figcaption className="py-2 text-xs font-semibold text-[#5b4a36]">Your child</figcaption>
+        <figcaption className="py-2 text-xs font-semibold text-[#5b4a36]">Your hero</figcaption>
       </figure>
       <svg
         aria-hidden="true"

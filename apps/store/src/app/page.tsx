@@ -112,8 +112,7 @@ export default async function HomePage() {
     .eq("slug", HERO_DEMO_STORY_SLUG)
     .single();
 
-  // The homepage uses a personalized demo cover made from the same sample
-  // child as the photo. The story record still controls its catalog artwork.
+  // The holiday hero uses a matching demo portrait and personalized cover.
   let holidayBook: React.ComponentProps<typeof HolidayHeroBook> | null = null;
   if (HOLIDAY_MODE) {
     const { data: xmas } = await supabase
@@ -121,12 +120,12 @@ export default async function HomePage() {
       .select("*")
       .eq("slug", HOLIDAY_HERO_STORY_SLUG)
       .single();
-    if (xmas && heroPhotoUrl) {
+    if (xmas) {
       const name = sampleHeroName(xmas);
       const layout = { ...DEFAULT_COVER_LAYOUT, ...(xmas.cover_layout ?? {}) };
       const title = fillHeroName(xmas.title, name);
       holidayBook = {
-        photoUrl: heroPhotoUrl,
+        characterUrl: "/holiday/hero-christmas-character.webp",
         coverUrl: "/holiday/hero-christmas-cover.webp",
         storyId: xmas.id,
         storySlug: xmas.slug,
