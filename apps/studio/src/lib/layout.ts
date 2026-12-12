@@ -1,4 +1,5 @@
 import sharp from "sharp";
+import { frontCoverTextSvg } from "@kitabee/core";
 import type { CoverLayout, TextStyle, TextPanelBg } from "@/lib/supabase/types";
 import type { GelatoCoverDimensions } from "@/lib/gelato";
 import { patternToSvgDefs } from "@/lib/patterns";
@@ -246,38 +247,8 @@ export async function renderCoverSpread(
   // artwork now). Position follows layout.titlePosition's 9-zone grid; a
   // dark scrim across the front panel keeps it legible against the art,
   // sized by layout.overlayOpacity.
-  const titleFontSize = Math.round(front.height * layout.titleSize / 100);
-  const subFontSize = Math.round(front.height * layout.subtitleSize / 100);
-  const titleLineHeight = Math.round(titleFontSize * 1.2);
-  const subLineHeight = Math.round(subFontSize * 1.3);
-  const frontGap = Math.round(front.height * 0.015);
-  const frontPaddingX = Math.round(front.width * 0.06);
-  const frontPaddingY = Math.round(front.height * 0.04);
-  const frontCharsPerLine = Math.floor((front.width * 0.85) / (titleFontSize * 0.58));
-  const subCharsPerLine = Math.floor((front.width * 0.85) / (subFontSize * 0.58));
-
-  const titleLines = wrapWords(title, frontCharsPerLine);
-  const subLines = wrapWords(layout.subtitle, subCharsPerLine);
-  const frontTextHeight = titleLines.length * titleLineHeight + frontGap + subLines.length * subLineHeight;
-
-  // Company name -- small, understated imprint pinned to the very bottom of
-  // the front panel regardless of where the title block sits, like a real
-  // publisher's imprint. Reserved space is subtracted from a bottom-anchored
-  // title block so the two never collide.
-  const companyFontSize = Math.round(front.height * 0.022);
-  const companyBottomPad = Math.round(front.height * 0.025);
-  const companyReserve = backCover.companyName ? Math.round(companyFontSize * 1.8) + companyBottomPad : 0;
-
-  const [vPos, hPos] = layout.titlePosition.split("-") as ["top" | "middle" | "bottom", "left" | "center" | "right"];
-  const blockTop = vPos === "top" ? front.top + frontPaddingY
-    : vPos === "middle" ? front.top + (front.height - frontTextHeight) / 2
-    : front.top + front.height - frontPaddingY - companyReserve - frontTextHeight;
-  const titleStartY = blockTop + titleFontSize;
-  const subStartY = titleStartY + titleLines.length * titleLineHeight + frontGap;
-  const textAnchor = hPos === "left" ? "start" : hPos === "right" ? "end" : "middle";
-  const textX = hPos === "left" ? front.left + frontPaddingX
-    : hPos === "right" ? front.left + front.width - frontPaddingX
-    : front.left + front.width / 2;
+  const [vPos, hPos] = layout.titlePosition.split("-");
+  const frontText = frontCoverTextSvg({ ...layout, title, companyName: backCover.companyName });
 
   // A flat scrim across the whole front panel read as dull -- darkening the
   // entire image just to keep text over one corner of it legible. A radial
@@ -293,11 +264,8 @@ export async function renderCoverSpread(
     `<stop offset="100%" stop-color="black" stop-opacity="0"/>` +
     `</radialGradient></defs>` +
     `<rect x="${front.left}" y="${front.top}" width="${front.width}" height="${front.height}" fill="url(#${frontGradId})"/>` +
-    svgText(titleLines, textX, titleStartY, titleLineHeight, layout.fontFamily, titleFontSize, layout.titleColor, textAnchor, false, true) +
-    svgText(subLines, textX, subStartY, subLineHeight, layout.fontFamily, subFontSize, layout.subtitleColor, textAnchor, false, true) +
-    (backCover.companyName
-      ? svgText([backCover.companyName], front.left + front.width / 2, front.top + front.height - companyBottomPad, Math.round(companyFontSize * 1.2), layout.fontFamily, companyFontSize, "#ffffff", "middle", false, true)
-      : "");
+    `<g filter="url(#shadow)"><svg x="${front.left}" y="${front.top}" width="${front.width}" height="${front.height}" ` +
+    `viewBox="0 0 100 100" preserveAspectRatio="none">${frontText}</svg></g>`;
 
   // ── Back panel: leading text + featured books (top group), QR codes +
   // company name (footer) ──
