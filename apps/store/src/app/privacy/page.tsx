@@ -52,14 +52,14 @@ export default function PrivacyPage() {
           <section>
             <h2 className="font-display text-xl font-semibold text-ink mb-3">4. How long we keep data</h2>
             <p className="mb-3">
-              We retain the uploaded photo and the generated illustrations for as long as needed to create
-              your book, fulfill your order, and provide support if something goes wrong with your order
-              (such as a reprint).
+              We do not keep your child&apos;s original photo. It is used once, in memory, to create the
+              illustrated character and is never saved to our storage.
             </p>
             <p>
-              We are actively working to minimize how long original photos are retained, and to delete them
-              automatically once the personalized illustration has been created. If you would like your
-              photo and account data deleted sooner, contact us at the email below and we will remove it.
+              We keep the illustrated character and the pages generated from it for as long as needed to
+              create your book, fulfill your order, and provide support if something goes wrong (such as a
+              reprint). If you would like these illustrations and your order details deleted sooner, contact
+              us at the email below and we will remove them.
             </p>
           </section>
 
