@@ -15,7 +15,6 @@ export type GeminiCallType =
   | "template_character_count_judge"
   | "character_sheet"
   | "character_head_sheet"
-  | "order_defect_confirmation_judge"
   | "character_source_hair_judge"
   | "character_cartoon"
   | "costumed_sheet_generate"
