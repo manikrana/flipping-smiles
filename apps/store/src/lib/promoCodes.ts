@@ -9,7 +9,7 @@ const PROMO_CODES = new Map<string, Omit<PromoCode, "code">>([
   ["SNOWGLOBE", { amountOffCents: 1000 }], // $10 off
   ["JINGLEBELL", { amountOffCents: 1500 }], // $15 off
   ["STARDUST", { amountOffCents: 2500 }], // $25 off
-  ["XMAS25", { amountOffCents: 2500 }], // $25 off
+  ["FAIRYDUST", { amountOffCents: 2500 }], // $25 off
   ["MAGICWAND", { amountOffCents: 2000 }], // $20 off
   ["F&F20", { percentOff: 20 }], // 20% off, friends and family
 ]);
