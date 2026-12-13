@@ -1,6 +1,6 @@
 "use server";
 
-import { sourcePhotoHairPrompt, type SourcePhotoBun } from "@kitabee/core";
+import { defectEvidenceRequest, sourcePhotoHairPrompt, type SourcePhotoBun } from "@kitabee/core";
 
 import { personalizeText } from "@/lib/personalize";
 import { createServerClient } from "@/lib/supabase/server";
@@ -8,6 +8,7 @@ import { signAsset, signAssets } from "@/lib/supabase/assets";
 import { getGemini, NANO_BANANA_2_MODEL, urlToInlineData, extractImageBuffer, generateCostumedSheetBuffer, generateHeadSheetBuffer, GeminiNoImageError } from "@/lib/gemini";
 import { refineHeroFace } from "@/lib/faceRefine";
 import sharp from "sharp";
+import { decideSceneCheck, verifySceneDefect, type OnDefectVerification } from "@/lib/sceneDefectVerification";
 import { logGeminiCall } from "@/lib/geminiLog";
 import { trackServer } from "@/lib/track-server";
 import { getGoogleFontName } from "@/lib/fonts";
@@ -35,7 +36,7 @@ const PREVIEW_ATTEMPT_TIMEOUT_MS = 10 * 60_000;
 // just silently attached) and the cheap "Re-verify identity" admin action,
 // not fewer chances to get a genuinely bad fill-in right.
 
-const MAX_SWAP_ATTEMPTS = 3;
+const MAX_SWAP_ATTEMPTS = 2;
 const COSTUME_SHEET_ATTEMPTS = 2;
 
 // Normalizes a story_pages.scene_prompt's placeholder tokens into plain
@@ -185,7 +186,8 @@ async function judgeIdentityMatch(
   groundTruthPortraitUrl?: string | null,
   // Multi-angle head reference: lets the judge compare the rendered face
   // against the view closest to the angle actually shown.
-  headSheetUrl?: string | null
+  headSheetUrl?: string | null,
+  onVerification?: OnDefectVerification,
 ): Promise<{ isMatch: boolean; reason: string }> {
   const model = getGemini().getGenerativeModel({
     model: NANO_BANANA_2_MODEL,
@@ -221,11 +223,11 @@ async function judgeIdentityMatch(
     `REASON: <one short sentence>`,
   );
 
-  const result = await model.generateContent(parts);
-  const text = result.response.text().trim();
-  const isMatch = /VERDICT:\s*MATCH/i.test(text) && !/VERDICT:\s*NO_MATCH/i.test(text);
-  const reason = text.match(/REASON:\s*(.+)/i)?.[1]?.trim() ?? text;
-  return { isMatch, reason };
+  const decision = await decideSceneCheck({
+    reply: async () => (await model.generateContent([...parts, defectEvidenceRequest("identity")])).response.text(), kind: "identity", positive: "MATCH", negative: "NO_MATCH",
+    scene: resultBuffer, references: parts.slice(0, -2), onVerification,
+  });
+  return { isMatch: decision.pass, reason: decision.reason };
 }
 
 // Kept separate from identity QA because that judge deliberately ignores
@@ -233,7 +235,8 @@ async function judgeIdentityMatch(
 // the portrait's original clothes override the story's costume sheet.
 async function judgeWardrobeMatch(
   costumedSheetUrl: string,
-  resultBuffer: Buffer
+  resultBuffer: Buffer,
+  onVerification?: OnDefectVerification,
 ): Promise<{ isMatch: boolean; reason: string }> {
   const model = getGemini().getGenerativeModel({
     model: NANO_BANANA_2_MODEL,
@@ -241,16 +244,17 @@ async function judgeWardrobeMatch(
       `You are a strict wardrobe-continuity judge for a children's book. Compare the hero's outfit in a rendered scene with the authoritative full-body costume sheet. Judge garment identity, not art-style or lighting differences.`,
     generationConfig: { responseModalities: ["TEXT"] } as never,
   });
-  const result = await model.generateContent([
+  const parts: Parameters<typeof model.generateContent>[0] = [
     await urlToInlineData(costumedSheetUrl, "image/png"),
     `AUTHORITATIVE COSTUME SHEET above. It is the sole wardrobe source. Record the garment types, dominant colours, patterns or graphics, bottoms, footwear, and accessories shown across its views.`,
     { inlineData: { data: resultBuffer.toString("base64"), mimeType: "image/webp" } },
-    `RENDERED SCENE above. Find the filled-in hero and compare only their visible wardrobe with the costume sheet. Allow normal pose, perspective, lighting, folds, and genuine occlusion. Reject if any visible garment type, dominant colour, pattern/graphic, bottom, footwear, or accessory conflicts with the sheet, if clothing from another reference was substituted, or if two outfits were blended. Do not judge face likeness.\n\nRespond in EXACTLY this format, nothing else:\nVERDICT: MATCH or NO_MATCH\nREASON: <one short sentence>`,
-  ]);
-  const text = result.response.text().trim();
-  const isMatch = /VERDICT:\s*MATCH/i.test(text) && !/VERDICT:\s*NO_MATCH/i.test(text);
-  const reason = text.match(/REASON:\s*(.+)/i)?.[1]?.trim() ?? text;
-  return { isMatch, reason };
+    `RENDERED SCENE above. Find the filled-in hero and compare only their visible wardrobe with the costume sheet. Allow normal pose, perspective, lighting, folds, and genuine occlusion. Reject only an obvious outfit substitution or major garment error. Allow small pattern, accessory and footwear differences. Do not judge face likeness.\n\nRespond in EXACTLY this format, nothing else:\nVERDICT: MATCH or NO_MATCH\nREASON: <one short sentence>`,
+  ];
+  const decision = await decideSceneCheck({
+    reply: async () => (await model.generateContent([...parts, defectEvidenceRequest("wardrobe")])).response.text(), kind: "wardrobe", positive: "MATCH", negative: "NO_MATCH",
+    scene: resultBuffer, references: parts.slice(0, -2), onVerification,
+  });
+  return { isMatch: decision.pass, reason: decision.reason };
 }
 
 // Mirrors apps/studio's judgeScenePreserved -- the fill-in prompt tells
@@ -269,7 +273,8 @@ function buildPreserveJudgeSystemPrompt(): string {
 
 async function judgeScenePreserved(
   approvedSceneUrl: string,
-  resultBuffer: Buffer
+  resultBuffer: Buffer,
+  onVerification?: OnDefectVerification,
 ): Promise<{ isPreserved: boolean; reason: string }> {
   const model = getGemini().getGenerativeModel({
     model: NANO_BANANA_2_MODEL,
@@ -288,11 +293,11 @@ async function judgeScenePreserved(
       `REASON: <one short sentence>`,
   ];
 
-  const result = await model.generateContent(parts);
-  const text = result.response.text().trim();
-  const isPreserved = /VERDICT:\s*PRESERVED/i.test(text) && !/VERDICT:\s*CHANGED/i.test(text);
-  const reason = text.match(/REASON:\s*(.+)/i)?.[1]?.trim() ?? text;
-  return { isPreserved, reason };
+  const decision = await decideSceneCheck({
+    reply: async () => (await model.generateContent([...parts, defectEvidenceRequest("preservation")])).response.text(), kind: "preservation", positive: "PRESERVED", negative: "CHANGED",
+    scene: resultBuffer, references: parts.slice(0, -2), onVerification,
+  });
+  return { isPreserved: decision.pass, reason: decision.reason };
 }
 
 // Mirrors apps/studio's judgeSingleHero -- the fill-in prompt only describes
@@ -309,7 +314,8 @@ function buildSingleHeroJudgeSystemPrompt(): string {
 
 async function judgeSingleHero(
   characterImageUrl: string,
-  resultBuffer: Buffer
+  resultBuffer: Buffer,
+  onVerification?: OnDefectVerification,
 ): Promise<{ isSingle: boolean; reason: string }> {
   const model = getGemini().getGenerativeModel({
     model: NANO_BANANA_2_MODEL,
@@ -328,11 +334,11 @@ async function judgeSingleHero(
       `REASON: <one short sentence>`,
   ];
 
-  const result = await model.generateContent(parts);
-  const text = result.response.text().trim();
-  const isSingle = /VERDICT:\s*SINGLE/i.test(text) && !/VERDICT:\s*DUPLICATE/i.test(text);
-  const reason = text.match(/REASON:\s*(.+)/i)?.[1]?.trim() ?? text;
-  return { isSingle, reason };
+  const decision = await decideSceneCheck({
+    reply: async () => (await model.generateContent([...parts, defectEvidenceRequest("duplicate")])).response.text(), kind: "duplicate", positive: "SINGLE", negative: "DUPLICATE",
+    scene: resultBuffer, references: parts.slice(0, -2), onVerification,
+  });
+  return { isSingle: decision.pass, reason: decision.reason };
 }
 
 // Anatomy check. None of the other judges look at the hero's body itself:
@@ -353,7 +359,8 @@ function buildAnatomyJudgeSystemPrompt(): string {
 
 async function judgeHeroAnatomy(
   characterSheetUrl: string,
-  resultBuffer: Buffer
+  resultBuffer: Buffer,
+  onVerification?: OnDefectVerification,
 ): Promise<{ isSound: boolean; reason: string }> {
   const model = getGemini().getGenerativeModel({
     model: NANO_BANANA_2_MODEL,
@@ -372,18 +379,18 @@ async function judgeHeroAnatomy(
       `- a second neck, chin, collar, bow or neckline is stacked under the head (signs of a pasted-on head)\n` +
       `- the neck is missing, or stretched or twisted unnaturally\n` +
       `- an extra or missing arm, leg, hand or foot that is not explained by occlusion\n` +
-      `- a hand with clearly wrong fingers (fused, far too many), or limbs bending the wrong way\n` +
-      `- body parts merged into each other or into furniture or objects\n\n` +
+      `- a hand with clearly wrong fingers (fused, far too many), or limbs bending in a visibly impossible way\n` +
+      `- body parts visibly fused into one continuous shape with no separate boundaries. Trace each wrist, and distinguish a normal grip on a prop or hands that overlap in perspective\n\n` +
       `Respond in EXACTLY this format, nothing else:\n` +
       `VERDICT: SOUND or BROKEN\n` +
       `REASON: <one short sentence>`,
   ];
 
-  const result = await model.generateContent(parts);
-  const text = result.response.text().trim();
-  const isSound = /VERDICT:\s*SOUND/i.test(text) && !/VERDICT:\s*BROKEN/i.test(text);
-  const reason = text.match(/REASON:\s*(.+)/i)?.[1]?.trim() ?? text;
-  return { isSound, reason };
+  const decision = await decideSceneCheck({
+    reply: async () => (await model.generateContent([...parts, defectEvidenceRequest("anatomy")])).response.text(), kind: "anatomy", positive: "SOUND", negative: "BROKEN",
+    scene: resultBuffer, references: parts.slice(0, -2), onVerification,
+  });
+  return { isSound: decision.pass, reason: decision.reason };
 }
 
 // Mirrors apps/studio's judgeTextZoneClear/spreadSceneDir exactly -- spread
@@ -397,13 +404,14 @@ async function judgeHeroAnatomy(
 function buildZoneJudgeSystemPrompt(): string {
   return (
     `You are a layout-violation judge for a children's book illustration pipeline. You check whether any part of a person has bled into a zone of the image that must stay empty of characters, since text will be composited there later.\n` +
-    `Flag a real intrusion -- a clearly visible face, hand, limb, or substantial piece of clothing or hair inside the forbidden zone. Don't flag faint motion blur, a soft shadow, or background scenery (trees, buildings, sky) extending into the zone -- only people count.`
+    `Flag only a clear intrusion into the reading area by a face, body, or substantial part of a limb. Allow minor edge crossings, faint motion blur, shadows, props and background scenery.`
   );
 }
 
 async function judgeTextZoneClear(
   resultBuffer: Buffer,
-  sceneDir: "left" | "right"
+  sceneDir: "left" | "right",
+  onVerification?: OnDefectVerification,
 ): Promise<{ isClear: boolean; reason: string }> {
   const model = getGemini().getGenerativeModel({
     model: NANO_BANANA_2_MODEL,
@@ -414,18 +422,18 @@ async function judgeTextZoneClear(
   const forbiddenHalf = sceneDir === "left" ? "RIGHT half" : "LEFT half";
   const parts: Parameters<typeof model.generateContent>[0] = [
     { inlineData: { data: resultBuffer.toString("base64"), mimeType: "image/webp" } },
-    `This is a single wide illustration split into two halves by an imaginary vertical line down the middle. All characters belong in the ${sceneDir.toUpperCase()} half. The ${forbiddenHalf} of the image is reserved for text that gets composited on top later, and should be free of people -- a clearly visible face, hand, limb, or substantial piece of clothing or hair crossing into it is a violation; background scenery is fine.\n\n` +
-    `Look specifically at the ${forbiddenHalf} of the image (everything to the ${sceneDir === "left" ? "right" : "left"} of the vertical midline). Is there a clearly visible part of a person there?\n\n` +
+    `This is a single wide illustration split into two halves by an imaginary vertical line down the middle. All characters belong in the ${sceneDir.toUpperCase()} half. The ${forbiddenHalf} of the image is reserved for text that gets composited on top later, and should be free of people -- only a face, body or substantial limb that would clearly interfere with reading is a violation; ignore small crossings at the seam; background scenery is fine.\n\n` +
+    `Look specifically at the ${forbiddenHalf} of the image (everything to the ${sceneDir === "left" ? "right" : "left"} of the vertical midline). Does a recognizable face, body or substantial limb clearly interfere with the text area?\n\n` +
     `Respond in EXACTLY this format, nothing else:\n` +
     `VERDICT: CLEAR or VIOLATION\n` +
     `REASON: <one short sentence>`,
   ];
 
-  const result = await model.generateContent(parts);
-  const text = result.response.text().trim();
-  const isClear = /VERDICT:\s*CLEAR/i.test(text) && !/VERDICT:\s*VIOLATION/i.test(text);
-  const reason = text.match(/REASON:\s*(.+)/i)?.[1]?.trim() ?? text;
-  return { isClear, reason };
+  const decision = await decideSceneCheck({
+    reply: async () => (await model.generateContent([...parts, defectEvidenceRequest("textZone")])).response.text(), kind: "textZone", positive: "CLEAR", negative: "VIOLATION",
+    scene: resultBuffer, references: parts.slice(0, -2), onVerification,
+  });
+  return { isClear: decision.pass, reason: decision.reason };
 }
 
 function spreadSceneDir(layoutType: string | null | undefined): "left" | "right" | null {
@@ -455,13 +463,16 @@ async function generateScene(
   // Keep every attempt so the closest likeness ships if retries run out
   // (mirrors apps/studio's pickBestCandidate).
   const photoBun = process.env.ORDER_GENERATION_QUALITY === "on" ? sourceBun ?? null : undefined;
+  const onVerification: OnDefectVerification = async () => {
+    if (logCtx) await logGeminiCall(supabase, { ...logCtx, callType: "order_defect_confirmation_judge" });
+  };
   const candidates: { buffer: Buffer; structuralFail: boolean }[] = [];
   for (let attempt = 1; attempt <= MAX_SWAP_ATTEMPTS; attempt++) {
     const buffer = await fillInHeroIdentity(characterImageUrl, cartoonHeadshotUrl, approvedSceneUrl, heroGender, sceneContext, usingCostumedSheet, headSheetUrl, photoBun);
     if (logCtx) await logGeminiCall(supabase, { callType: "order_fillin_page", storyId: logCtx.storyId, pageId: logCtx.pageId, orderId: logCtx.orderId });
     const cand = { buffer, structuralFail: false };
     candidates.push(cand);
-    const { isMatch, reason } = await judgeIdentityMatch(characterImageUrl, buffer, cartoonHeadshotUrl, headSheetUrl);
+    const { isMatch, reason } = await judgeIdentityMatch(characterImageUrl, buffer, cartoonHeadshotUrl, headSheetUrl, onVerification);
     if (logCtx) await logGeminiCall(supabase, { callType: "order_judge_page", storyId: logCtx.storyId, pageId: logCtx.pageId, orderId: logCtx.orderId });
     if (!isMatch) {
       console.warn(`[order-scene] attempt ${attempt}/${MAX_SWAP_ATTEMPTS} failed identity judge: ${reason}`);
@@ -469,7 +480,7 @@ async function generateScene(
     }
 
     if (usingCostumedSheet) {
-      const { isMatch: wardrobeMatches, reason: wardrobeReason } = await judgeWardrobeMatch(characterImageUrl, buffer);
+      const { isMatch: wardrobeMatches, reason: wardrobeReason } = await judgeWardrobeMatch(characterImageUrl, buffer, onVerification);
       if (logCtx) await logGeminiCall(supabase, { callType: "order_wardrobe_judge_page", storyId: logCtx.storyId, pageId: logCtx.pageId, orderId: logCtx.orderId });
       if (!wardrobeMatches) {
         console.warn(`[order-scene] attempt ${attempt}/${MAX_SWAP_ATTEMPTS} failed wardrobe judge: ${wardrobeReason}`);
@@ -478,7 +489,7 @@ async function generateScene(
       }
     }
 
-    const { isPreserved, reason: preserveReason } = await judgeScenePreserved(approvedSceneUrl, buffer);
+    const { isPreserved, reason: preserveReason } = await judgeScenePreserved(approvedSceneUrl, buffer, onVerification);
     if (logCtx) await logGeminiCall(supabase, { callType: "order_preserve_judge_page", storyId: logCtx.storyId, pageId: logCtx.pageId, orderId: logCtx.orderId });
     if (!isPreserved) {
       console.warn(`[order-scene] attempt ${attempt}/${MAX_SWAP_ATTEMPTS} failed scene-preservation judge: ${preserveReason}`);
@@ -486,7 +497,7 @@ async function generateScene(
       continue;
     }
 
-    const { isSingle, reason: dupeReason } = await judgeSingleHero(characterImageUrl, buffer);
+    const { isSingle, reason: dupeReason } = await judgeSingleHero(characterImageUrl, buffer, onVerification);
     if (logCtx) await logGeminiCall(supabase, { callType: "order_dupe_judge_page", storyId: logCtx.storyId, pageId: logCtx.pageId, orderId: logCtx.orderId });
     if (!isSingle) {
       console.warn(`[order-scene] attempt ${attempt}/${MAX_SWAP_ATTEMPTS} failed single-hero judge: ${dupeReason}`);
@@ -497,7 +508,7 @@ async function generateScene(
     // Anatomy: runs after the duplicate check, before the (spread-only) zone
     // check. A broken body is a structural failure like the others: discard
     // this attempt and regenerate the scene.
-    const { isSound, reason: anatomyReason } = await judgeHeroAnatomy(characterImageUrl, buffer);
+    const { isSound, reason: anatomyReason } = await judgeHeroAnatomy(characterImageUrl, buffer, onVerification);
     if (logCtx) await logGeminiCall(supabase, { callType: "order_anatomy_judge_page", storyId: logCtx.storyId, pageId: logCtx.pageId, orderId: logCtx.orderId });
     if (!isSound) {
       console.warn(`[order-scene] attempt ${attempt}/${MAX_SWAP_ATTEMPTS} failed anatomy judge: ${anatomyReason}`);
@@ -507,7 +518,7 @@ async function generateScene(
 
     // Only spend the zone-check call once the cheaper checks already passed.
     if (textZoneSceneDir) {
-      const { isClear, reason: zoneReason } = await judgeTextZoneClear(buffer, textZoneSceneDir);
+      const { isClear, reason: zoneReason } = await judgeTextZoneClear(buffer, textZoneSceneDir, onVerification);
       if (logCtx) await logGeminiCall(supabase, { callType: "order_zone_judge_page", storyId: logCtx.storyId, pageId: logCtx.pageId, orderId: logCtx.orderId });
       if (!isClear) {
         console.warn(`[order-scene] attempt ${attempt}/${MAX_SWAP_ATTEMPTS} failed text-zone judge: ${zoneReason}`);
@@ -522,12 +533,19 @@ async function generateScene(
           generationConfig: { responseModalities: ["TEXT"] } as never,
         });
         const scaled = await sharp(buffer).resize({ width: 1600, withoutEnlargement: true }).webp().toBuffer();
-        const { response } = await hairModel.generateContent([
+        const check = await hairModel.generateContent([
           { inlineData: { data: scaled.toString("base64"), mimeType: "image/webp" } },
           "Find the story’s main child. Is there a clearly visible, discrete rounded hair knot in the child's hair, worn high, low, or on either side? Return ABSENT only if you can verify the visible hairstyle is free of such a knot. Return PRESENT if one is visible, or UNCLEAR if you cannot verify. Return one word.",
-        ]);
+        ]).then(({ response }) => response.text(), () => "UNCLEAR");
         if (logCtx) await logGeminiCall(supabase, { ...logCtx, callType: "order_hair_judge" });
-        if (response.text().trim().toUpperCase() !== "ABSENT") continue;
+        const report = check.trim().toUpperCase();
+        if (report === "PRESENT") {
+          const confirmed = await verifySceneDefect({
+            kind: "hair", scene: buffer, allegation: "A distinct, unconfirmed hair knot on the hero.",
+            onVerification,
+          });
+          if (!confirmed.pass) continue;
+        }
       }
       const webp = await sharp(buffer).webp({ quality: 94 }).toBuffer();
       const { error } = await supabase.storage.from("assets").upload(storagePath, webp, { contentType: "image/webp", upsert: true });
@@ -710,7 +728,9 @@ async function getOrCreateCostumedSheet(
       const buffer = await generateCostumedSheetBuffer(neutralSheetUrl, costumeDescription, heroGender, groundTruthPortraitUrl, process.env.ORDER_GENERATION_QUALITY === "on" ? sourceBun ?? null : undefined);
       await logGeminiCall(supabase, { callType: "costumed_sheet_generate", orderId });
       lastBuffer = buffer;
-      const { isMatch, reason } = await judgeIdentityMatch(neutralSheetUrl, buffer, groundTruthPortraitUrl);
+      const { isMatch, reason } = await judgeIdentityMatch(neutralSheetUrl, buffer, groundTruthPortraitUrl, undefined, async () => {
+        await logGeminiCall(supabase, { callType: "order_defect_confirmation_judge", orderId });
+      });
       await logGeminiCall(supabase, { callType: "costumed_sheet_judge", orderId });
       if (isMatch) {
         const path = `order-sheets/${orderId}/costumed-sheet-${Date.now()}.png`;

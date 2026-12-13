@@ -16,7 +16,7 @@ type HeadSelection = {
   hairContext: Buffer | null;
   sceneHeadBox: Box | null;
 };
-export const QUALITY_PROMPT_VERSION = "source-photo-bun-v1";
+export const QUALITY_PROMPT_VERSION = "source-photo-bun-v3";
 export const HAIR_CONSTRAINTS = "Match the reference hair silhouette, part, length and texture. Preserve where hair is swept back or loose around each ear, whether it reaches the jaw or neck, and any visible ties. Use the reference for visible hair placement and accessories.";
 
 export function generationQualityEnabled() {
@@ -117,7 +117,7 @@ export async function inspectReferenceHair(selection: HeadSelection): Promise<Ha
 
 const HAIR_REGIONS = ["crown", "imageLeftEar", "imageRightEar", "jawAndNape"] as const;
 const HAIR_REGION_NAMES = ["Crown", "Image-left ear", "Image-right ear", "Jaw and nape"];
-type Verdict = { result: "pass" | "mismatch" | "unclear"; reason: string };
+type Verdict = { result: "pass" | "warning" | "mismatch" | "unclear"; reason: string };
 
 export function readHairVerdict(reply: string, referenceShape?: HairShape, photoBun?: SourcePhotoBun): Verdict {
   const report = readObject(reply);
@@ -128,24 +128,21 @@ export function readHairVerdict(reply: string, referenceShape?: HairShape, photo
     return { result: "mismatch", reason: "The scene adds a visible hair knot without confirmation from the original photo." };
   }
 
-  if (referenceShape) {
-    const different = HAIR_FEATURES.findIndex((feature) =>
-      (feature !== "raisedTopBun" || photoBun === undefined || photoBun === true) &&
-      referenceShape[feature] !== "unclear" && sceneShape[feature] !== "unclear" && referenceShape[feature] !== sceneShape[feature],
-    );
-    if (different >= 0) {
-      const feature = HAIR_FEATURES[different];
-      return {
-        result: "mismatch",
-        reason: `${HAIR_FEATURE_NAMES[different]} — reference: ${referenceShape[feature]}. Scene: ${sceneShape[feature]}.`,
-      };
-    }
+  const featureChanges = referenceShape ? HAIR_FEATURES.flatMap((feature, index) => {
+    const before = referenceShape[feature];
+    const after = sceneShape[feature];
+    if (before === "unclear" || after === "unclear" || before === after) return [];
+    return [{ feature, reason: `${HAIR_FEATURE_NAMES[index]} — reference: ${before}. Scene: ${after}.` }];
+  }) : [];
+  const crownChange = featureChanges.find((change) => change.feature === "raisedTopBun");
+  if (crownChange && (photoBun === undefined || photoBun === true)) {
+    return { result: "mismatch", reason: crownChange.reason };
   }
   const regions = HAIR_REGIONS.map((name) => {
     const observation = report[name] as { reference?: unknown; scene?: unknown; comparison?: unknown } | null;
     if (!observation || typeof observation.reference !== "string" || !observation.reference.trim() ||
       typeof observation.scene !== "string" || !observation.scene.trim() ||
-      !["match", "mismatch", "occluded", "unclear"].includes(String(observation.comparison))) return null;
+      !["match", "minor", "mismatch", "occluded", "unclear"].includes(String(observation.comparison))) return null;
     return { ...observation, reference: observation.reference.trim(), scene: observation.scene.trim() };
   });
 
@@ -161,9 +158,15 @@ export function readHairVerdict(reply: string, referenceShape?: HairShape, photo
     return { result: "unclear", reason: "The judge could not verify whether the crown gained or lost a raised bun." };
   }
   if (report.viewsComparable !== true || regions.some((region) => !region || region.comparison === "unclear") ||
-      regions.filter((region) => region?.comparison === "match").length < 2) {
+      regions.filter((region) => region?.comparison === "match" || region?.comparison === "minor").length < 2) {
     return { result: "unclear", reason: "The judge could not verify at least two visible regions or compare the two views reliably." };
   }
+  const warnings = [
+    ...featureChanges.filter((change) => change.feature !== "raisedTopBun").map((change) => change.reason),
+    ...regions.flatMap((region, index) => region?.comparison === "minor"
+      ? [`${HAIR_REGION_NAMES[index]} — reference: ${region.reference}. Scene: ${region.scene}.`] : []),
+  ];
+  if (warnings.length) return { result: "warning", reason: warnings.join(" ") };
   const observations = regions.flatMap((region, index) => region?.comparison === "match"
     ? [`${HAIR_REGION_NAMES[index]} — reference: ${region.reference.replace(/[.!?]+$/, "")}. Scene: ${region.scene.replace(/[.!?]+$/, "")}.`] : []);
   return { result: "pass", reason: observations.join(" ") };
@@ -179,7 +182,7 @@ export async function judgeHair(scene: Buffer, selection: HeadSelection | null, 
     webpPart(sceneImage),
     "SCENE above: full generated illustration. Find the main child hero and verify which direction their head is actually facing.",
     ...(sceneHead ? [webpPart(sceneHead), "SCENE DETAIL above: enlargement around the expected hero location. Compare this actual head; use the full scene if the hero is offset from the detail."] : []),
-    `Compare the hero's visible hair region by region. In each region describe separately what is actually visible in REFERENCE and SCENE. CROWN: outer silhouette, part, volume, buns or accessories. IMAGE-LEFT and IMAGE-RIGHT EAR separately: is the ear exposed, is the hair tucked or swept back behind the ear, or is there a loose lock falling beside or in front of it? JAW AND NAPE: does visible side hair end at the ear, cheek, jaw, neck or below; is the back swept up, tied or hanging loose? Visible changes to those structures are a mismatch. A similar colour or part cannot excuse extra jaw-length hair, a newly covered ear, or an added or missing visible tie. Use occluded only when a feature is physically out of view; an uncertain comparison is unclear. Never infer hidden buns, ties or hair length. Set viewsComparable to false if you cannot compare the visible regions confidently. Independently classify the rendered scene hair using sceneHairShape. ${HAIR_SHAPE_INSTRUCTIONS} Fill sceneHairShape from the SCENE images alone. Also use visibleBun to report any distinct rounded hair knot visible anywhere on the scene hero, even a low or side knot. Use present, absent or unclear. Do not infer a hidden knot. Reply only with JSON containing sceneHairShape (with keys raisedTopBun, looseAtJaw, looseBesideEar, visibleBun), viewsComparable (boolean), headBox (full SCENE coordinates [top,left,bottom,right] from 0 to 1000, or null), and the keys ${HAIR_REGIONS.join(", ")}. Each region must be an object with short strings reference and scene and comparison set to match, mismatch, occluded or unclear.`,
+    `Compare the hero's visible hair region by region. In each region describe separately what is actually visible in REFERENCE and SCENE. CROWN: outer silhouette, part, volume, buns or accessories. IMAGE-LEFT and IMAGE-RIGHT EAR separately: is the ear exposed, is the hair tucked or swept back behind the ear, or is there a loose lock falling beside or in front of it? JAW AND NAPE: does visible side hair end at the ear, cheek, jaw, neck or below; is the back swept up, tied or hanging loose? Use minor for everyday styling variation, such as a loose lock, hair tucked on a different side, small movement around the ears, or side hair showing at the jaw or nape with the same overall length and silhouette. Use mismatch only for a materially different hairstyle, such as a new distinct knot, a missing clearly visible tie, a major change in length or volume, or a clearly different fringe or cut. Use occluded only when a feature is physically out of view; an uncertain comparison is unclear. Never infer hidden buns, ties or hair length. Set viewsComparable to false if you cannot compare the visible regions confidently. Independently classify the rendered scene hair using sceneHairShape. ${HAIR_SHAPE_INSTRUCTIONS} Fill sceneHairShape from the SCENE images alone. Also use visibleBun to report any distinct rounded hair knot visible anywhere on the scene hero, even a low or side knot. Use present, absent or unclear. Do not infer a hidden knot. Reply only with JSON containing sceneHairShape (with keys raisedTopBun, looseAtJaw, looseBesideEar, visibleBun), viewsComparable (boolean), headBox (full SCENE coordinates [top,left,bottom,right] from 0 to 1000, or null), and the keys ${HAIR_REGIONS.join(", ")}. Each region must be an object with short strings reference and scene and comparison set to match, minor, mismatch, occluded or unclear.`,
   ]);
   const reply = response.text();
   const box = readBox(readObject(reply).headBox);

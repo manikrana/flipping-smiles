@@ -49,6 +49,7 @@ export const GEMINI_CALL_COST_USD: Record<string, number> = {
   template_cover_base: 0.09,
   template_cover_display: 0.09,
   template_age_band_resize: 0.07,
+  order_defect_confirmation_judge: 0.0006,
   character_source_hair_judge: 0.0004,
   character_cartoon: 0.07,
   costumed_sheet_generate: 0.09,

@@ -18,7 +18,10 @@ function loadSource(path, replacements, extraSource = "") {
 }
 
 const sharp = createRequire(resolve(__dirname, "../apps/studio/package.json"))("sharp");
-const core = loadSource("../../../packages/core/src/sourcePhotoHair.ts", {});
+const core = {
+  ...loadSource("../../../packages/core/src/sourcePhotoHair.ts", {}),
+  ...loadSource("../../../packages/core/src/sceneQuality.ts", {}),
+};
 const fixture = () => sharp({
   create: { width: 240, height: 120, channels: 3, background: "lightblue" },
 }).webp().toBuffer();
@@ -57,6 +60,12 @@ async function runGeneration(options) {
           if (config.generationConfig.responseModalities.includes("IMAGE")) {
             (config.generationConfig.imageConfig?.aspectRatio === "1:1" ? repairParts : genParts).push(parts);
             answer = "";
+          } else if (prompt.includes("Independently verify this single reported defect")) {
+            answer = options.clearAnatomy && prompt.includes("hands fused")
+              ? "VERDICT: CLEAR\nEVIDENCE: The hands have separate outlines and one grips a staff."
+              : prompt.includes("below the shoulder")
+                ? "VERDICT: CONFIRMED\nEVIDENCE: Hair visibly hangs below the shoulder where the reference stops at the ears."
+                : "VERDICT: CONFIRMED\nEVIDENCE: The stated severe defect is visible.";
           } else if (prompt.includes("Find the blank white hero")) {
             answer = JSON.stringify({
               angle: "three-quarter-right", referenceBox: [560, 510, 880, 700],
@@ -71,7 +80,7 @@ async function runGeneration(options) {
             answer = '{"box_2d":[300,400,700,600]}';
           } else if (prompt.includes("Give the box of the child")) {
             answer = options.repairFails
-              ? '{"broken":true,"reason":"Extra collar"}'
+              ? '{"box_2d":[188,188,812,812],"broken":true,"reason":"Extra collar"}'
               : '{"box_2d":[188,188,812,812],"broken":false,"reason":"Head remains attached"}';
           } else if (prompt.includes("VERDICT: MATCH or NO_MATCH")) {
             answer = "VERDICT: MATCH\nREASON: same child";
@@ -80,7 +89,9 @@ async function runGeneration(options) {
           } else if (prompt.includes("VERDICT: SINGLE or DUPLICATE")) {
             answer = "VERDICT: SINGLE\nREASON: one child";
           } else if (prompt.includes("VERDICT: SOUND or BROKEN")) {
-            answer = "VERDICT: SOUND\nREASON: sound";
+            answer = options.clearAnatomy
+              ? "VERDICT: BROKEN\nREASON: hands fused to staff\nREGION: [120,410,480,700]"
+              : "VERDICT: SOUND\nREASON: sound";
           } else {
             answer = "A";
           }
@@ -120,7 +131,10 @@ async function runGeneration(options) {
     },
   };
   let legacyRepairs = 0;
-  const faceRefine = loadSource("lib/faceRefine.ts", { "@/lib/gemini": gems, "@kitabee/core": core });
+  const defectVerification = loadSource("lib/sceneDefectVerification.ts", { "@/lib/gemini": gems, "@kitabee/core": core });
+  const faceRefine = loadSource("lib/faceRefine.ts", {
+    "@/lib/gemini": gems, "@kitabee/core": core, "@/lib/sceneDefectVerification": defectVerification,
+  });
   const { generateOrderScene } = loadSource("app/orders/generate/actions.ts", {
     "@kitabee/core": core,
     "@/lib/supabase/server": {},
@@ -139,6 +153,7 @@ async function runGeneration(options) {
     "@/lib/geminiLog": { logGeminiCall: async (_client, call) => logged.push(call.callType) },
     "@/lib/generationQuality": { ...quality, generationQualityEnabled: () => !options.disabled },
     "@/lib/generationHistory": history,
+    "@/lib/sceneDefectVerification": defectVerification,
   }, "\nexport { generateOrderScene };");
   const result = await generateOrderScene(client, "body", "template", "girl", "final.webp", undefined,
     undefined, true, { orderId: "test", kind: "page" }, undefined, "portrait", "turnaround", 2, options.sourcePhotoBun);
@@ -167,21 +182,21 @@ test("first-pass hair success uses one angle and skips the redraw", async () => 
 });
 
 test("one targeted hair repair can pass without regenerating the page", async () => {
-  const result = await runGeneration({ hairVerdicts: [hairReply("mismatch", "Loose lock falls beside ear to jaw"), hairReply()] });
+  const result = await runGeneration({ hairVerdicts: [hairReply("mismatch", "Hair hangs below the shoulder rather than ending near the ear"), hairReply()] });
   assert.equal(result.genParts.length, 1);
   assert.equal(result.repairs, 1);
   assert.equal(result.result.identityVerified, true);
   assert.ok(result.events.some((event) => event.stage === "repair candidate" && event.head_saved));
-  assert.match(result.events.find((event) => event.outcome === "mismatch").reason, /Loose lock falls beside ear to jaw/);
+  assert.match(result.events.find((event) => event.outcome === "mismatch").reason, /below the shoulder/);
   assert.ok(result.events.some((event) => event.stage === "repair verification" && event.outcome === "passed"));
 });
 
-test("exhausted or unclear attempts preserve a review candidate without verification", async () => {
-  const result = await runGeneration({ hairVerdicts: [hairReply("mismatch", "Loose lock falls beside ear to jaw"), "unreadable response"], repairFails: true });
+test("exhausted confirmed defects preserve a review candidate without verification", async () => {
+  const result = await runGeneration({ hairVerdicts: [hairReply("mismatch", "Hair hangs below the shoulder rather than ending near the ear"), hairReply("mismatch", "The same haircut change is still present")], repairFails: true });
   assert.equal(result.genParts.length, 2);
   assert.equal(result.repairs, 1);
   assert.equal(result.result.identityVerified, false);
-  assert.ok(result.events.some((event) => event.outcome === "unclear"));
+  assert.ok(result.events.some((event) => event.outcome === "confirmed"));
   assert.equal(result.events.at(-1).outcome, "review");
   assert.equal(result.events.at(-1).image_saved, true);
 });
@@ -268,7 +283,7 @@ test("optional feedback records an observation and requires Studio access", asyn
 
 test("the hair gate rejects mixed evidence and won't accept incomparable views", () => {
   const { readHairVerdict } = loadSource("lib/generationQuality.ts", { "@/lib/gemini": {} });
-  assert.equal(readHairVerdict(hairReply("mismatch", "Loose lock covers ear")).result, "mismatch");
+  assert.equal(readHairVerdict(hairReply("mismatch", "Hair hangs below the shoulder")).result, "mismatch");
   assert.equal(readHairVerdict(hairReply("match", "Ear exposed", false)).result, "unclear");
   assert.equal(readHairVerdict("PASS: The angle naturally hides the buns").result, "unclear");
 });
@@ -322,5 +337,72 @@ test("the source-photo classifier accepts only a clear positive", async () => {
   } finally {
     if (previous === undefined) delete process.env.GOOGLE_GEMINI_API_KEY;
     else process.env.GOOGLE_GEMINI_API_KEY = previous;
+  }
+});
+
+test("minor ear and jaw changes are recorded without a repair or scene retry", async () => {
+  const reply = JSON.parse(hairReply("minor", "One loose lock at the ear"));
+  reply.sceneHairShape.looseAtJaw = "present";
+  const result = await runGeneration({ hairVerdicts: [JSON.stringify(reply)] });
+  assert.equal(result.genParts.length, 1);
+  assert.equal(result.repairs, 0);
+  assert.equal(result.result.identityVerified, true);
+  assert.match(result.events.find((event) => event.outcome === "warning").reason, /Loose hair at the jaw or neck/);
+});
+
+test("a real bun still blocks even if the only other change is minor", () => {
+  const { readHairVerdict } = loadSource("lib/generationQuality.ts", { "@/lib/gemini": {} });
+  const reply = JSON.parse(hairReply("minor", "One loose lock at the ear"));
+  reply.sceneHairShape.visibleBun = "present";
+  assert.equal(readHairVerdict(JSON.stringify(reply), undefined, null).result, "mismatch");
+});
+
+test("an unconfirmed anatomy complaint accepts the original scene without buying another image", async () => {
+  const result = await runGeneration({ hairVerdicts: [hairReply()], clearAnatomy: true });
+  assert.equal(result.genParts.length, 1);
+  assert.equal(result.repairs, 0);
+  assert.equal(result.result.identityVerified, true);
+  assert.match(result.events.find((event) => event.stage === "anatomy verification").reason, /separate outlines/);
+  assert.equal(result.logged.filter((call) => call === "order_defect_confirmation_judge").length, 1);
+});
+
+test("an unreadable hair report goes to history without buying another image", async () => {
+  const result = await runGeneration({ hairVerdicts: ["malformed"] });
+  assert.equal(result.genParts.length, 1);
+  assert.equal(result.result.identityVerified, true);
+  assert.equal(result.events.find((event) => event.stage === "hair").outcome, "warning");
+});
+
+test("only a specific first-pass concern and a confirmed severe finding can block", async () => {
+  let response = "VERDICT: CONFIRMED\nEVIDENCE: A third arm ends in a separate hand at the hero's shoulder.";
+  let calls = 0;
+  let imageParts = 0;
+  const verifier = loadSource("lib/sceneDefectVerification.ts", {
+    "@kitabee/core": core,
+    "@/lib/gemini": {
+      NANO_BANANA_2_MODEL: "test",
+      getGemini: () => ({ getGenerativeModel: () => ({ async generateContent(parts) {
+        calls++;
+        imageParts = parts.filter((part) => part.inlineData).length;
+        return { response: { text: () => response } };
+      } }) }),
+    },
+  });
+  const scene = await fixture();
+  for (const kind of Object.keys(core.SCENE_DEFECT_STANDARDS)) {
+    const input = { kind, scene, positive: "OK", negative: "SEVERE" };
+    await verifier.decideSceneCheck({ ...input, reply: "bad response" });
+    await verifier.decideSceneCheck({ ...input, reply: "VERDICT: OK\nREASON: no defect" });
+  }
+  assert.equal(calls, 0);
+  const input = {
+    kind: "anatomy", scene, positive: "SOUND", negative: "BROKEN",
+    reply: "VERDICT: BROKEN\nREASON: A third arm appears at the shoulder.\nREGION: [100,400,450,600]",
+  };
+  assert.equal((await verifier.decideSceneCheck(input)).pass, false);
+  assert.equal(imageParts, 2);
+  for (const inconclusive of ["VERDICT: CONFIRMED", "VERDICT: UNCLEAR\nEVIDENCE: the wrist is hidden", "malformed"]) {
+    response = inconclusive;
+    assert.equal((await verifier.decideSceneCheck(input)).pass, true);
   }
 });

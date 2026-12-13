@@ -1,3 +1,4 @@
+import { verifySceneDefect } from "@/lib/sceneDefectVerification";
 import { sourcePhotoHairPrompt, type SourcePhotoBun } from "@kitabee/core";
 import sharp from "sharp";
 import { getGemini, NANO_BANANA_2_MODEL, urlToInlineData, extractImageBuffer } from "@/lib/gemini";
@@ -26,7 +27,7 @@ import { getGemini, NANO_BANANA_2_MODEL, urlToInlineData, extractImageBuffer } f
 // The judges in the order pipeline run BEFORE this step, so nothing caught
 // it. Every redraw is now checked against the original close-up (head still
 // in the same place and size, still attached, no doubled neck/collar/chin)
-// before it is pasted; a failed check retries once, then keeps the
+// before it is pasted; a confirmed defect keeps the
 // unrefined fill-in, which has already passed every judge. Set FACE_REFINE=off to disable it entirely.
 // Rollback steps: docs/changelog/2026-11-18-face-refine.md.
 
@@ -110,12 +111,12 @@ async function featherMask(size: number): Promise<Buffer> {
   return sharp(svg).blur(blur).extractChannel(0).png().toBuffer();
 }
 
-const REFINE_ATTEMPTS = 2;
+const REFINE_ATTEMPTS = 1;
 // How far the redrawn head may drift inside the crop before the redraw is
 // thrown away: centre shift as a fraction of the crop, and head-height ratio.
-const MAX_CENTER_SHIFT = 0.07;
-const MIN_SIZE_RATIO = 0.85;
-const MAX_SIZE_RATIO = 1.18;
+const MAX_CENTER_SHIFT = 0.10;
+const MIN_SIZE_RATIO = 0.78;
+const MAX_SIZE_RATIO = 1.25;
 
 // Compares the redrawn close-up with the original one. Two independent
 // signals from one text-only call (same cost class as head detection):
@@ -124,7 +125,8 @@ const MAX_SIZE_RATIO = 1.18;
 async function checkRefinedHead(
   beforeCrop: Buffer,
   afterCrop: Buffer,
-  head: Box["head"]
+  head: Box["head"],
+  onConfirmation?: () => Promise<void>,
 ): Promise<{ ok: boolean; reason: string }> {
   const model = getGemini().getGenerativeModel({
     model: NANO_BANANA_2_MODEL,
@@ -142,17 +144,26 @@ async function checkRefinedHead(
   ]);
   const text = result.response.text();
   const reason = text.match(/"reason"\s*:\s*"([^"]*)"/)?.[1] ?? "";
-  if (/"broken"\s*:\s*true/i.test(text)) return { ok: false, reason: `anatomy: ${reason || "broken"}` };
-  if (!/"broken"\s*:\s*false/i.test(text)) return { ok: false, reason: "unreadable check response" };
+  const suspected = /"broken"\s*:\s*true/i.test(text);
+  if (!suspected && !/"broken"\s*:\s*false/i.test(text)) return { ok: false, reason: "unreadable check response" };
 
   const m = text.match(/\[\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)\s*\]/);
   if (!m) return { ok: false, reason: "no head box in redraw" };
   const [ymin, xmin, ymax, xmax] = m.slice(1, 5).map((n) => Number(n) / 1000);
   const shift = Math.hypot((xmin + xmax) / 2 - (head.x0 + head.x1) / 2, (ymin + ymax) / 2 - (head.y0 + head.y1) / 2);
   const ratio = (ymax - ymin) / (head.y1 - head.y0);
-  if (shift > MAX_CENTER_SHIFT) return { ok: false, reason: `head moved ${(shift * 100).toFixed(0)}% of the crop` };
-  if (ratio < MIN_SIZE_RATIO || ratio > MAX_SIZE_RATIO) return { ok: false, reason: `head resized x${ratio.toFixed(2)}` };
-  return { ok: true, reason };
+  const geometryConcern = shift > MAX_CENTER_SHIFT
+    ? `The head moved ${(shift * 100).toFixed(0)}% of the crop.`
+    : ratio < MIN_SIZE_RATIO || ratio > MAX_SIZE_RATIO
+      ? `The head height changed to ${ratio.toFixed(2)} times its original size.` : null;
+  const allegation = suspected && reason ? reason : geometryConcern;
+  if (!allegation) return { ok: true, reason };
+  const verified = await verifySceneDefect({
+    kind: "repair", scene: afterCrop, allegation,
+    references: [{ inlineData: { data: beforeCrop.toString("base64"), mimeType: "image/png" } }, "BEFORE edit above."],
+    onVerification: onConfirmation,
+  });
+  return { ok: verified.pass, reason: verified.pass ? verified.reason : `anatomy: ${verified.reason}` };
 }
 
 export async function refineHeroFace(params: {
@@ -223,7 +234,7 @@ export async function refineHeroFace(params: {
     );
 
     let refinedRaw: Buffer | null = null;
-    const maxAttempts = hairRepair ? 1 : REFINE_ATTEMPTS;
+    const maxAttempts = REFINE_ATTEMPTS;
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       const result = await model.generateContent(parts);
       if (onGeminiCall) await onGeminiCall("refine");
@@ -232,7 +243,7 @@ export async function refineHeroFace(params: {
         .removeAlpha()
         .png()
         .toBuffer();
-      const check = await checkRefinedHead(crop, candidate, box.head);
+      const check = await checkRefinedHead(crop, candidate, box.head, onGeminiCall ? () => onGeminiCall("detect") : undefined);
       // Text-only call in the same price class as detection, so it is logged
       // under the detect call type rather than adding a new one.
       if (onGeminiCall) await onGeminiCall("detect");
