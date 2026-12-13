@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { CharacterRegenerateButton } from "./CharacterRegenerateButton";
+import { RegenerateSheetButton } from "./RegenerateSheetButton";
 
 function Lightbox({ url, onClose }: { url: string; onClose: () => void }) {
   return (
@@ -32,11 +33,17 @@ export function CharacterPipeline({
   sourceImageUrl,
   cartoonImageUrl,
   sheetUrl,
+  headSheetUrl,
+  orderId,
+  isDefault,
 }: {
   characterId: string;
   sourceImageUrl: string | null;
   cartoonImageUrl: string | null;
   sheetUrl: string | null;
+  headSheetUrl: string | null;
+  orderId: string;
+  isDefault: boolean;
 }) {
   return (
     <div className="bg-white border border-gray-200 rounded-xl p-4">
@@ -66,6 +73,13 @@ export function CharacterPipeline({
             <div className="w-16 h-16 rounded-lg border border-dashed border-red-200 bg-red-50 flex items-center justify-center text-xs text-red-400 font-medium">Missing</div>
           )}
         </div>
+        {headSheetUrl && (
+          <div className="text-center">
+            <p className="text-xs text-gray-400 mb-1.5">Head views</p>
+            <ExpandableThumbnail src={headSheetUrl} alt="Head views" className="h-16 object-contain rounded-lg border border-brand-200" />
+          </div>
+        )}
+        {cartoonImageUrl && !isDefault && <RegenerateSheetButton orderId={orderId} hasSheet={!!sheetUrl} />}
         {sourceImageUrl && (
           <div className="ml-auto">
             <CharacterRegenerateButton

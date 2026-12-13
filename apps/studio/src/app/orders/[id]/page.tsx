@@ -49,6 +49,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
       source_image_url: string | null;
       cartoon_image_url: string | null;
       sheet_url: string | null;
+      head_sheet_url: string | null;
       generation_status: "pending" | "processing" | "done" | "failed";
       is_default: boolean;
       default_gender: "boy" | "girl" | null;
@@ -65,7 +66,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
       stories (
         *, story_pages ( * )
       ),
-      characters ( id, source_image_url, cartoon_image_url, sheet_url, generation_status, is_default, default_gender ),
+      characters ( id, source_image_url, cartoon_image_url, sheet_url, head_sheet_url, generation_status, is_default, default_gender ),
       order_pages ( * )
     `)
     .eq("id", id)
@@ -91,6 +92,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
   if (order.characters?.source_image_url) rawPaths.add(resolveStoragePath(order.characters.source_image_url));
   if (order.characters?.cartoon_image_url) rawPaths.add(resolveStoragePath(order.characters.cartoon_image_url));
   if (order.characters?.sheet_url) rawPaths.add(resolveStoragePath(order.characters.sheet_url));
+  if (order.characters?.head_sheet_url) rawPaths.add(resolveStoragePath(order.characters.head_sheet_url));
   if (story?.cover_image_url) rawPaths.add(resolveStoragePath(story.cover_image_url));
   if (story?.brand_page_image_url) rawPaths.add(resolveStoragePath(story.brand_page_image_url));
   if (story?.end_page_image_url) rawPaths.add(resolveStoragePath(story.end_page_image_url));
@@ -112,6 +114,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
     source_image_url: sign(order.characters.source_image_url),
     cartoon_image_url: sign(order.characters.cartoon_image_url),
     sheet_url: sign(order.characters.sheet_url),
+    head_sheet_url: sign(order.characters.head_sheet_url),
   };
   const signedStory = story && { ...story, cover_image_url: sign(story.cover_image_url), brand_page_image_url: sign(story.brand_page_image_url), end_page_image_url: sign(story.end_page_image_url) };
   const signedStoryPages = storyPages.map((sp) => ({
@@ -220,6 +223,9 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
           sourceImageUrl={signedCharacter.source_image_url}
           cartoonImageUrl={signedCharacter.cartoon_image_url}
           sheetUrl={signedCharacter.sheet_url}
+          headSheetUrl={signedCharacter.head_sheet_url}
+          orderId={order.id}
+          isDefault={signedCharacter.is_default}
         />
       )}
 
