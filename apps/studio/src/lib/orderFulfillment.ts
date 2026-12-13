@@ -3,6 +3,7 @@ import { formatOrderDeliveryEstimate, type BookShippingQuote } from "@kitabee/co
 import { createServerClient } from "@/lib/supabase/server";
 import type { AdminFulfillmentJobKind, FulfillmentJob } from "@/lib/supabase/types";
 import { getStripeDelivery } from "@/lib/stripeDelivery";
+import { pruneGenerationHistory } from "@/lib/generationHistory";
 
 type Client = ReturnType<typeof createServerClient>;
 const ADMIN_JOB_KINDS = [
@@ -124,6 +125,9 @@ export async function runFulfillmentJobs(orderId?: string) {
   }
 
   await Promise.all([
+    !orderId
+      ? pruneGenerationHistory(createServerClient()).catch(() => console.warn("[generation-history] Cleanup failed"))
+      : undefined,
     drainEmails("receipt").then(() => drainEmails("pdf_email")).finally(drainAdminEmails),
     processFulfillmentJob("generate", orderId).finally(drainAdminEmails),
   ]);

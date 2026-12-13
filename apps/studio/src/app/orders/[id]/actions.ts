@@ -34,12 +34,13 @@ export async function sendToPrint(orderId: string) {
 
   const { data: order, error } = await supabase
     .from("orders")
-    .select("status, pdf_url, pdf_page_count, shipping_address, contact_email, delivery_details_in_stripe, shipping_quote")
+    .select("status, pdf_url, pdf_page_count, cover_quality, shipping_address, contact_email, delivery_details_in_stripe, shipping_quote")
     .eq("id", orderId)
     .single() as unknown as {
       data: {
         status: string;
         pdf_url: string | null;
+        cover_quality: "pending" | "passed" | "review" | null;
         pdf_page_count: number | null;
         contact_email: string | null;
         shipping_address: Parameters<typeof getLegacyDelivery>[0]["shipping_address"];
@@ -58,19 +59,24 @@ export async function sendToPrint(orderId: string) {
     );
   }
   if (!order.pdf_url) throw new Error("PDF not generated yet — export the PDF first");
+  if (order.cover_quality && order.cover_quality !== "passed") {
+    throw new Error("The cover must pass generation quality checks before printing.");
+  }
+
 
   // Enforce the same QA gate server-side. The UI disables this action when a
   // page is unverified, but fulfillment must not depend on a client-side
   // button state: direct/stale requests must also fail closed.
   const { data: pageChecks, error: pageChecksError } = await supabase
     .from("order_pages")
-    .select("page_number, generation_status, identity_verified")
+    .select("page_number, generation_status, identity_verified, generation_quality")
     .eq("order_id", orderId)
     .order("page_number", { ascending: true });
   if (pageChecksError) throw new Error(`Could not verify order pages: ${pageChecksError.message}`);
   if (!pageChecks?.length) throw new Error("Cannot send to print: this order has no generated pages to verify.");
   const unsafePages = (pageChecks ?? []).filter(
-    (page) => page.generation_status !== "done" || page.identity_verified !== true
+    (page) => page.generation_status !== "done" || page.identity_verified !== true ||
+      (page.generation_quality && page.generation_quality !== "passed")
   );
   if (unsafePages.length > 0) {
     throw new Error(

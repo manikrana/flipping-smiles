@@ -186,11 +186,33 @@ type CharacterRow_ = {
   cartoon_image_url: string | null;
   sheet_url: string | null;
   head_sheet_url: string | null;
+  photo_bun_visible?: boolean | null;
   hero_name: string;
   generation_status: "pending" | "processing" | "done" | "failed";
   replicate_job_id: string | null;
   is_default: boolean;
   default_gender: "boy" | "girl" | null;
+  created_at: string;
+};
+
+export type GenerationQuality = "pending" | "passed" | "review";
+
+export type GenerationHistoryRow = {
+  id: string;
+  order_id: string | null;
+  run_id: string;
+  page_number: number | null;
+  attempt: number;
+  stage: string;
+  outcome: string;
+  reason: string | null;
+  model: string;
+  prompt_version: string;
+  reference_angle: string | null;
+  image_saved: boolean;
+  head_saved: boolean;
+  reviewer_label: "looks_good" | "hair" | "anatomy" | "other" | null;
+  reviewed_at: string | null;
   created_at: string;
 };
 
@@ -207,6 +229,7 @@ type OrderRow_ = {
   shipping_quote: BookShippingQuote | null;
   pdf_url: string | null;
   cover_image_url: string | null;
+  cover_quality?: GenerationQuality | null;
   shipping_address: Record<string, unknown>;
   amount_usd: number;
   archived: boolean;
@@ -242,6 +265,7 @@ type OrderPageRow_ = {
   // Set by the order-time identity swap's judge-and-retry loop -- null for
   // any page generated before that existed (no judge ever ran).
   identity_verified: boolean | null;
+  generation_quality?: GenerationQuality | null;
 };
 
 export type TextPanelBg =
@@ -455,6 +479,12 @@ export type Database = {
         Row: GeminiCallLogRow_;
         Insert: Omit<GeminiCallLogRow_, "id" | "created_at"> & { id?: string; created_at?: string };
         Update: Partial<GeminiCallLogRow_>;
+        Relationships: [];
+      };
+      order_generation_history: {
+        Row: GenerationHistoryRow;
+        Insert: Omit<GenerationHistoryRow, "created_at" | "reviewer_label" | "reviewed_at" | "image_saved" | "head_saved">;
+        Update: Partial<GenerationHistoryRow>;
         Relationships: [];
       };
       order_pages: {

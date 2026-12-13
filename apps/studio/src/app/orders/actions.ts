@@ -1,8 +1,10 @@
 "use server";
 
+import { sourcePhotoHairPrompt } from "@kitabee/core";
+
 import { createServerClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
-import { getGemini, NANO_BANANA_2_MODEL, urlToInlineData, extractImageBuffer, generateCharacterSheetBuffer, GeminiNoImageError } from "@/lib/gemini";
+import { getGemini, NANO_BANANA_2_MODEL, urlToInlineData, extractImageBuffer, hasVisibleSourcePhotoBun, generateCharacterSheetBuffer, GeminiNoImageError } from "@/lib/gemini";
 import { sendAdminNewOrderNotification } from "@/lib/email";
 import { logGeminiCall } from "@/lib/geminiLog";
 // Note: sourceImageUrl in startCharacterGeneration is a signed URL passed from the caller (already signed)
@@ -18,6 +20,9 @@ export async function startCharacterGeneration(characterId: string, sourceImageU
   try {
     // ── Step 1: Convert photo to Pixar cartoon headshot ───────────────────────
     const photoData = await urlToInlineData(sourceImageUrl, "image/jpeg");
+    const photoBun = process.env.ORDER_GENERATION_QUALITY === "on"
+      ? await hasVisibleSourcePhotoBun(photoData) : undefined;
+    if (photoBun !== undefined) await logGeminiCall(supabase, { callType: "character_source_hair_judge" });
     const headshotModel = getGemini().getGenerativeModel({
       model: NANO_BANANA_2_MODEL,
       generationConfig: { responseModalities: ["IMAGE", "TEXT"] } as never,
@@ -85,7 +90,7 @@ NEGATIVE PROMPT:
 Generic Pixar face, anime features, beauty retouching, altered nose, altered hairstyle, jet-black hair when the photo shows dark brown or highlighted hair, different ethnicity, enlarged forehead, altered facial expression, generic pleasant expression not matching the photo, adult facial proportions, darker skin than the photo, tanned or bronzed skin, deeper or darker complexion than the photo, lighter skin than the photo, paler or whitened complexion, washed-out complexion, color cast from the photo's ambient lighting, generic animated-character skin tone, dramatic or warm cinematic lighting, heavy shadows on the face, over-stylized cartoon proportions, exaggerated features, flat illustration-style rendering, flat toy-like skin texture, generic oversized cartoon eyes, noticeably enlarged eyes, round doe eyes, heavily altered eyes, photo background.`,
       },
       photoData,
-      { text: "Generate the Pixar 3D character portrait of this exact child:" },
+      { text: `Generate the Pixar 3D character portrait of this exact child. ${sourcePhotoHairPrompt(photoBun)}` },
       photoData,
     ]);
 
@@ -116,15 +121,16 @@ Generic Pixar face, anime features, beauty retouching, altered nose, altered hai
       .upload(cartoonPath, cartoonBuffer, { contentType: "image/png", upsert: true });
     if (cartoonUploadError) throw new Error(`Cartoon upload failed: ${cartoonUploadError.message}`);
 
-    await supabase
-      .from("characters")
-      .update({ cartoon_image_url: cartoonPath })
+    const { error: saveError } = await supabase.from("characters")
+      .update({ cartoon_image_url: cartoonPath,
+        ...(photoBun !== undefined ? { photo_bun_visible: photoBun, head_sheet_url: null } : {}) })
       .eq("id", characterId);
+    if (saveError) throw new Error(`Character save failed: ${saveError.message}`);
 
     // ── Step 2: Generate 4-view character sheet from the cartoon headshot ─────
     const { data: cartoonSigned } = await supabase.storage.from("assets").createSignedUrl(cartoonPath, 3600);
     if (!cartoonSigned?.signedUrl) throw new Error("Failed to sign cartoon URL for sheet generation");
-    const sheetBuffer = await generateCharacterSheetBuffer(cartoonSigned.signedUrl);
+    const sheetBuffer = await generateCharacterSheetBuffer(cartoonSigned.signedUrl, photoBun);
     await logGeminiCall(supabase, { callType: "character_sheet" });
     const sheetPath = `characters/${characterId}/sheet-${Date.now()}.png`;
     const { error: sheetUploadError } = await supabase.storage

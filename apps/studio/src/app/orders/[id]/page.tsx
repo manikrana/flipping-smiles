@@ -40,6 +40,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
     pdf_url: string | null;
     order_fulfillment_jobs: { kind: string }[];
     cover_image_url: string | null;
+    cover_quality: import("@/lib/supabase/types").GenerationQuality | null;
     stories: StoryRow & {
       story_pages: StoryPageRow[];
     } | null;
@@ -59,7 +60,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
     .from("orders")
     .select(`
       id, hero_name, gender, language, status, amount_usd, created_at, shipping_quote,
-      tracking_number, tracking_url, carrier_name, pdf_url, cover_image_url,
+      tracking_number, tracking_url, carrier_name, pdf_url, cover_image_url, cover_quality,
       order_fulfillment_jobs ( kind ),
       stories (
         *, story_pages ( * )
@@ -222,6 +223,12 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
         />
       )}
 
+      {process.env.SITE_PASSWORD && (process.env.ORDER_GENERATION_QUALITY === "on" || order.cover_quality || orderPages.some((page) => page.generation_quality)) && (
+        <Link href={`/orders/${id}/history`} className="inline-block text-sm font-semibold text-brand-700">
+          Generation history
+        </Link>
+      )}
+
       {/* Generation panel — shown when not yet in preview */}
       {!showPreview && (
         <div className="bg-white border border-gray-200 rounded-xl p-6">
@@ -261,6 +268,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
             orderPages={signedOrderPages}
             pdfUrl={sign(order.pdf_url)}
             coverUrl={signedCoverUrl}
+            coverQuality={order.cover_quality}
             coverPreviewData={coverPreviewData}
           />
         </div>

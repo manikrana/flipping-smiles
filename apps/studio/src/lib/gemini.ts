@@ -1,3 +1,4 @@
+import { SOURCE_PHOTO_BUN_CHECK, sourcePhotoHairPrompt, type SourcePhotoBun } from "@kitabee/core";
 import { GoogleGenerativeAI } from "@google/generative-ai";
 
 // Google's image model regularly returns 503 "experiencing high demand"
@@ -74,6 +75,21 @@ export async function urlToInlineData(
   return { inlineData: { data, mimeType } };
 }
 
+// Inspect the in-memory source photo once. Only an affirmative observation
+// can permit a bun in later stages; no photo bytes or model prose are saved.
+export async function hasVisibleSourcePhotoBun(photo: Awaited<ReturnType<typeof urlToInlineData>>): Promise<boolean> {
+  try {
+    const model = getGemini().getGenerativeModel({
+      model: NANO_BANANA_2_MODEL,
+      generationConfig: { responseModalities: ["TEXT"] } as never,
+    });
+    const { response } = await model.generateContent([photo, SOURCE_PHOTO_BUN_CHECK]);
+    return response.text().trim().toUpperCase() === "VISIBLE";
+  } catch {
+    return false;
+  }
+}
+
 export const CHARACTER_SHEET_SYSTEM_PROMPT = `You are an expert character designer for children's storybooks.
 Generate a character identity reference turnaround sheet in Pixar 3D animated movie style — vibrant, polished, child-friendly.
 The output must be a single wide image containing exactly four equal panels arranged side by side, left to right:
@@ -103,7 +119,7 @@ STYLE: same 3D render style, lighting and skin rendering as the portrait. Neutra
  * tiny on this sheet (~10% of panel height) -- generateHeadSheetBuffer is the
  * real face reference.
  */
-export async function generateCharacterSheetBuffer(cartoonImageUrl: string): Promise<Buffer> {
+export async function generateCharacterSheetBuffer(cartoonImageUrl: string, photoBun?: SourcePhotoBun): Promise<Buffer> {
   const cartoonData = await urlToInlineData(cartoonImageUrl, "image/png");
   const sheetModel = getGemini().getGenerativeModel({
     model: NANO_BANANA_2_MODEL,
@@ -117,6 +133,7 @@ export async function generateCharacterSheetBuffer(cartoonImageUrl: string): Pro
     {
       text: `Generate the four-panel full-body identity sheet (FRONT, LEFT, RIGHT, BACK) of this exact child, side by side, same scale, neutral standing pose. Dress the character in a simple, neutral, but complete outfit -- plain white or light grey t-shirt, plain trousers, and simple plain white sneakers/shoes. No story costumes. The character must be wearing shoes in every panel -- never barefoot. Label panels FRONT, LEFT, RIGHT, BACK.
 ${CHARACTER_FIDELITY_RULES}
+${sourcePhotoHairPrompt(photoBun)}
 The head in the FRONT panel must look like a faithful miniature of the portrait's face; do not simplify or genericize it just because it is smaller.`,
     },
   ]);
@@ -130,7 +147,7 @@ The head in the FRONT panel must look like a faithful miniature of the portrait'
  * too small for the model to copy faithfully, so this is the face reference
  * for every angle -- fill-ins pick the view closest to the scene's pose.
  */
-export async function generateHeadSheetBuffer(cartoonImageUrl: string): Promise<Buffer> {
+export async function generateHeadSheetBuffer(cartoonImageUrl: string, photoBun?: SourcePhotoBun): Promise<Buffer> {
   const cartoonData = await urlToInlineData(cartoonImageUrl, "image/png");
   const model = getGemini().getGenerativeModel({
     model: NANO_BANANA_2_MODEL,
@@ -145,7 +162,8 @@ export async function generateHeadSheetBuffer(cartoonImageUrl: string): Promise<
 Row 1: FRONT, 3/4 LEFT, LEFT PROFILE.   Row 2: BACK, 3/4 RIGHT, RIGHT PROFILE.
 The FRONT panel should look like the portrait itself, same expression. Other angles use a relaxed neutral expression.
 Wear a plain neutral crew-neck tee (no costume).
-${CHARACTER_FIDELITY_RULES}`,
+${CHARACTER_FIDELITY_RULES}
+${sourcePhotoHairPrompt(photoBun)}`,
     },
   ]);
 
@@ -170,7 +188,8 @@ export async function generateCostumedSheetBuffer(
   // gives the model something to double-check the face against instead of
   // only re-deriving it from the sheet it's already editing, so a costume
   // edit can't quietly degrade the face along with it.
-  groundTruthPortraitUrl?: string | null
+  groundTruthPortraitUrl?: string | null,
+  photoBun?: SourcePhotoBun,
 ): Promise<Buffer> {
   const sheetData = await urlToInlineData(neutralSheetUrl, "image/png");
   const portraitData = groundTruthPortraitUrl ? await urlToInlineData(groundTruthPortraitUrl, "image/png") : null;
@@ -194,6 +213,8 @@ export async function generateCostumedSheetBuffer(
     text: `TASK: re-render the 4-panel sheet -- same face, same hairstyle, same skin tone, same eye shape, same body proportions, same pose in each panel, same 4-panel layout and labels, same plain white background -- but change ONLY the clothing in all four panels to this outfit, adapted naturally for a ${heroGender}: "${costumeDescription}". The outfit must look identical and consistent across all four panels. Do not change anything about the face, hair, or body -- this is a clothing edit only.${portraitData ? " Use the original portrait above to keep the face precisely anchored to the real child while you edit the clothing." : ""}`,
   });
 
+  const hairRule = sourcePhotoHairPrompt(photoBun);
+  if (hairRule) parts.push({ text: hairRule });
   const { response } = await model.generateContent(parts);
   return extractImageBuffer(response);
 }

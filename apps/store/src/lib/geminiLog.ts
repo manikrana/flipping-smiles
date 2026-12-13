@@ -13,6 +13,8 @@ export type GeminiCallType =
   | "template_age_band_resize"
   | "character_sheet"
   | "character_head_sheet"
+  | "character_source_hair_judge"
+  | "order_hair_judge"
   | "character_cartoon"
   | "costumed_sheet_generate"
   | "costumed_sheet_judge"

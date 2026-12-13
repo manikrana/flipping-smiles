@@ -1,9 +1,11 @@
 "use server";
 
+import { sourcePhotoHairPrompt } from "@kitabee/core";
+
 import { createServerClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
-import { getGemini, NANO_BANANA_2_MODEL, extractImageBuffer, generateCharacterSheetBuffer, generateHeadSheetBuffer, GeminiNoImageError } from "@/lib/gemini";
+import { getGemini, NANO_BANANA_2_MODEL, extractImageBuffer, hasVisibleSourcePhotoBun, generateCharacterSheetBuffer, generateHeadSheetBuffer, GeminiNoImageError } from "@/lib/gemini";
 import { logGeminiCall } from "@/lib/geminiLog";
 import { trackServer } from "@/lib/track-server";
 import { cartoonizeRatelimit, CARTOONIZE_MAX_ATTEMPTS } from "@/lib/ratelimit";
@@ -58,6 +60,10 @@ export async function cartoonize(
   });
 
   const photoInlineData = { inlineData: { data: photoBase64, mimeType: photo.type } };
+  const photoBun = process.env.ORDER_GENERATION_QUALITY === "on"
+    ? await hasVisibleSourcePhotoBun(photoInlineData) : undefined;
+  if (photoBun !== undefined) await logGeminiCall(supabase, { callType: "character_source_hair_judge" });
+
 
   const generate = () => headshotModel.generateContent([
     {
@@ -121,7 +127,7 @@ NEGATIVE PROMPT:
 Generic Pixar face, anime features, beauty retouching, altered nose, altered hairstyle, jet-black hair when the photo shows dark brown or highlighted hair, different ethnicity, enlarged forehead, altered facial expression, generic pleasant expression not matching the photo, adult facial proportions, darker skin than the photo, tanned or bronzed skin, deeper or darker complexion than the photo, lighter skin than the photo, paler or whitened complexion, washed-out complexion, color cast from the photo's ambient lighting, generic animated-character skin tone, dramatic or warm cinematic lighting, heavy shadows on the face, over-stylized cartoon proportions, exaggerated features, flat illustration-style rendering, flat toy-like skin texture, generic oversized cartoon eyes, noticeably enlarged eyes, round doe eyes, heavily altered eyes, photo background.`,
     },
     photoInlineData,
-    { text: "Generate the Pixar 3D character portrait of this exact child:" },
+    { text: `Generate the Pixar 3D character portrait of this exact child. ${sourcePhotoHairPrompt(photoBun)}` },
     photoInlineData,
   ]);
 
@@ -166,10 +172,11 @@ Generic Pixar face, anime features, beauty retouching, altered nose, altered hai
     .upload(cartoonPath, cartoonBuffer, { contentType: "image/png", upsert: true });
   if (cartoonUploadError) throw new Error(`Cartoon upload failed: ${cartoonUploadError.message}`);
 
-  await supabase
-    .from("characters")
-    .update({ cartoon_image_url: cartoonPath, generation_status: "done" })
+  const { error: saveError } = await supabase.from("characters")
+    .update({ cartoon_image_url: cartoonPath, generation_status: "done",
+      ...(photoBun !== undefined ? { photo_bun_visible: photoBun } : {}) })
     .eq("id", character.id);
+  if (saveError) throw new Error(`Character save failed: ${saveError.message}`);
 
   trackServer("cartoonize_completed", { properties: { character_id: character.id } });
 
@@ -193,7 +200,7 @@ Generic Pixar face, anime features, beauty retouching, altered nose, altered hai
     // lazily creates whichever is missing).
     const bodySheet = async () => {
       if (!signed?.signedUrl) throw new Error("Failed to sign cartoon URL for sheet generation");
-      const sheetBuffer = await generateCharacterSheetBuffer(signed.signedUrl);
+      const sheetBuffer = await generateCharacterSheetBuffer(signed.signedUrl, photoBun);
       await logGeminiCall(supabase, { callType: "character_sheet" });
       const sheetPath = `characters/${character.id}/sheet-${Date.now()}.png`;
       const { error: sheetUploadError } = await supabase.storage
@@ -213,7 +220,7 @@ Generic Pixar face, anime features, beauty retouching, altered nose, altered hai
       // head_sheet_url column isn't there yet -- migration 0069 not applied.
       const { error: probeError } = await supabase.from("characters").select("head_sheet_url").limit(1);
       if (probeError) throw new Error(`head_sheet_url column unavailable, skipping (${probeError.message})`);
-      const headBuffer = await generateHeadSheetBuffer(signed.signedUrl);
+      const headBuffer = await generateHeadSheetBuffer(signed.signedUrl, photoBun);
       await logGeminiCall(supabase, { callType: "character_head_sheet" });
       const headPath = `characters/${character.id}/head-sheet-${Date.now()}.png`;
       const { error: headUploadError } = await supabase.storage

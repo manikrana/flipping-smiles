@@ -1,3 +1,4 @@
+import { sourcePhotoHairPrompt, type SourcePhotoBun } from "@kitabee/core";
 import sharp from "sharp";
 import { getGemini, NANO_BANANA_2_MODEL, urlToInlineData, extractImageBuffer } from "@/lib/gemini";
 
@@ -158,10 +159,12 @@ export async function refineHeroFace(params: {
   fillInBuffer: Buffer;
   portraitUrl: string | null | undefined;
   headSheetUrl?: string | null;
+  hairRepair?: { reference: Buffer | null; context?: Buffer | null; reason: string; photoBun?: SourcePhotoBun };
+  onAttempt?: (event: { attempt: number; accepted: boolean; reason: string; before: Buffer; candidate: Buffer }) => Promise<void>;
   onGeminiCall?: (kind: "detect" | "refine") => Promise<void>;
 }): Promise<Buffer> {
-  const { fillInBuffer, portraitUrl, headSheetUrl, onGeminiCall } = params;
-  if (!faceRefineEnabled() || !portraitUrl) return fillInBuffer;
+  const { fillInBuffer, portraitUrl, headSheetUrl, hairRepair, onAttempt, onGeminiCall } = params;
+  if ((!hairRepair && !faceRefineEnabled()) || !portraitUrl) return fillInBuffer;
 
   try {
     const base = sharp(fillInBuffer);
@@ -189,25 +192,39 @@ export async function refineHeroFace(params: {
       generationConfig: { responseModalities: ["IMAGE", "TEXT"], imageConfig: { aspectRatio: "1:1" } } as never,
     });
     const parts: Parameters<typeof model.generateContent>[0] = [];
-    parts.push(await urlToInlineData(portraitUrl, "image/png"));
-    parts.push(
-      `PORTRAIT (above): the exact child this book is about. This is the likeness authority for the face and hair.`
-    );
-    if (headSheetUrl) {
-      parts.push(await urlToInlineData(headSheetUrl, "image/png"));
+    if (hairRepair?.reference) {
+      parts.push({ inlineData: { data: hairRepair.reference.toString("base64"), mimeType: "image/webp" } });
+      parts.push("HAIR REFERENCE (above): this approved head view controls the hairstyle.");
+      if (hairRepair.context) {
+        parts.push({ inlineData: { data: hairRepair.context.toString("base64"), mimeType: "image/webp" } });
+        parts.push("HAIR CONTINUITY (above): the side or back view shows how the hair sits around the ears and neck.");
+      }
+    } else {
+      parts.push(await urlToInlineData(portraitUrl, "image/png"));
       parts.push(
-        `HEAD TURNAROUND (above): the same child's head from several angles. Use the view closest to the head angle in the close-up below.`
+        `PORTRAIT (above): the exact child this book is about. This is the likeness authority for the face and hair.`
       );
+      if (headSheetUrl) {
+        parts.push(await urlToInlineData(headSheetUrl, "image/png"));
+        parts.push(
+          `HEAD TURNAROUND (above): the same child's head from several angles. Use the view closest to the head angle in the close-up below.`
+        );
+      }
     }
     parts.push({ inlineData: { data: crop.toString("base64"), mimeType: "image/png" } });
-    parts.push(
+    if (hairRepair) {
+      parts.push(
+        `Edit only the hair in the close-up immediately above. Match the approved hairstyle's silhouette, length, part, texture and tied sections. Keep the face, expression, glasses, pose, framing, light and clothing unchanged. The hairstyle discrepancy to correct is: ${hairRepair.reason}. ${sourcePhotoHairPrompt(hairRepair.photoBun)}`,
+      );
+    } else parts.push(
       `CLOSE-UP (above): an enlarged crop of that child's head from a finished storybook illustration. The likeness has drifted from the portrait.\n\n` +
         `TASK: redraw ONLY the child's face and hair in this close-up so it is unmistakably the child in the PORTRAIT: same face shape and cheek fullness, same apparent age, same eyes, brows, nose, mouth and smile, same hairline, hair colour, hair shape, volume and fringe, same skin tone, and the same glasses (frame shape and colours) if the portrait has them.\n\n` +
         `KEEP EXACTLY: the head's position, size, tilt and turn within this square frame; the expression's mood; the lighting direction and colour on the face; the Pixar-style 3D render style. Everything that is not the face or hair (background, clothing, hands, objects) must stay identical. Output the same square framing at the same scale, with nothing added or cropped.`
     );
 
     let refinedRaw: Buffer | null = null;
-    for (let attempt = 1; attempt <= REFINE_ATTEMPTS; attempt++) {
+    const maxAttempts = hairRepair ? 1 : REFINE_ATTEMPTS;
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       const result = await model.generateContent(parts);
       if (onGeminiCall) await onGeminiCall("refine");
       const candidate = await sharp(extractImageBuffer(result.response))
@@ -219,11 +236,12 @@ export async function refineHeroFace(params: {
       // Text-only call in the same price class as detection, so it is logged
       // under the detect call type rather than adding a new one.
       if (onGeminiCall) await onGeminiCall("detect");
+      if (onAttempt) await onAttempt({ attempt, accepted: check.ok, reason: check.reason, before: crop, candidate });
       if (check.ok) {
         refinedRaw = candidate;
         break;
       }
-      console.warn(`[face-refine] attempt ${attempt}/${REFINE_ATTEMPTS} rejected: ${check.reason}`);
+      console.warn(`[face-refine] attempt ${attempt}/${maxAttempts} rejected: ${check.reason}`);
     }
     if (!refinedRaw) {
       console.warn("[face-refine] no redraw passed the check; keeping fill-in as is");

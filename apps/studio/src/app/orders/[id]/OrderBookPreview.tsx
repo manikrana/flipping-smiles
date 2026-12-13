@@ -21,6 +21,7 @@ interface Props {
   heroName: string;
   gender: "boy" | "girl";
   orderStatus: string;
+  coverQuality: import("@/lib/supabase/types").GenerationQuality | null;
   pdfUrl: string | null;
   coverUrl: string | null;
   coverPreviewData: CoverPreviewData | null;
@@ -447,7 +448,7 @@ function SpreadPageCard({
   );
 }
 
-export function OrderBookPreview({ orderId, heroName, gender, orderStatus, pdfUrl, coverUrl, coverPreviewData, story, storyPages, orderPages }: Props) {
+export function OrderBookPreview({ orderId, heroName, gender, orderStatus, pdfUrl, coverUrl, coverQuality, coverPreviewData, story, storyPages, orderPages }: Props) {
   const [, startTransition] = useTransition();
   const [spreadIndex, setSpreadIndex] = useState(0);
   const [activeKey, setActiveKey] = useState("cover-front");
@@ -599,7 +600,11 @@ export function OrderBookPreview({ orderId, heroName, gender, orderStatus, pdfUr
   const allDone = orderPages.length > 0 && generatingPages.length === 0;
   // A false verification flag now means either identity or the locked
   // wardrobe failed QA. Do not allow that known-bad state into fulfillment.
-  const canSendToPrint = allDone && unverifiedPages.length === 0 && !sent && orderStatus !== "sent_to_print";
+  const coverBlocked = coverQuality === "pending" || coverQuality === "review";
+  const canSendToPrint = allDone && !!pdfUrl && !coverBlocked && orderPages.every(
+    (page) => page.generation_status === "done" && page.identity_verified === true &&
+      (!page.generation_quality || page.generation_quality === "passed")
+  ) && !sent && orderStatus === "pdf_ready";
 
   // Active page detail
   const activePg = [...spreads.flatMap((s) => [s.left, s.right].filter(Boolean) as SpreadPage[])].find(
@@ -744,14 +749,14 @@ export function OrderBookPreview({ orderId, heroName, gender, orderStatus, pdfUr
                 }`}>
                   {activePg.orderPage.generation_status === "done"
                     ? activePg.orderPage.identity_verified === false
-                      ? "⚠ Identity or wardrobe unverified — retry required"
+                      ? activePg.orderPage.generation_quality === "review" ? "⚠ Quality checks failed · See Generation history" : "⚠ Identity or wardrobe unverified — retry required"
                       : activePg.orderPage.text_image_url ? "✓ Personalised + text" : "✓ Face-swapped"
                     : activePg.orderPage.generation_status === "failed"
                       ? "✗ " + (activePg.orderPage.error_message ?? "Failed")
                       : "Generating…"}
                 </div>
               )}
-              {activePg.orderPage?.generation_status === "done" && activePg.orderPage.identity_verified === false && (
+              {activePg.orderPage?.generation_status === "done" && activePg.orderPage.identity_verified === false && !activePg.orderPage.generation_quality && (
                 <button
                   onClick={() => handleReverifyPage(activePg.storyPage.page_number)}
                   disabled={reverifyingPage !== null || orderStatus === "sent_to_print"}
@@ -885,6 +890,11 @@ export function OrderBookPreview({ orderId, heroName, gender, orderStatus, pdfUr
                 </button>
                 {!allDone && (
                   <p className="text-xs text-gray-400 text-center">Waiting for generation to complete…</p>
+                )}
+                {coverBlocked && (
+                  <p className="text-xs text-amber-600 text-center">
+                    {coverQuality === "pending" ? "Waiting for cover quality checks." : "The cover needs review. See Generation history for the failed check."}
+                  </p>
                 )}
                 {allDone && unverifiedPages.length > 0 && (
                   <p className="text-xs text-amber-600 text-center">Resolve every identity or wardrobe warning before sending to print.</p>

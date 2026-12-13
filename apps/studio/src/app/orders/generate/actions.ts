@@ -1,5 +1,7 @@
 "use server";
 
+import { sourcePhotoHairPrompt, type SourcePhotoBun } from "@kitabee/core";
+
 import { createServerClient } from "@/lib/supabase/server";
 import { signAsset, signAssets, resolveStoragePath } from "@/lib/supabase/assets";
 import { revalidatePath } from "next/cache";
@@ -9,6 +11,8 @@ import { getGemini, NANO_BANANA_2_MODEL, urlToInlineData, extractImageBuffer, ge
 import { refineHeroFace } from "@/lib/faceRefine";
 import { logGeminiCall } from "@/lib/geminiLog";
 import sharp from "sharp";
+import { generationQualityEnabled, selectHeadReference, judgeHair, inspectReferenceHair, describeReferenceHair, HAIR_CONSTRAINTS, type HairShape } from "@/lib/generationQuality";
+import { createGenerationHistory, pruneGenerationHistory } from "@/lib/generationHistory";
 
 // ── Text personalization ──────────────────────────────────────────────────────
 
@@ -151,7 +155,10 @@ async function fillInHeroIdentity(
   // Six large head views (front, 3/4, profiles, back) -- the body sheet's
   // face is only ~10% of panel height, too small to copy faithfully at any
   // angle. See generateHeadSheetBuffer.
-  headSheetUrl?: string | null
+  headSheetUrl?: string | null,
+  selectedHead?: Buffer | null,
+  hairContext?: Buffer | null,
+  photoBun?: SourcePhotoBun,
 ): Promise<Buffer> {
   const model = getGemini().getGenerativeModel({
     model: NANO_BANANA_2_MODEL,
@@ -161,13 +168,21 @@ async function fillInHeroIdentity(
 
   const parts: Parameters<typeof model.generateContent>[0] = [];
 
+  if (selectedHead) {
+    parts.push({ inlineData: { data: selectedHead.toString("base64"), mimeType: "image/webp" } });
+    parts.push(`HEAD REFERENCE (above): This view controls the hero's face and hair. ${HAIR_CONSTRAINTS} ${sourcePhotoHairPrompt(photoBun)} Keep distinctive facial features and glasses when shown.`);
+  }
+  if (hairContext) {
+    parts.push({ inlineData: { data: hairContext.toString("base64"), mimeType: "image/webp" } });
+    parts.push("HAIR CONTINUITY VIEW (above): use only to match how the hairstyle sits behind the ears and at the back of the neck. Keep the scene’s own pose.");
+  }
   parts.push(await urlToInlineData(characterSheetUrl, "image/png"));
   // When a head turnaround exists it is the ONLY face/hair authority. The body
   // sheet's face renders at ~10% of panel height and drifts from the portrait
   // (measured on real orders), so telling the model to also copy the face
   // from it created two conflicting face references.
   parts.push(
-    headSheetUrl
+    selectedHead ? "BODY REFERENCE (above): use this for body proportions and wardrobe only." : headSheetUrl
       ? `BODY & OUTFIT SHEET (4 full-body panels -- FRONT, LEFT, RIGHT, BACK). Use this sheet ONLY for body proportions and build, limb skin tone${usingCostumedSheet ? ", and the exact outfit (front, side and back). WARDROBE LOCK: this sheet is the SOLE authority for every garment, garment colour, pattern/graphic, bottom, shoe, and accessory. No later reference may alter or override its clothing" : ""}. DO NOT take the face or hair from this sheet: the faces on it are tiny and unreliable and can disagree with the child's real likeness. This child's face and hair come ONLY from the portrait and the head turnaround.`
       : (
     `IDENTITY REFERENCE SHEET (study all 4 panels — FRONT, LEFT, RIGHT, BACK — before rendering anything). ` +
@@ -183,14 +198,14 @@ async function fillInHeroIdentity(
       )
   );
 
-  if (groundTruthPortraitUrl) {
+  if (groundTruthPortraitUrl && !selectedHead) {
     parts.push(await urlToInlineData(groundTruthPortraitUrl, "image/png"));
     parts.push(
       `ORIGINAL PORTRAIT (above): generated earlier, before the sheet, and before any costume edit -- the single most faithful likeness reference for this child's actual face available. The sheet is derived from this portrait, but each edit hop has some chance of drifting slightly. If the sheet's face ever looks even slightly different from this portrait in shape, proportions, or features, TRUST THIS PORTRAIT over the sheet for the face specifically. ${usingCostumedSheet ? "ZERO WARDROBE AUTHORITY: ignore and do not copy any shirt, dress, graphic, colour, bottom, shoe, or accessory visible in this portrait. Those belong to the source photo, not this book. The BODY & OUTFIT SHEET is the sole wardrobe authority." : "Use the sheet for the side/back angles and pose."}`
     );
   }
 
-  if (headSheetUrl) {
+  if (headSheetUrl && !selectedHead) {
     parts.push(await urlToInlineData(headSheetUrl, "image/png"));
     parts.push(
       `HEAD TURNAROUND (above): six large views of this child's head -- FRONT, 3/4 LEFT, LEFT PROFILE, BACK, 3/4 RIGHT, RIGHT PROFILE. This is the best reference for how this exact face looks at each angle. Look at which way the blank silhouette's head is turned in the scene, find the closest view on this turnaround, and copy that view's face exactly: same face shape, jaw, cheeks, eyes, brows, nose, lips, ears, hairline and hair. Use it for angle-specific shape (profile nose/chin line, ear, hair at the sides and back); use the portrait for frontal likeness and the body sheet for body proportions and outfit.${usingCostumedSheet ? " ZERO WARDROBE AUTHORITY: ignore any clothing fragments visible at the neck or shoulders; never extend them into the scene." : ""}`
@@ -198,12 +213,13 @@ async function fillInHeroIdentity(
   }
 
   parts.push(await urlToInlineData(approvedSceneUrl));
+  if (!selectedHead && generationQualityEnabled()) parts.push(HAIR_CONSTRAINTS, sourcePhotoHairPrompt(photoBun));
   parts.push(
     `SCENE IMAGE: contains one character rendered as a blank, featureless, pure white silhouette (no face, hair, or clothing detail). ` +
     `Every other character and element is already fully rendered and must be preserved exactly as-is — do not change background, lighting, composition, other characters, or anything outside the blank silhouette.\n\n` +
-    `TASK: replace ONLY the blank silhouette with the exact child from ${headSheetUrl ? "the portrait and head turnaround above" : "the identity reference sheet above"} — same face shape, same hairstyle and hair colour, same eye shape/colour, same skin tone, same distinguishing features. This is a strict likeness match, not "a child who looks similar" — imagine the reference child's own parent looking at the result and immediately recognizing them, not just seeing "some kid". Keep the silhouette's existing pose, position, and scale exactly. ${usingCostumedSheet
+    `TASK: replace ONLY the blank silhouette with the exact child from ${selectedHead ? "the single head reference above" : headSheetUrl ? "the portrait and head turnaround above" : "the identity reference sheet above"} — same face shape, same hairstyle and hair colour, same eye shape/colour, same skin tone, same distinguishing features. This is a strict likeness match, not "a child who looks similar" — imagine the reference child's own parent looking at the result and immediately recognizing them, not just seeing "some kid". Keep the silhouette's existing pose, position, and scale exactly. ${usingCostumedSheet
       ? `WARDROBE LOCK: reproduce the complete outfit from the BODY & OUTFIT SHEET exactly. Match garment types, dominant colours, patterns/graphics, bottoms, shoes, and accessories. Never use, blend with, or borrow clothing from the ORIGINAL PORTRAIT or HEAD TURNAROUND. Before finalizing, compare the rendered outfit against the body sheet item by item and correct every mismatch.`
-      : `Add simple clothing consistent with the rest of the scene and appropriate for a ${heroGender}, since the silhouette has none.`} ${headSheetUrl ? "Before finalizing, mentally re-check the rendered face against the closest view on the head turnaround (and the portrait) for proportions, and the hairstyle's actual 3D shape and volume at this angle." : "Before finalizing, mentally re-check the rendered face against the FRONT panel of the reference sheet for proportions, and against the LEFT/RIGHT panels for the hairstyle's actual 3D shape and volume."}` +
+      : `Add simple clothing consistent with the rest of the scene and appropriate for a ${heroGender}, since the silhouette has none.`} ${selectedHead ? HAIR_CONSTRAINTS : headSheetUrl ? "Before finalizing, mentally re-check the rendered face against the closest view on the head turnaround (and the portrait) for proportions, and the hairstyle's actual 3D shape and volume at this angle." : "Before finalizing, mentally re-check the rendered face against the FRONT panel of the reference sheet for proportions, and against the LEFT/RIGHT panels for the hairstyle's actual 3D shape and volume."}` +
     (sceneContext
       ? `\n\nSCENE MOMENT (guides the hero's facial expression and body energy ONLY — never let this override the identity likeness rules above): "${sceneContext}"\n` +
         `Give the hero a facial expression and posture that authentically fits this specific moment — the kind of genuine reaction a real child would have (e.g. wonder, delight, curiosity, surprise, calm focus) — while keeping the exact face shape, features, and likeness from the identity reference sheet, and the silhouette's existing pose, position, and scale.`
@@ -549,6 +565,8 @@ async function generateOrderScene(
   groundTruthPortraitPath?: string | null,
   // characters.head_sheet_url -- see generateHeadSheetBuffer.
   headSheetPath?: string | null,
+  pageNumber: number | null = null,
+  sourceBun?: boolean | null,
 ): Promise<{ path: string; identityVerified: boolean }> {
   const [characterSheetUrl, approvedSceneUrl, groundTruthPortraitUrl, headSheetUrl] = await Promise.all([
     signAsset(supabase, characterSheetPath),
@@ -557,20 +575,95 @@ async function generateOrderScene(
     headSheetPath ? signAsset(supabase, headSheetPath) : Promise.resolve(null),
   ]);
 
+  const qualityEnabled = generationQualityEnabled();
+  const photoBun = qualityEnabled ? sourceBun ?? null : undefined;
+  const history = qualityEnabled && logCtx ? createGenerationHistory(supabase, logCtx.orderId, pageNumber) : null;
+  const log = async (callType: Parameters<typeof logGeminiCall>[1]["callType"]) => {
+    if (logCtx) await logGeminiCall(supabase, { ...logCtx, callType });
+  };
+  let selection: Awaited<ReturnType<typeof selectHeadReference>> = null;
+  let referenceHair: HairShape | undefined;
+  if (qualityEnabled && headSheetUrl) {
+    try {
+      const sheet = await urlToInlineData(headSheetUrl);
+      selection = await selectHeadReference(approvedSceneUrl, sheet);
+    } catch {
+      console.warn("[order-scene] Could not select a head reference.");
+    } finally {
+      await log("order_head_angle");
+    }
+    await history?.({
+      attempt: 0, stage: "reference", outcome: selection ? "selected" : "fallback", angle: selection?.angle,
+      head: selection?.reference, reason: selection ? undefined : "A single head view could not be selected.",
+    });
+    if (selection?.hairContext) {
+      await history?.({ attempt: 0, stage: "hair reference context", outcome: "selected", head: selection.hairContext, angle: selection.angle });
+    }
+    if (selection) {
+      try {
+        referenceHair = await inspectReferenceHair(selection);
+        await history?.({
+          attempt: 0, stage: "hair reference check", outcome: "observed", angle: selection.angle,
+          reason: describeReferenceHair(referenceHair),
+        });
+      } catch {
+        referenceHair = { raisedTopBun: "unclear", looseAtJaw: "unclear", looseBesideEar: "unclear" };
+      } finally {
+        await log("order_hair_reference_judge");
+      }
+    }
+  }
+  const selectedHead = selection?.reference ?? null;
+
+  const record = (attempt: number, stage: string, outcome: string, reason?: string, image?: Buffer, head?: Buffer | null) =>
+    history?.({ attempt, stage, outcome, reason, image, head, angle: selection?.angle });
+
+  const checkHair = async (buffer: Buffer) => {
+    const referenceUrl = headSheetUrl ?? groundTruthPortraitUrl;
+    if (!referenceUrl) return { result: "unclear" as const, reason: "No hairstyle reference is available.", head: null };
+    try {
+      return await judgeHair(buffer, selection, referenceUrl, !!headSheetUrl, referenceHair, photoBun);
+    } catch {
+      return { result: "unclear" as const, reason: "The hairstyle check could not complete.", head: null };
+    } finally {
+      await log("order_hair_judge");
+    }
+  };
+
+  async function saveQualityCandidate(buffer: Buffer, attempt: number, passed: boolean) {
+    const webp = await sharp(buffer).webp({ quality: 96 }).toBuffer();
+    const path = await uploadBufferToStorage(supabase, webp, storagePath, "image/webp");
+    await record(attempt, "selection", passed ? "passed" : "review",
+      passed ? undefined : "Automatic recovery exhausted. Hold for Studio review.",
+      passed ? undefined : buffer);
+    return { path, identityVerified: passed };
+  }
+
+  let attemptedHairRepair = false;
   // Every failed attempt is kept, not just the last: when retries run out the
   // better of them ships (see pickBestCandidate), instead of whichever happened
   // to be generated last -- a retry is not guaranteed to look more like the child.
-  const candidates: { buffer: Buffer; structuralFail: boolean }[] = [];
+  const candidates: { buffer: Buffer; structuralFail: boolean; attempt: number }[] = [];
   for (let attempt = 1; attempt <= MAX_SWAP_ATTEMPTS; attempt++) {
-    const buffer = await fillInHeroIdentity(characterSheetUrl, approvedSceneUrl, heroGender, textSwap, sceneContext, usingCostumedSheet, groundTruthPortraitUrl, headSheetUrl);
+    let buffer: Buffer;
+    try {
+      buffer = await fillInHeroIdentity(characterSheetUrl, approvedSceneUrl, heroGender, textSwap, sceneContext, usingCostumedSheet, groundTruthPortraitUrl, headSheetUrl, selectedHead, selection?.hairContext, photoBun);
+    } catch (error) {
+      await record(attempt, "scene", "error", "Scene generation did not return an image.");
+      if (!qualityEnabled || (attempt === MAX_SWAP_ATTEMPTS && !candidates.length) ||
+        (error instanceof GeminiNoImageError && error.finishReason === "IMAGE_SAFETY")) throw error;
+      continue;
+    }
     if (logCtx) {
       await logGeminiCall(supabase, {
         callType: logCtx.kind === "cover" ? "order_fillin_cover" : "order_fillin_page",
         storyId: logCtx.storyId, pageId: logCtx.pageId, orderId: logCtx.orderId,
       });
     }
-    const cand = { buffer, structuralFail: false };
+    const cand = { buffer, structuralFail: false, attempt };
     candidates.push(cand);
+    const hairVerdict = qualityEnabled ? await checkHair(buffer) : null;
+    if (hairVerdict) await record(attempt, "hair", hairVerdict.result, hairVerdict.reason, buffer, hairVerdict.head);
     const { isMatch, reason } = await judgeIdentityMatch(characterSheetUrl, buffer, groundTruthPortraitUrl, headSheetUrl);
     if (logCtx) {
       await logGeminiCall(supabase, {
@@ -579,6 +672,7 @@ async function generateOrderScene(
       });
     }
     if (!isMatch) {
+      await record(attempt, "identity", "retry", reason, buffer);
       console.warn(`[order-scene] attempt ${attempt}/${MAX_SWAP_ATTEMPTS} failed identity judge: ${reason}`);
       continue;
     }
@@ -592,6 +686,7 @@ async function generateOrderScene(
         });
       }
       if (!wardrobeMatches) {
+        await record(attempt, "wardrobe", "retry", wardrobeReason, buffer);
         console.warn(`[order-scene] attempt ${attempt}/${MAX_SWAP_ATTEMPTS} failed wardrobe judge: ${wardrobeReason}`);
         cand.structuralFail = true;
         continue;
@@ -608,6 +703,7 @@ async function generateOrderScene(
       });
     }
     if (!isPreserved) {
+      await record(attempt, "scene preservation", "retry", preserveReason, buffer);
       console.warn(`[order-scene] attempt ${attempt}/${MAX_SWAP_ATTEMPTS} failed scene-preservation judge: ${preserveReason}`);
       cand.structuralFail = true;
       continue;
@@ -621,6 +717,7 @@ async function generateOrderScene(
       });
     }
     if (!isSingle) {
+      await record(attempt, "duplicate hero", "retry", dupeReason, buffer);
       console.warn(`[order-scene] attempt ${attempt}/${MAX_SWAP_ATTEMPTS} failed single-hero judge: ${dupeReason}`);
       cand.structuralFail = true;
       continue;
@@ -637,6 +734,7 @@ async function generateOrderScene(
       });
     }
     if (!isSound) {
+      await record(attempt, "anatomy", "retry", anatomyReason, buffer);
       console.warn(`[order-scene] attempt ${attempt}/${MAX_SWAP_ATTEMPTS} failed anatomy judge: ${anatomyReason}`);
       cand.structuralFail = true;
       continue;
@@ -651,10 +749,49 @@ async function generateOrderScene(
         });
       }
       if (!isClear) {
+        await record(attempt, "text zone", "retry", zoneReason, buffer);
         console.warn(`[order-scene] attempt ${attempt}/${MAX_SWAP_ATTEMPTS} failed text-zone judge: ${zoneReason}`);
         cand.structuralFail = true;
         continue;
       }
+    }
+
+    if (hairVerdict) {
+      if (hairVerdict.result === "pass") {
+        return saveQualityCandidate(buffer, attempt, true);
+      }
+      if (hairVerdict.result === "mismatch" && !attemptedHairRepair) {
+        attemptedHairRepair = true;
+        const repaired = await refineHeroFace({
+          fillInBuffer: buffer,
+          portraitUrl: groundTruthPortraitUrl ?? headSheetUrl,
+          headSheetUrl,
+          hairRepair: { reference: selectedHead, context: selection?.hairContext, reason: hairVerdict.reason, photoBun },
+          onGeminiCall: (kind) => log(kind === "detect"
+            ? (logCtx?.kind === "cover" ? "order_face_detect_cover" : "order_face_detect_page")
+            : (logCtx?.kind === "cover" ? "order_face_refine_cover" : "order_face_refine_page")),
+          onAttempt: async (edit) => {
+            await record(attempt, "repair input", "captured", undefined, undefined, edit.before);
+            await record(attempt, "repair candidate", edit.accepted ? "geometry passed" : "rejected", edit.reason, undefined, edit.candidate);
+          },
+        });
+        if (repaired !== buffer) {
+          const checked = await checkHair(repaired);
+          const identity = checked.result === "pass"
+            ? await judgeIdentityMatch(characterSheetUrl, repaired, groundTruthPortraitUrl, headSheetUrl)
+            : null;
+          if (identity) await log(logCtx?.kind === "cover" ? "order_judge_cover" : "order_judge_page");
+          const passed = checked.result === "pass" && identity?.isMatch;
+          await record(attempt, "repair verification", passed ? "passed" : "retry",
+            identity && !identity.isMatch ? identity.reason : checked.reason, repaired, checked.head);
+          if (passed) {
+            return saveQualityCandidate(repaired, attempt, true);
+          }
+        } else {
+          await record(attempt, "repair", "retry", "No safe repair was available.");
+        }
+      }
+      continue;
     }
 
     const refinedBuffer = await refineHeroFace({
@@ -678,6 +815,9 @@ async function generateOrderScene(
   // (don't block the pipeline) but flag it unverified so admins can see and
   // retry manually.
   const best = await pickBestCandidate(supabase, candidates, characterSheetUrl, groundTruthPortraitUrl, headSheetUrl, logCtx);
+  if (qualityEnabled) {
+    return saveQualityCandidate(best, candidates.find((candidate) => candidate.buffer === best)?.attempt ?? 0, false);
+  }
   const refinedBest = await refineHeroFace({
     fillInBuffer: best,
     portraitUrl: groundTruthPortraitUrl,
@@ -749,7 +889,7 @@ async function getOrCreateHeadSheet(
     if (!order?.character_id) return null;
     const { data: ch, error } = await supabase
       .from("characters")
-      .select("head_sheet_url, cartoon_image_url")
+      .select("head_sheet_url, cartoon_image_url, photo_bun_visible")
       .eq("id", order.character_id)
       .single();
     if (error || !ch) return null;
@@ -764,7 +904,7 @@ async function getOrCreateHeadSheet(
     let lastError: unknown;
     for (let attempt = 1; attempt <= MAX_SAFETY_ATTEMPTS; attempt++) {
       try {
-        buffer = await generateHeadSheetBuffer(portraitUrl);
+        buffer = await generateHeadSheetBuffer(portraitUrl, generationQualityEnabled() ? ch.photo_bun_visible ?? null : undefined);
         break;
       } catch (err) {
         lastError = err;
@@ -803,7 +943,8 @@ async function getOrCreateCostumedSheet(
   // character.cartoon_image_url -- see fillInHeroIdentity's comment on
   // groundTruthPortraitUrl. Keeps the costume edit from quietly drifting the
   // face along with the clothing.
-  groundTruthPortraitPath?: string | null
+  groundTruthPortraitPath?: string | null,
+  sourceBun?: boolean | null,
 ): Promise<string | null> {
   if (existingCostumedSheetPath) return existingCostumedSheetPath;
   if (!costumeDescription?.trim()) return null;
@@ -815,7 +956,7 @@ async function getOrCreateCostumedSheet(
     ]);
     let lastBuffer: Buffer | null = null;
     for (let attempt = 1; attempt <= COSTUME_SHEET_ATTEMPTS; attempt++) {
-      const buffer = await generateCostumedSheetBuffer(neutralSheetUrl, costumeDescription, heroGender, groundTruthPortraitUrl);
+      const buffer = await generateCostumedSheetBuffer(neutralSheetUrl, costumeDescription, heroGender, groundTruthPortraitUrl, generationQualityEnabled() ? sourceBun ?? null : undefined);
       await logGeminiCall(supabase, { callType: "costumed_sheet_generate", orderId });
       lastBuffer = buffer;
       const { isMatch, reason } = await judgeIdentityMatch(neutralSheetUrl, buffer, groundTruthPortraitUrl);
@@ -847,6 +988,9 @@ async function getOrCreateCostumedSheet(
 
 export async function startPageGeneration(orderId: string, resume = false) {
   const supabase = createServerClient();
+  if (generationQualityEnabled()) {
+    await pruneGenerationHistory(supabase).catch(() => console.warn("[generation-history] Cleanup failed"));
+  }
 
   type StoryPage = {
     id: string;
@@ -864,7 +1008,7 @@ export async function startPageGeneration(orderId: string, resume = false) {
     child_age: number | null;
     cover_image_url: string | null;
     costumed_sheet_url: string | null;
-    characters: { sheet_url: string | null; cartoon_image_url: string | null } | null;
+    characters: { sheet_url: string | null; cartoon_image_url: string | null; photo_bun_visible?: boolean | null } | null;
     stories: {
       id: string;
       layout_type: "overlay_bottom" | "split_image_left" | "split_image_right" | "spread_left" | "spread_right" | "spread_left_clean" | "spread_right_clean";
@@ -882,7 +1026,7 @@ export async function startPageGeneration(orderId: string, resume = false) {
     .from("orders")
     .select(`
       id, hero_name, gender, child_age, costumed_sheet_url, cover_image_url,
-      characters ( sheet_url, cartoon_image_url ),
+      characters ( sheet_url, cartoon_image_url, photo_bun_visible ),
       stories (
         id, layout_type, generation_style, text_style, cover_image_url, cover_swap_template_url,
         hero_costume_description_boy, hero_costume_description_girl,
@@ -912,7 +1056,7 @@ export async function startPageGeneration(orderId: string, resume = false) {
     ? story?.hero_costume_description_girl
     : story?.hero_costume_description_boy;
   const costumedSheetPath = character.sheet_url
-    ? await getOrCreateCostumedSheet(supabase, orderId, order.costumed_sheet_url, character.sheet_url, costumeDescription, heroGender, character.cartoon_image_url)
+    ? await getOrCreateCostumedSheet(supabase, orderId, order.costumed_sheet_url, character.sheet_url, costumeDescription, heroGender, character.cartoon_image_url, character.photo_bun_visible)
     : null;
   const characterSheetPathForSwap = costumedSheetPath ?? characterImagePath;
   const headSheetPath = await getOrCreateHeadSheet(supabase, orderId);
@@ -1001,6 +1145,8 @@ export async function startPageGeneration(orderId: string, resume = false) {
         spreadSceneDir(story?.layout_type) ?? undefined,
         character.cartoon_image_url,
         headSheetPath,
+        page.page_number,
+        character.photo_bun_visible,
       );
 
       await supabase.from("order_pages").update({
@@ -1009,6 +1155,7 @@ export async function startPageGeneration(orderId: string, resume = false) {
         generation_status: "done",
         error_message: null,
         identity_verified: identityVerified,
+        ...(generationQualityEnabled() ? { generation_quality: identityVerified ? "passed" : "review" } : {}),
       }).eq("id", orderPage.id);
 
       generatedResults.push({ orderPageId: orderPage.id, imagePath, storyPageText: page.text, verticalAlign: page.vertical_align ?? "bottom" });
@@ -1037,6 +1184,10 @@ export async function startPageGeneration(orderId: string, resume = false) {
   const storyCoverPath = coverVariantUrl ?? story?.cover_swap_template_url ?? story?.cover_image_url;
 
   if (storyCoverPath && !(resume && order.cover_image_url)) {
+    if (generationQualityEnabled()) {
+      const { error } = await supabase.from("orders").update({ cover_quality: "pending" }).eq("id", orderId);
+      if (error) throw error;
+    }
     try {
       const { path: coverPath, identityVerified } = await generateOrderScene(
         supabase,
@@ -1051,13 +1202,26 @@ export async function startPageGeneration(orderId: string, resume = false) {
         undefined,
         character.cartoon_image_url,
         headSheetPath,
+        null,
+        character.photo_bun_visible,
       );
-      await supabase.from("orders").update({ cover_image_url: coverPath }).eq("id", orderId);
+      const saved = await supabase.from("orders").update({ cover_image_url: coverPath, ...(generationQualityEnabled() ? { cover_quality: identityVerified ? "passed" : "review" } : {}) }).eq("id", orderId);
+      if (saved.error) throw new Error(saved.error.message);
       if (!identityVerified) console.warn(`[order/cover] Cover identity unverified after retries — order ${orderId}`);
     } catch (err) {
       console.error("[order/cover] Cover generation failed:", err);
-      // Non-fatal — PDF falls back to story cover_image_url
+      if (generationQualityEnabled()) {
+        const { error } = await supabase.from("orders").update({ cover_quality: "review" }).eq("id", orderId);
+        if (error) throw error;
+      }
+      // For legacy orders the PDF can fall back to the display cover.
     }
+  } else if (!storyCoverPath && generationQualityEnabled()) {
+    const { error } = await supabase.from("orders").update({ cover_quality: "review" }).eq("id", orderId);
+    if (error) throw error;
+    await createGenerationHistory(supabase, orderId, null)({
+      stage: "template", outcome: "review", attempt: 0, reason: "The story has no cover template.",
+    });
   }
 
   // ── Step 3: Composite hero name text onto each page (overlay_bottom only) ───
@@ -1104,6 +1268,15 @@ export async function startPageGeneration(orderId: string, resume = false) {
   revalidatePath("/orders");
 }
 
+async function invalidatePdfForArtworkChange(supabase: ReturnType<typeof createServerClient>, orderId: string, cover = false) {
+  const { data, error } = await supabase.from("orders")
+    .update({ pdf_url: null, pdf_page_count: null, ...(cover ? { cover_quality: "pending" } : {}) })
+    .eq("id", orderId).is("gelato_order_id", null)
+    .in("status", ["paid", "generating", "preview_ready", "pdf_ready"])
+    .select("id").maybeSingle();
+  if (error || !data) throw new Error("This order cannot be regenerated after submission to print.");
+}
+
 export async function generateSinglePage(orderId: string, pageNumber: number) {
   const supabase = createServerClient();
 
@@ -1114,7 +1287,7 @@ export async function generateSinglePage(orderId: string, pageNumber: number) {
     child_age: number | null;
     costumed_sheet_url: string | null;
     story_id: string;
-    characters: { sheet_url: string | null; cartoon_image_url: string | null } | null;
+    characters: { sheet_url: string | null; cartoon_image_url: string | null; photo_bun_visible?: boolean | null } | null;
     stories: {
       layout_type: "overlay_bottom" | "split_image_left" | "split_image_right" | "spread_left" | "spread_right" | "spread_left_clean" | "spread_right_clean";
       generation_style: string | null;
@@ -1129,7 +1302,7 @@ export async function generateSinglePage(orderId: string, pageNumber: number) {
     .from("orders")
     .select(`
       id, hero_name, gender, child_age, costumed_sheet_url, story_id,
-      characters ( sheet_url, cartoon_image_url ),
+      characters ( sheet_url, cartoon_image_url, photo_bun_visible ),
       stories (
         layout_type, generation_style, text_style,
         hero_costume_description_boy, hero_costume_description_girl,
@@ -1163,7 +1336,7 @@ export async function generateSinglePage(orderId: string, pageNumber: number) {
     ? order.stories?.hero_costume_description_girl
     : order.stories?.hero_costume_description_boy;
   const costumedSheetPath = order.characters?.sheet_url
-    ? await getOrCreateCostumedSheet(supabase, orderId, order.costumed_sheet_url, order.characters.sheet_url, costumeDescription, heroGender, order.characters.cartoon_image_url)
+    ? await getOrCreateCostumedSheet(supabase, orderId, order.costumed_sheet_url, order.characters.sheet_url, costumeDescription, heroGender, order.characters.cartoon_image_url, order.characters.photo_bun_visible)
     : null;
   const characterSheetPathForSwap = costumedSheetPath ?? characterImagePath;
   const headSheetPath = await getOrCreateHeadSheet(supabase, orderId);
@@ -1177,7 +1350,12 @@ export async function generateSinglePage(orderId: string, pageNumber: number) {
 
   if (!orderPage) throw new Error(`Order page ${pageNumber} record not found`);
 
-  await supabase.from("order_pages").update({ generation_status: "processing", error_message: null }).eq("id", orderPage.id);
+  if (generationQualityEnabled()) await invalidatePdfForArtworkChange(supabase, orderId);
+  const started = await supabase.from("order_pages").update({
+    generation_status: "processing", error_message: null,
+    ...(generationQualityEnabled() ? { generation_quality: "pending" } : {}),
+  }).eq("id", orderPage.id);
+  if (started.error) throw new Error(started.error.message);
 
   try {
     const sceneContext = storyPage.scene_prompt?.trim()
@@ -1197,6 +1375,8 @@ export async function generateSinglePage(orderId: string, pageNumber: number) {
       spreadSceneDir(order.stories?.layout_type) ?? undefined,
       order.characters?.cartoon_image_url,
       headSheetPath,
+      pageNumber,
+      order.characters?.photo_bun_visible,
     );
 
     const isSplit = order.stories?.layout_type === "split_image_left" || order.stories?.layout_type === "split_image_right";
@@ -1220,6 +1400,7 @@ export async function generateSinglePage(orderId: string, pageNumber: number) {
       text_image_url: textImagePath,
       generation_status: "done",
       identity_verified: identityVerified,
+      ...(generationQualityEnabled() ? { generation_quality: identityVerified ? "passed" : "review" } : {}),
     }).eq("id", orderPage.id);
   } catch (err) {
     await supabase.from("order_pages").update({
@@ -1249,7 +1430,7 @@ export async function reverifyPageIdentity(orderId: string, pageNumber: number):
     .from("orders")
     .select(`
       story_id, costumed_sheet_url,
-      characters ( sheet_url, cartoon_image_url )
+      characters ( sheet_url, cartoon_image_url, photo_bun_visible )
     `)
     .eq("id", orderId)
     .single();
@@ -1259,19 +1440,22 @@ export async function reverifyPageIdentity(orderId: string, pageNumber: number):
   const order = rawOrder as unknown as {
     story_id: string;
     costumed_sheet_url: string | null;
-    characters: { sheet_url: string | null; cartoon_image_url: string | null } | null;
+    characters: { sheet_url: string | null; cartoon_image_url: string | null; photo_bun_visible?: boolean | null } | null;
   };
   const characterImagePath = order.characters?.sheet_url ?? order.characters?.cartoon_image_url;
   if (!characterImagePath) throw new Error("Character not generated yet");
 
   const { data: orderPage, error: pageError } = await supabase
     .from("order_pages")
-    .select("id, image_url")
+    .select("*")
     .eq("order_id", orderId)
     .eq("page_number", pageNumber)
     .single();
 
   if (pageError || !orderPage) throw new Error(`Order page ${pageNumber} not found`);
+  if ("generation_quality" in orderPage && orderPage.generation_quality) {
+    throw new Error("This page requires the full quality checks. Regenerate the page from Studio.");
+  }
   if (!orderPage.image_url) throw new Error(`Order page ${pageNumber} has no image yet`);
 
   const { data: storyPage } = await supabase
@@ -1315,7 +1499,7 @@ export async function reverifyPageIdentity(orderId: string, pageNumber: number):
   const verified = identityMatches && wardrobeMatches;
   const reason = !identityMatches ? identityReason : wardrobeMatches ? identityReason : `Wardrobe mismatch: ${wardrobeReason}`;
 
-  await supabase.from("order_pages").update({ identity_verified: verified }).eq("id", orderPage.id);
+  await supabase.from("order_pages").update({ identity_verified: verified }).eq("id", orderPage.id).eq("image_url", orderPage.image_url);
   revalidatePath(`/orders/${orderId}`);
 
   return { verified, reason };
@@ -1335,7 +1519,7 @@ export async function regenerateOrderCover(orderId: string) {
     child_age: number | null;
     costumed_sheet_url: string | null;
     story_id: string;
-    characters: { sheet_url: string | null; cartoon_image_url: string | null } | null;
+    characters: { sheet_url: string | null; cartoon_image_url: string | null; photo_bun_visible?: boolean | null } | null;
     stories: {
       cover_image_url: string | null;
       cover_swap_template_url: string | null;
@@ -1348,7 +1532,7 @@ export async function regenerateOrderCover(orderId: string) {
     .from("orders")
     .select(`
       id, hero_name, gender, child_age, costumed_sheet_url, story_id,
-      characters ( sheet_url, cartoon_image_url ),
+      characters ( sheet_url, cartoon_image_url, photo_bun_visible ),
       stories ( cover_image_url, cover_swap_template_url, hero_costume_description_boy, hero_costume_description_girl )
     `)
     .eq("id", orderId)
@@ -1367,7 +1551,7 @@ export async function regenerateOrderCover(orderId: string) {
     ? order.stories?.hero_costume_description_girl
     : order.stories?.hero_costume_description_boy;
   const costumedSheetPath = order.characters?.sheet_url
-    ? await getOrCreateCostumedSheet(supabase, orderId, order.costumed_sheet_url, order.characters.sheet_url, costumeDescription, heroGender, order.characters.cartoon_image_url)
+    ? await getOrCreateCostumedSheet(supabase, orderId, order.costumed_sheet_url, order.characters.sheet_url, costumeDescription, heroGender, order.characters.cartoon_image_url, order.characters.photo_bun_visible)
     : null;
   const characterSheetPathForSwap = costumedSheetPath ?? characterImagePath;
   const headSheetPath = await getOrCreateHeadSheet(supabase, orderId);
@@ -1381,22 +1565,33 @@ export async function regenerateOrderCover(orderId: string) {
   const storyCoverPath = coverVariant?.image_url ?? order.stories?.cover_swap_template_url ?? order.stories?.cover_image_url;
   if (!storyCoverPath) throw new Error("Story has no template cover to personalize");
 
-  const { path: coverPath, identityVerified } = await generateOrderScene(
-    supabase,
-    characterSheetPathForSwap,
-    storyCoverPath,
-    heroGender,
-    `order-covers/${orderId}/cover-${Date.now()}.webp`,
-    { placeholder: "{{hero_name}}", replacement: order.hero_name },
-    undefined,
-    !!costumedSheetPath,
-    { orderId, storyId: order.story_id, kind: "cover" },
-    undefined,
-    order.characters?.cartoon_image_url,
-    headSheetPath,
-  );
-  await supabase.from("orders").update({ cover_image_url: coverPath }).eq("id", orderId);
-  if (!identityVerified) console.warn(`[order/cover] Cover identity unverified after retries — order ${orderId}`);
+  if (generationQualityEnabled()) await invalidatePdfForArtworkChange(supabase, orderId, true);
+  try {
+    const { path: coverPath, identityVerified } = await generateOrderScene(
+      supabase,
+      characterSheetPathForSwap,
+      storyCoverPath,
+      heroGender,
+      `order-covers/${orderId}/cover-${Date.now()}.webp`,
+      { placeholder: "{{hero_name}}", replacement: order.hero_name },
+      undefined,
+      !!costumedSheetPath,
+      { orderId, storyId: order.story_id, kind: "cover" },
+      undefined,
+      order.characters?.cartoon_image_url,
+      headSheetPath,
+      null,
+      order.characters?.photo_bun_visible,
+    );
+    const saved = await supabase.from("orders").update({ cover_image_url: coverPath, ...(generationQualityEnabled() ? { cover_quality: identityVerified ? "passed" : "review" } : {}) }).eq("id", orderId);
+    if (saved.error) throw new Error(saved.error.message);
+    if (!identityVerified) console.warn(`[order/cover] Cover identity unverified after retries — order ${orderId}`);
+  } catch (error) {
+    if (generationQualityEnabled()) {
+      await supabase.from("orders").update({ cover_quality: "review" }).eq("id", orderId);
+    }
+    throw error;
+  }
 
   revalidatePath(`/orders/${orderId}`);
 }
@@ -1446,7 +1641,7 @@ export async function generateOrderPdf(orderId: string, includeReview = false): 
   const { data: rawOrder, error } = await supabase
     .from("orders")
     .select(`
-      id, hero_name, gender, cover_image_url, status,
+      id, hero_name, gender, cover_image_url, cover_quality, status,
       characters ( source_image_url, cartoon_image_url, sheet_url ),
       stories (
         id, title, layout_type, cover_layout, text_style, text_panel_bg,
@@ -1477,6 +1672,7 @@ export async function generateOrderPdf(orderId: string, includeReview = false): 
     generation_status: string;
   }[] = order.order_pages ?? [];
   if (!includeReview) {
+    if (order.cover_quality === "pending") throw new Error("Cover generation is in progress.");
     if (!["paid", "generating", "preview_ready", "pdf_ready"].includes(order.status)) {
       throw new Error("This order is not eligible for a final PDF");
     }

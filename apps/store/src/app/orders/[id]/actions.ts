@@ -1,5 +1,7 @@
 "use server";
 
+import { sourcePhotoHairPrompt, type SourcePhotoBun } from "@kitabee/core";
+
 import { personalizeText } from "@/lib/personalize";
 import { createServerClient } from "@/lib/supabase/server";
 import { signAsset, signAssets } from "@/lib/supabase/assets";
@@ -98,6 +100,7 @@ async function fillInHeroIdentity(
   // face is only ~10% of panel height, too small to copy faithfully at any
   // angle. See generateHeadSheetBuffer. Mirrors apps/studio.
   headSheetUrl?: string | null,
+  photoBun?: SourcePhotoBun,
 ): Promise<Buffer> {
   const model = getGemini().getGenerativeModel({
     model: NANO_BANANA_2_MODEL,
@@ -165,6 +168,8 @@ async function fillInHeroIdentity(
     `\n\nPerform a strict-likeness fill-in of the blank silhouette only. Preserve every other pixel of the scene image exactly.`
   );
 
+  const hairRule = sourcePhotoHairPrompt(photoBun);
+  if (hairRule) parts.push(hairRule);
   const result = await model.generateContent(parts);
   return extractImageBuffer(result.response);
 }
@@ -444,13 +449,15 @@ async function generateScene(
   // comment. Covers and non-spread pages skip the extra judge call entirely.
   textZoneSceneDir?: "left" | "right",
   // Signed URL of characters.head_sheet_url -- see generateHeadSheetBuffer.
-  headSheetUrl?: string | null
+  headSheetUrl?: string | null,
+  sourceBun?: boolean | null,
 ): Promise<{ path: string; identityVerified: boolean }> {
   // Keep every attempt so the closest likeness ships if retries run out
   // (mirrors apps/studio's pickBestCandidate).
+  const photoBun = process.env.ORDER_GENERATION_QUALITY === "on" ? sourceBun ?? null : undefined;
   const candidates: { buffer: Buffer; structuralFail: boolean }[] = [];
   for (let attempt = 1; attempt <= MAX_SWAP_ATTEMPTS; attempt++) {
-    const buffer = await fillInHeroIdentity(characterImageUrl, cartoonHeadshotUrl, approvedSceneUrl, heroGender, sceneContext, usingCostumedSheet, headSheetUrl);
+    const buffer = await fillInHeroIdentity(characterImageUrl, cartoonHeadshotUrl, approvedSceneUrl, heroGender, sceneContext, usingCostumedSheet, headSheetUrl, photoBun);
     if (logCtx) await logGeminiCall(supabase, { callType: "order_fillin_page", storyId: logCtx.storyId, pageId: logCtx.pageId, orderId: logCtx.orderId });
     const cand = { buffer, structuralFail: false };
     candidates.push(cand);
@@ -508,6 +515,25 @@ async function generateScene(
         continue;
       }
     }
+    if (photoBun !== undefined) {
+      if (photoBun !== true) {
+        const hairModel = getGemini().getGenerativeModel({
+          model: NANO_BANANA_2_MODEL,
+          generationConfig: { responseModalities: ["TEXT"] } as never,
+        });
+        const scaled = await sharp(buffer).resize({ width: 1600, withoutEnlargement: true }).webp().toBuffer();
+        const { response } = await hairModel.generateContent([
+          { inlineData: { data: scaled.toString("base64"), mimeType: "image/webp" } },
+          "Find the story’s main child. Is there a clearly visible, discrete rounded hair knot in the child's hair, worn high, low, or on either side? Return ABSENT only if you can verify the visible hairstyle is free of such a knot. Return PRESENT if one is visible, or UNCLEAR if you cannot verify. Return one word.",
+        ]);
+        if (logCtx) await logGeminiCall(supabase, { ...logCtx, callType: "order_hair_judge" });
+        if (response.text().trim().toUpperCase() !== "ABSENT") continue;
+      }
+      const webp = await sharp(buffer).webp({ quality: 94 }).toBuffer();
+      const { error } = await supabase.storage.from("assets").upload(storagePath, webp, { contentType: "image/webp", upsert: true });
+      if (error) throw new Error(`Upload failed: ${error.message}`);
+      return { path: storagePath, identityVerified: true };
+    }
     const refinedBuffer = await refineHeroFace({
       fillInBuffer: buffer,
       portraitUrl: cartoonHeadshotUrl,
@@ -524,6 +550,7 @@ async function generateScene(
   // Exhausted retries -- ship the closest likeness among the attempts anyway
   // (don't block the pipeline) but flag it unverified so admins can see and
   // retry manually.
+  if (photoBun !== undefined) throw new Error("We couldn't finish this preview. Please try again.");
   const best = await pickBestCandidate(supabase, candidates, characterImageUrl, cartoonHeadshotUrl, headSheetUrl, logCtx);
   const refinedBest = await refineHeroFace({
     fillInBuffer: best,
@@ -616,7 +643,7 @@ async function getOrCreateHeadSheet(
     if (!order?.character_id) return null;
     const { data: ch, error } = await supabase
       .from("characters")
-      .select("head_sheet_url, cartoon_image_url")
+      .select("*")
       .eq("id", order.character_id)
       .single();
     if (error || !ch) return null;
@@ -629,7 +656,7 @@ async function getOrCreateHeadSheet(
     let lastError: unknown;
     for (let attempt = 1; attempt <= MAX_SAFETY_ATTEMPTS; attempt++) {
       try {
-        buffer = await generateHeadSheetBuffer(portraitUrl);
+        buffer = await generateHeadSheetBuffer(portraitUrl, process.env.ORDER_GENERATION_QUALITY === "on" ? ch.photo_bun_visible ?? null : undefined);
         break;
       } catch (err) {
         lastError = err;
@@ -667,7 +694,8 @@ async function getOrCreateCostumedSheet(
   // character.cartoon_image_url -- see fillInHeroIdentity's comment on the
   // ORIGINAL PORTRAIT reference. Keeps the costume edit from quietly
   // drifting the face along with the clothing.
-  groundTruthPortraitPath?: string | null
+  groundTruthPortraitPath?: string | null,
+  sourceBun?: boolean | null,
 ): Promise<string | null> {
   if (existingCostumedSheetPath) return existingCostumedSheetPath;
   if (!costumeDescription?.trim()) return null;
@@ -679,7 +707,7 @@ async function getOrCreateCostumedSheet(
     ]);
     let lastBuffer: Buffer | null = null;
     for (let attempt = 1; attempt <= COSTUME_SHEET_ATTEMPTS; attempt++) {
-      const buffer = await generateCostumedSheetBuffer(neutralSheetUrl, costumeDescription, heroGender, groundTruthPortraitUrl);
+      const buffer = await generateCostumedSheetBuffer(neutralSheetUrl, costumeDescription, heroGender, groundTruthPortraitUrl, process.env.ORDER_GENERATION_QUALITY === "on" ? sourceBun ?? null : undefined);
       await logGeminiCall(supabase, { callType: "costumed_sheet_generate", orderId });
       lastBuffer = buffer;
       const { isMatch, reason } = await judgeIdentityMatch(neutralSheetUrl, buffer, groundTruthPortraitUrl);
@@ -722,7 +750,7 @@ export async function startPreviewGeneration(orderId: string) {
 
   const { data: character } = await supabase
     .from("characters")
-    .select("cartoon_image_url, sheet_url")
+    .select("*")
     .eq("id", order.character_id)
     .single();
 
@@ -816,7 +844,7 @@ export async function generatePreviewPage(orderId: string, pageNumber: number, r
 
   const { data: character } = await supabase
     .from("characters")
-    .select("cartoon_image_url, sheet_url")
+    .select("*")
     .eq("id", order.character_id)
     .single();
 
@@ -889,7 +917,7 @@ export async function generatePreviewPage(orderId: string, pageNumber: number, r
       ? story?.hero_costume_description_girl
       : story?.hero_costume_description_boy;
     const costumedSheetPath = character.sheet_url
-      ? await getOrCreateCostumedSheet(supabase, orderId, order.costumed_sheet_url, character.sheet_url, costumeDescription, heroGender, character.cartoon_image_url)
+      ? await getOrCreateCostumedSheet(supabase, orderId, order.costumed_sheet_url, character.sheet_url, costumeDescription, heroGender, character.cartoon_image_url, character.photo_bun_visible)
       : null;
     const { data: pageVariant } = await supabase
       .from("story_page_age_variants")
@@ -927,6 +955,7 @@ export async function generatePreviewPage(orderId: string, pageNumber: number, r
       { orderId, storyId: order.story_id, pageId: page.id },
       spreadSceneDir(story?.layout_type) ?? undefined,
       headSheetPath ? (signedInputs[headSheetPath] ?? null) : null,
+      character.photo_bun_visible,
     );
 
     const imageUrl = await signAsset(supabase, imagePath);

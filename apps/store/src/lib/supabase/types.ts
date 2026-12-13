@@ -117,6 +117,7 @@ export type Database = {
           cartoon_image_url: string | null;
           sheet_url: string | null;
           head_sheet_url: string | null;
+          photo_bun_visible?: boolean | null;
           hero_name: string;
           generation_status: "pending" | "processing" | "done" | "failed";
           replicate_job_id: string | null;

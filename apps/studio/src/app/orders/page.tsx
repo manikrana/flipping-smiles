@@ -19,6 +19,7 @@ type RawOrder = {
   updated_at: string;
   pdf_url: string | null;
   pdf_page_count: number | null;
+  cover_quality: string | null;
   contact_email: string | null;
   stripe_payment_intent_id: string | null;
   delivery_details_in_stripe: boolean;
@@ -81,6 +82,9 @@ function getQueueState(order: RawOrder, now: number) {
   if (order.status !== "pdf_ready") return { issues, readyForReview: false };
 
   const printIssues: string[] = [];
+  if (order.cover_quality && order.cover_quality !== "passed") {
+    printIssues.push("The cover needs quality review before printing.");
+  }
   if (!order.pdf_url) {
     printIssues.push("The final PDF is missing. Export it from the order.");
   } else if (order.pdf_page_count == null || !isGelatoInnerPageCountSupported(order.pdf_page_count)) {
@@ -138,7 +142,7 @@ export default async function OrdersPage() {
     .from("orders")
     .select(`
       id, hero_name, language, status, amount_usd, archived, created_at, updated_at,
-      pdf_url, pdf_page_count, contact_email, shipping_address,
+      pdf_url, pdf_page_count, cover_quality, contact_email, shipping_address,
       stripe_payment_intent_id, delivery_details_in_stripe, shipping_quote,
       stories ( id, title ), characters ( cartoon_image_url, sheet_url, generation_status, is_default ),
       order_pages ( generation_status, identity_verified ),
