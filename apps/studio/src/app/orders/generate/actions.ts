@@ -7,7 +7,7 @@ import { signAsset, signAssets, resolveStoragePath } from "@/lib/supabase/assets
 import { revalidatePath } from "next/cache";
 import { DEFAULT_TEXT_STYLE, type TextStyle } from "@/lib/supabase/types";
 import { compositeTextOntoImage, resolveFontPath } from "@/lib/composite";
-import { getGemini, NANO_BANANA_2_MODEL, urlToInlineData, extractImageBuffer, generateCostumedSheetBuffer, generateHeadSheetBuffer, GeminiNoImageError } from "@/lib/gemini";
+import { getGemini, NANO_BANANA_2_MODEL, urlToInlineData, extractImageBuffer, generateCostumedSheetBuffer, generateCheckedHeadSheet, GeminiNoImageError } from "@/lib/gemini";
 import { refineHeroFace } from "@/lib/faceRefine";
 import { logGeminiCall } from "@/lib/geminiLog";
 import sharp from "sharp";
@@ -936,23 +936,14 @@ async function getOrCreateHeadSheet(
     if (!opts.createIfMissing || !ch.cartoon_image_url) return null;
 
     const portraitUrl = await signAsset(supabase, ch.cartoon_image_url);
-    // Close-up child faces get intermittently blocked by Gemini's
-    // IMAGE_SAFETY classifier; retry only that.
-    const MAX_SAFETY_ATTEMPTS = 3;
-    let buffer: Buffer | null = null;
-    let lastError: unknown;
-    for (let attempt = 1; attempt <= MAX_SAFETY_ATTEMPTS; attempt++) {
-      try {
-        buffer = await generateHeadSheetBuffer(portraitUrl, generationQualityEnabled() ? ch.photo_bun_visible ?? null : undefined);
-        break;
-      } catch (err) {
-        lastError = err;
-        const isSafetyBlock = err instanceof GeminiNoImageError && err.finishReason === "IMAGE_SAFETY";
-        if (!isSafetyBlock || attempt === MAX_SAFETY_ATTEMPTS) break;
-      }
-    }
-    if (!buffer) throw lastError;
-    await logGeminiCall(supabase, { callType: "character_head_sheet", orderId });
+    // Generated, judged against the avatar (likeness, glasses, directions)
+    // and retried up to twice; safety blocks are retried inside.
+    const { buffer, verified, reason } = await generateCheckedHeadSheet(
+      portraitUrl,
+      generationQualityEnabled() ? ch.photo_bun_visible ?? null : undefined,
+      (kind) => logGeminiCall(supabase, { callType: kind === "sheet" ? "character_head_sheet" : "character_head_sheet_judge", orderId }),
+    );
+    if (!verified) console.warn(`[order/head-sheet] keeping unverified head sheet for order ${orderId}: ${reason}`);
     const path = `characters/${order.character_id}/head-sheet-${Date.now()}.png`;
     await uploadBufferToStorage(supabase, buffer, path, "image/png");
     await supabase.from("characters").update({ head_sheet_url: path }).eq("id", order.character_id);

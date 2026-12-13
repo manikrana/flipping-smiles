@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { CharacterRegenerateButton } from "./CharacterRegenerateButton";
 import { RegenerateSheetButton } from "./RegenerateSheetButton";
+import { RegenerateHeadViewsButton } from "./RegenerateHeadViewsButton";
 
 function Lightbox({ url, onClose }: { url: string; onClose: () => void }) {
   return (
@@ -80,6 +81,7 @@ export function CharacterPipeline({
           </div>
         )}
         {cartoonImageUrl && !isDefault && <RegenerateSheetButton orderId={orderId} hasSheet={!!sheetUrl} />}
+        {cartoonImageUrl && !isDefault && <RegenerateHeadViewsButton orderId={orderId} hasHeadViews={!!headSheetUrl} />}
         {sourceImageUrl && (
           <div className="ml-auto">
             <CharacterRegenerateButton

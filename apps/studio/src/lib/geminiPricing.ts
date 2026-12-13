@@ -41,6 +41,7 @@ export const GEMINI_CALL_COST_USD: Record<string, number> = {
   order_rank_judge_cover: 0.001,
   order_reverify_judge_page: 0.0004,
   costumed_sheet_judge: 0.0004,
+  character_head_sheet_judge: 0.0004,
   template_character_count_judge: 0.0004,
   // Image-generation calls.
   // 4K output (2520 image tokens at $60/M). Store preview fill-ins stay at 1K.

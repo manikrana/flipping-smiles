@@ -637,6 +637,27 @@ export function OrderBookPreview({ orderId, heroName, gender, orderStatus, stand
 
   const failedPages = orderPages.filter((p) => p.generation_status === "failed");
   const unverifiedPages = orderPages.filter((p) => p.generation_status === "done" && p.identity_verified === false);
+  // Labels for the spread navigator: C = covers, story page numbers for story
+  // spreads, roman numerals for front matter, "End" for back matter. Spreads
+  // with a flagged or failed page are tinted so they're easy to find.
+  const spreadNav = (() => {
+    let front = 0;
+    const roman = ["i", "ii", "iii", "iv", "v", "vi"];
+    return spreads.map((sp) => {
+      const pages = [sp.left, sp.right].filter(Boolean) as SpreadPage[];
+      const story = pages.filter(isStoryPage);
+      const nums = [...new Set(story.map((pg) => pg.storyPage.page_number))];
+      const orderPgs = story.map((pg) => pg.orderPage).filter(Boolean) as OrderPageRow[];
+      const status = orderPgs.some((op) => op.generation_status === "failed") ? "failed"
+        : orderPgs.some((op) => op.generation_status === "done" && (op.identity_verified === false ||
+            (!!op.generation_quality && op.generation_quality !== "passed"))) ? "flagged" : "ok";
+      const label = sp.exterior ? "C"
+        : nums.length ? nums.join("·")
+        : pages.some((pg) => pg.kind === "end" || (pg.kind === "endpaper" && pg.position === "back")) ? "End"
+        : roman[front++] ?? "·";
+      return { label, status };
+    });
+  })();
   const generatingPages = orderPages.filter((p) => p.generation_status === "processing" || p.generation_status === "upscaling");
   const allDone = orderPages.length > 0 && generatingPages.length === 0;
   // A false verification flag now means either identity or the locked
@@ -753,14 +774,26 @@ export function OrderBookPreview({ orderId, heroName, gender, orderStatus, stand
               className="text-sm text-gray-500 hover:text-gray-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors">
               ← Prev
             </button>
-            <div className="flex gap-1.5 items-center">
-              {spreads.map((s, i) => (
-                <button key={i}
-                  onClick={() => { setSpreadIndex(i); const dp = s.exterior && s.right ? s.right : s.left; setActiveKey(pgKey(dp)); }}
-                  className={`rounded-full transition-all ${i === spreadIndex ? "w-5 h-2 bg-gray-800" : "w-2 h-2 bg-gray-200 hover:bg-gray-400"}`}
-                  title={s.exterior ? "Covers" : `${pageLabel(s.left)}${s.right ? ` · ${pageLabel(s.right)}` : ""}`}
-                />
-              ))}
+            <div className="flex flex-wrap gap-1 items-center justify-center">
+              {spreads.map((s, i) => {
+                const nav = spreadNav[i];
+                const active = i === spreadIndex;
+                return (
+                  <button key={i}
+                    onClick={() => { setSpreadIndex(i); const dp = s.exterior && s.right ? s.right : s.left; setActiveKey(pgKey(dp)); }}
+                    className={`min-w-7 h-7 px-1.5 rounded-md text-xs font-semibold tabular-nums transition-colors border ${
+                      active ? "bg-gray-800 text-white border-gray-800"
+                        : nav.status === "failed" ? "bg-red-50 text-red-700 border-red-300 hover:bg-red-100"
+                        : nav.status === "flagged" ? "bg-amber-50 text-amber-700 border-amber-300 hover:bg-amber-100"
+                        : "bg-white text-gray-600 border-gray-200 hover:bg-gray-100"
+                    }`}
+                    title={`${s.exterior ? "Covers" : `${pageLabel(s.left)}${s.right ? ` · ${pageLabel(s.right)}` : ""}`}${
+                      nav.status === "flagged" ? " — needs review" : nav.status === "failed" ? " — failed" : ""}`}
+                  >
+                    {nav.label}
+                  </button>
+                );
+              })}
             </div>
             <button onClick={() => handleSpreadNav(1)} disabled={spreadIndex === spreads.length - 1}
               className="text-sm text-gray-500 hover:text-gray-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors">

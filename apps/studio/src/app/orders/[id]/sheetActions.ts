@@ -21,7 +21,7 @@
 import { revalidatePath } from "next/cache";
 import { createServerClient } from "@/lib/supabase/server";
 import { signAsset } from "@/lib/supabase/assets";
-import { generateCharacterSheetBuffer, generateHeadSheetBuffer, GeminiNoImageError } from "@/lib/gemini";
+import { generateCharacterSheetBuffer, generateCheckedHeadSheet, GeminiNoImageError } from "@/lib/gemini";
 import { logGeminiCall } from "@/lib/geminiLog";
 import { generationQualityEnabled } from "@/lib/generationQuality";
 
@@ -69,7 +69,8 @@ export async function regenerateCharacterSheets(orderId: string): Promise<{ ok: 
   // disagree with the new body sheet.
   const [body, head] = await Promise.allSettled([
     withSafetyRetry(() => generateCharacterSheetBuffer(avatarUrl, photoBun)),
-    withSafetyRetry(() => generateHeadSheetBuffer(avatarUrl, photoBun)),
+    generateCheckedHeadSheet(avatarUrl, photoBun, (kind) =>
+      logGeminiCall(supabase, { callType: kind === "sheet" ? "character_head_sheet" : "character_head_sheet_judge", orderId })),
   ]);
   if (body.status === "rejected") return { error: `Character sheet failed: ${(body.reason as Error)?.message ?? "unknown error"}` };
 
@@ -82,9 +83,8 @@ export async function regenerateCharacterSheets(orderId: string): Promise<{ ok: 
   let headSheetPath: string | null = null;
   if (head.status === "fulfilled") {
     headSheetPath = `characters/${character.id}/head-sheet-${stamp}.png`;
-    const { error: headErr } = await supabase.storage.from("assets").upload(headSheetPath, head.value, { contentType: "image/png", upsert: true });
+    const { error: headErr } = await supabase.storage.from("assets").upload(headSheetPath, head.value.buffer, { contentType: "image/png", upsert: true });
     if (headErr) headSheetPath = null;
-    else await logGeminiCall(supabase, { callType: "character_head_sheet", orderId });
   } else {
     console.warn("[regenerate-sheets] head turnaround failed, clearing it:", (head.reason as Error)?.message);
   }
@@ -100,4 +100,41 @@ export async function regenerateCharacterSheets(orderId: string): Promise<{ ok: 
 
   revalidatePath(`/orders/${orderId}`);
   return { ok: true };
+}
+
+// "Regenerate head views": remake ONLY the 6-panel head turnaround from the
+// current avatar, with the likeness/glasses/direction judge and up to two
+// retries. Body sheet, costume sheet and avatar are untouched. Pages already
+// made don't change until they're regenerated.
+export async function regenerateHeadViews(orderId: string): Promise<{ ok: true; verified: boolean; reason: string } | { error: string }> {
+  const supabase = createServerClient();
+  const { data: order } = await supabase.from("orders").select("id, character_id").eq("id", orderId).single();
+  if (!order?.character_id) return { error: "This order has no character." };
+  const { data: character } = await supabase
+    .from("characters")
+    .select("id, cartoon_image_url, is_default, photo_bun_visible")
+    .eq("id", order.character_id)
+    .single();
+  if (!character) return { error: "Character not found." };
+  if (!character.cartoon_image_url) return { error: "This character has no avatar yet." };
+  if (character.is_default) return { error: "This is a ready-made character shared by other orders; edit it under Default Characters instead." };
+
+  const photoBun = generationQualityEnabled() ? (character.photo_bun_visible ?? null) : undefined;
+  const avatarUrl = await signAsset(supabase, character.cartoon_image_url);
+  let result: Awaited<ReturnType<typeof generateCheckedHeadSheet>>;
+  try {
+    result = await generateCheckedHeadSheet(avatarUrl, photoBun, (kind) =>
+      logGeminiCall(supabase, { callType: kind === "sheet" ? "character_head_sheet" : "character_head_sheet_judge", orderId }));
+  } catch (err) {
+    return { error: `Head views failed: ${(err as Error)?.message ?? "unknown error"}` };
+  }
+
+  const path = `characters/${character.id}/head-sheet-${Date.now()}.png`;
+  const { error: upErr } = await supabase.storage.from("assets").upload(path, result.buffer, { contentType: "image/png", upsert: true });
+  if (upErr) return { error: `Upload failed: ${upErr.message}` };
+  const { error: updErr } = await supabase.from("characters").update({ head_sheet_url: path }).eq("id", character.id);
+  if (updErr) return { error: `Saving the head views failed: ${updErr.message}` };
+
+  revalidatePath(`/orders/${orderId}`);
+  return { ok: true, verified: result.verified, reason: result.reason };
 }

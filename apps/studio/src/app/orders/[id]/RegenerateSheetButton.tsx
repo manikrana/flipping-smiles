@@ -14,7 +14,7 @@ export function RegenerateSheetButton({ orderId, hasSheet }: { orderId: string; 
       !confirm(
         "Regenerate the character sheet and head views from the current avatar?\n\n" +
           "The avatar stays the same. This order's costume sheet is rebuilt on the next page or cover generation. " +
-          "Pages already made don't change until you regenerate them. About $0.25 in Gemini calls.",
+          "Pages already made don't change until you regenerate them. About $0.25–0.50 in Gemini calls (head views are checked and retried up to twice).",
       )
     )
       return;
