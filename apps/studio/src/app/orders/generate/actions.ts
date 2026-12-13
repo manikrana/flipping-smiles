@@ -1,6 +1,6 @@
 "use server";
 
-import { sourcePhotoHairPrompt, type SourcePhotoBun } from "@kitabee/core";
+import { confirmSceneStretch, PRESERVE_SCENE_GEOMETRY, SCENE_STRETCH_CHECK, spreadAspectRatioIssue, sourcePhotoHairPrompt, type SourcePhotoBun } from "@kitabee/core";
 
 import { createServerClient } from "@/lib/supabase/server";
 import { signAsset, signAssets, resolveStoragePath } from "@/lib/supabase/assets";
@@ -159,6 +159,7 @@ async function fillInHeroIdentity(
   selectedHead?: Buffer | null,
   hairContext?: Buffer | null,
   photoBun?: SourcePhotoBun,
+  geometryFeedback?: string,
 ): Promise<Buffer> {
   const model = getGemini().getGenerativeModel({
     model: NANO_BANANA_2_MODEL,
@@ -212,7 +213,8 @@ async function fillInHeroIdentity(
     );
   }
 
-  parts.push(await urlToInlineData(approvedSceneUrl));
+  parts.push(await urlToInlineData(approvedSceneUrl), PRESERVE_SCENE_GEOMETRY);
+  if (geometryFeedback) parts.push(`Correct the previous geometry issue: ${geometryFeedback}`);
   if (!selectedHead && generationQualityEnabled()) parts.push(HAIR_CONSTRAINTS, sourcePhotoHairPrompt(photoBun));
   parts.push(
     `SCENE IMAGE: contains one character rendered as a blank, featureless, pure white silhouette (no face, hair, or clothing detail). ` +
@@ -373,8 +375,9 @@ function buildPreserveJudgeSystemPrompt(): string {
 
 async function judgeScenePreserved(
   approvedSceneUrl: string,
-  resultBuffer: Buffer
-): Promise<{ isPreserved: boolean; reason: string }> {
+  resultBuffer: Buffer,
+  onStretchCheck?: () => Promise<unknown>,
+): Promise<{ isPreserved: boolean; reason: string; stretch: string | null }> {
   const model = getGemini().getGenerativeModel({
     model: NANO_BANANA_2_MODEL,
     systemInstruction: buildPreserveJudgeSystemPrompt(),
@@ -387,16 +390,22 @@ async function judgeScenePreserved(
     { inlineData: { data: (await downscaleForJudge(resultBuffer)).toString("base64"), mimeType: "image/jpeg" } },
     `AFTER image above: the same scene with the silhouette filled in. The former silhouette is expected to change -- that's the fill-in. Every OTHER character should still be recognizably the same person in the same outfit; small rendering variance between generations (lighting, pose, minor proportions) is normal and not a violation.\n\n` +
       `Compare every OTHER character in the scene (not the one that was a blank silhouette) between the two images. Is any of them now a clearly DIFFERENT, recognizably different person, or wearing a substantively different outfit -- not just minor rendering variance?\n\n` +
+      `Inspect equivalent fixed background landmarks. ${SCENE_STRETCH_CHECK}\n\n` +
       `Respond in EXACTLY this format, nothing else:\n` +
-      `VERDICT: PRESERVED or CHANGED\n` +
+      `VERDICT: PRESERVED, CHANGED, or STRETCHED\n` +
       `REASON: <one short sentence>`,
   ];
 
   const result = await model.generateContent(parts);
   const text = result.response.text().trim();
-  const isPreserved = /VERDICT:\s*PRESERVED/i.test(text) && !/VERDICT:\s*CHANGED/i.test(text);
+  const stretch = await confirmSceneStretch(text, async (prompt) => {
+    await onStretchCheck?.();
+    return (await model.generateContent([...parts.slice(0, -1), prompt])).response.text();
+  });
+  const suspectedStretch = /^\s*VERDICT:[ \t]*STRETCHED[ \t]*$/im.test(text);
+  const isPreserved = !stretch && (suspectedStretch || /VERDICT:\s*PRESERVED/i.test(text)) && !/VERDICT:\s*CHANGED/i.test(text);
   const reason = text.match(/REASON:\s*(.+)/i)?.[1]?.trim() ?? text;
-  return { isPreserved, reason };
+  return { isPreserved, reason: stretch ?? reason, stretch };
 }
 
 // The fill-in prompt only describes ONE blank silhouette to replace, but a
@@ -458,8 +467,9 @@ function buildAnatomyJudgeSystemPrompt(): string {
 
 async function judgeHeroAnatomy(
   characterSheetUrl: string,
-  resultBuffer: Buffer
-): Promise<{ isSound: boolean; reason: string }> {
+  resultBuffer: Buffer,
+  onStretchCheck?: () => Promise<unknown>,
+): Promise<{ isSound: boolean; reason: string; stretch: string | null }> {
   const model = getGemini().getGenerativeModel({
     model: NANO_BANANA_2_MODEL,
     systemInstruction: buildAnatomyJudgeSystemPrompt(),
@@ -479,16 +489,22 @@ async function judgeHeroAnatomy(
       `- an extra or missing arm, leg, hand or foot that is not explained by occlusion\n` +
       `- a hand with clearly wrong fingers (fused, far too many), or limbs bending the wrong way\n` +
       `- body parts merged into each other or into furniture or objects\n\n` +
+      `Check for obvious deformation of the hero’s face or body against a comparable reference view. ${SCENE_STRETCH_CHECK}\n\n` +
       `Respond in EXACTLY this format, nothing else:\n` +
-      `VERDICT: SOUND or BROKEN\n` +
+      `VERDICT: SOUND, BROKEN, or STRETCHED\n` +
       `REASON: <one short sentence>`,
   ];
 
   const result = await model.generateContent(parts);
   const text = result.response.text().trim();
-  const isSound = /VERDICT:\s*SOUND/i.test(text) && !/VERDICT:\s*BROKEN/i.test(text);
+  const stretch = await confirmSceneStretch(text, async (prompt) => {
+    await onStretchCheck?.();
+    return (await model.generateContent([...parts.slice(0, -1), prompt])).response.text();
+  });
+  const suspectedStretch = /^\s*VERDICT:[ \t]*STRETCHED[ \t]*$/im.test(text);
+  const isSound = !stretch && (suspectedStretch || /VERDICT:\s*SOUND/i.test(text)) && !/VERDICT:\s*BROKEN/i.test(text);
   const reason = text.match(/REASON:\s*(.+)/i)?.[1]?.trim() ?? text;
-  return { isSound, reason };
+  return { isSound, reason: stretch ?? reason, stretch };
 }
 
 // Spread layouts (spread_left/right, clean or not) crop ONE shared wide
@@ -643,11 +659,16 @@ async function generateOrderScene(
   // Every failed attempt is kept, not just the last: when retries run out the
   // better of them ships (see pickBestCandidate), instead of whichever happened
   // to be generated last -- a retry is not guaranteed to look more like the child.
+  let geometryFeedback: string | undefined;
+  async function rejectGeometry(attempt: number, buffer: Buffer, reason: string) {
+    geometryFeedback = reason;
+    await record(attempt, "scene geometry", "retry", reason, buffer);
+  }
   const candidates: { buffer: Buffer; structuralFail: boolean; attempt: number }[] = [];
   for (let attempt = 1; attempt <= MAX_SWAP_ATTEMPTS; attempt++) {
     let buffer: Buffer;
     try {
-      buffer = await fillInHeroIdentity(characterSheetUrl, approvedSceneUrl, heroGender, textSwap, sceneContext, usingCostumedSheet, groundTruthPortraitUrl, headSheetUrl, selectedHead, selection?.hairContext, photoBun);
+      buffer = await fillInHeroIdentity(characterSheetUrl, approvedSceneUrl, heroGender, textSwap, sceneContext, usingCostumedSheet, groundTruthPortraitUrl, headSheetUrl, selectedHead, selection?.hairContext, photoBun, geometryFeedback);
     } catch (error) {
       await record(attempt, "scene", "error", "Scene generation did not return an image.");
       if (!qualityEnabled || (attempt === MAX_SWAP_ATTEMPTS && !candidates.length) ||
@@ -659,6 +680,13 @@ async function generateOrderScene(
         callType: logCtx.kind === "cover" ? "order_fillin_cover" : "order_fillin_page",
         storyId: logCtx.storyId, pageId: logCtx.pageId, orderId: logCtx.orderId,
       });
+    }
+    if (textZoneSceneDir) {
+      const issue = spreadAspectRatioIssue(await sharp(buffer).metadata());
+      if (issue) {
+        await rejectGeometry(attempt, buffer, issue);
+        continue;
+      }
     }
     const cand = { buffer, structuralFail: false, attempt };
     candidates.push(cand);
@@ -695,12 +723,17 @@ async function generateOrderScene(
 
     // Only spend the preserve/zone-check calls once identity already
     // passed -- no point checking a result we're rejecting anyway.
-    const { isPreserved, reason: preserveReason } = await judgeScenePreserved(approvedSceneUrl, buffer);
+    const { isPreserved, reason: preserveReason, stretch: sceneStretch } = await judgeScenePreserved(approvedSceneUrl, buffer, () => log("order_stretch_confirmation_judge"));
     if (logCtx) {
       await logGeminiCall(supabase, {
         callType: logCtx.kind === "cover" ? "order_preserve_judge_cover" : "order_preserve_judge_page",
         storyId: logCtx.storyId, pageId: logCtx.pageId, orderId: logCtx.orderId,
       });
+    }
+    if (sceneStretch) {
+      candidates.pop();
+      await rejectGeometry(attempt, buffer, sceneStretch);
+      continue;
     }
     if (!isPreserved) {
       await record(attempt, "scene preservation", "retry", preserveReason, buffer);
@@ -726,12 +759,17 @@ async function generateOrderScene(
     // Anatomy: runs after the duplicate check, before the (spread-only) zone
     // check. A broken body is a structural failure like the others: discard
     // this attempt and regenerate the scene.
-    const { isSound, reason: anatomyReason } = await judgeHeroAnatomy(characterSheetUrl, buffer);
+    const { isSound, reason: anatomyReason, stretch: heroStretch } = await judgeHeroAnatomy(characterSheetUrl, buffer, () => log("order_stretch_confirmation_judge"));
     if (logCtx) {
       await logGeminiCall(supabase, {
         callType: logCtx.kind === "cover" ? "order_anatomy_judge_cover" : "order_anatomy_judge_page",
         storyId: logCtx.storyId, pageId: logCtx.pageId, orderId: logCtx.orderId,
       });
+    }
+    if (heroStretch) {
+      candidates.pop();
+      await rejectGeometry(attempt, buffer, heroStretch);
+      continue;
     }
     if (!isSound) {
       await record(attempt, "anatomy", "retry", anatomyReason, buffer);
@@ -814,6 +852,7 @@ async function generateOrderScene(
   // Exhausted retries -- ship the closest likeness among the attempts anyway
   // (don't block the pipeline) but flag it unverified so admins can see and
   // retry manually.
+  if (!candidates.length) throw new Error("Scene geometry failed after the allowed retries.");
   const best = await pickBestCandidate(supabase, candidates, characterSheetUrl, groundTruthPortraitUrl, headSheetUrl, logCtx);
   if (qualityEnabled) {
     return saveQualityCandidate(best, candidates.find((candidate) => candidate.buffer === best)?.attempt ?? 0, false);
@@ -1429,7 +1468,7 @@ export async function reverifyPageIdentity(orderId: string, pageNumber: number):
   const { data: rawOrder, error } = await supabase
     .from("orders")
     .select(`
-      story_id, costumed_sheet_url,
+      story_id, costumed_sheet_url, stories(layout_type),
       characters ( sheet_url, cartoon_image_url, photo_bun_visible )
     `)
     .eq("id", orderId)
@@ -1439,6 +1478,7 @@ export async function reverifyPageIdentity(orderId: string, pageNumber: number):
 
   const order = rawOrder as unknown as {
     story_id: string;
+    stories: { layout_type: string | null } | null;
     costumed_sheet_url: string | null;
     characters: { sheet_url: string | null; cartoon_image_url: string | null; photo_bun_visible?: boolean | null } | null;
   };
@@ -1496,8 +1536,15 @@ export async function reverifyPageIdentity(orderId: string, pageNumber: number):
     });
   }
 
-  const verified = identityMatches && wardrobeMatches;
-  const reason = !identityMatches ? identityReason : wardrobeMatches ? identityReason : `Wardrobe mismatch: ${wardrobeReason}`;
+  let stretch = spreadSceneDir(order.stories?.layout_type) ? spreadAspectRatioIssue(await sharp(buffer).metadata()) : null;
+  if (identityMatches && wardrobeMatches && !stretch) {
+    const log = (callType: "order_anatomy_judge_page" | "order_stretch_confirmation_judge") =>
+      logGeminiCall(supabase, { callType, storyId: order.story_id, pageId: storyPage?.id, orderId });
+    ({ stretch } = await judgeHeroAnatomy(characterSheetUrl, buffer, () => log("order_stretch_confirmation_judge")));
+    await log("order_anatomy_judge_page");
+  }
+  const verified = identityMatches && wardrobeMatches && !stretch;
+  const reason = stretch ?? (identityMatches && !wardrobeMatches ? `Wardrobe mismatch: ${wardrobeReason}` : identityReason);
 
   await supabase.from("order_pages").update({ identity_verified: verified }).eq("id", orderPage.id).eq("image_url", orderPage.image_url);
   revalidatePath(`/orders/${orderId}`);

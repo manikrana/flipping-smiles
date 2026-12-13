@@ -18,7 +18,10 @@ function loadSource(path, replacements, extraSource = "") {
 }
 
 const sharp = createRequire(resolve(__dirname, "../apps/studio/package.json"))("sharp");
-const core = loadSource("../../../packages/core/src/sourcePhotoHair.ts", {});
+const core = {
+  ...loadSource("../../../packages/core/src/sourcePhotoHair.ts", {}),
+  ...loadSource("../../../packages/core/src/sceneGeometry.ts", {}),
+};
 const fixture = () => sharp({
   create: { width: 240, height: 120, channels: 3, background: "lightblue" },
 }).webp().toBuffer();
@@ -38,6 +41,10 @@ function hairReply(comparison = "match", scene = "Ear exposed; hair swept back",
 
 async function runGeneration(options) {
   const image = await fixture();
+  const square = await sharp(image).resize(120, 120, { fit: "cover" }).webp().toBuffer();
+  const sceneImages = options.sceneWidths
+    ? await Promise.all(options.sceneWidths.map((width) => sharp(image).resize(width, 120).webp().toBuffer()))
+    : [];
   const events = [];
   const uploaded = [];
   const logged = [];
@@ -48,15 +55,21 @@ async function runGeneration(options) {
     NANO_BANANA_2_MODEL: "test-image-model",
     GeminiNoImageError: class extends Error {},
     urlToInlineData: async (url) => ({ inlineData: { data: image.toString("base64"), mimeType: "image/webp" }, url }),
-    extractImageBuffer: () => image,
+    extractImageBuffer: (response) => response.image,
     getGemini: () => ({
       getGenerativeModel: (config) => ({
         async generateContent(parts) {
           const prompt = parts.filter((part) => typeof part === "string").join(" ");
           let answer;
+          let outputImage;
           if (config.generationConfig.responseModalities.includes("IMAGE")) {
-            (config.generationConfig.imageConfig?.aspectRatio === "1:1" ? repairParts : genParts).push(parts);
-            answer = "";
+            const isRepair = config.generationConfig.imageConfig?.aspectRatio === "1:1";
+            (isRepair ? repairParts : genParts).push(parts);
+            outputImage = isRepair ? square : (sceneImages.shift() ?? image);
+          } else if (prompt.includes("Inspect the images independently")) {
+            answer = options.stretchConfirmed
+              ? "VERDICT: CONFIRMED\nEVIDENCE: Both eyes and the jaw are compressed vertically."
+              : "VERDICT: CLEAR\nEVIDENCE: The pose explains the apparent foreshortening.";
           } else if (prompt.includes("Find the blank white hero")) {
             answer = JSON.stringify({
               angle: "three-quarter-right", referenceBox: [560, 510, 880, 700],
@@ -75,16 +88,20 @@ async function runGeneration(options) {
               : '{"box_2d":[188,188,812,812],"broken":false,"reason":"Head remains attached"}';
           } else if (prompt.includes("VERDICT: MATCH or NO_MATCH")) {
             answer = "VERDICT: MATCH\nREASON: same child";
-          } else if (prompt.includes("VERDICT: PRESERVED or CHANGED")) {
+          } else if (prompt.includes("VERDICT: PRESERVED, CHANGED,")) {
             answer = "VERDICT: PRESERVED\nREASON: same scene";
           } else if (prompt.includes("VERDICT: SINGLE or DUPLICATE")) {
             answer = "VERDICT: SINGLE\nREASON: one child";
-          } else if (prompt.includes("VERDICT: SOUND or BROKEN")) {
-            answer = "VERDICT: SOUND\nREASON: sound";
+          } else if (prompt.includes("VERDICT: SOUND, BROKEN,")) {
+            answer = options.reportStretch && genParts.length === 1
+              ? "VERDICT: STRETCHED\nREASON: The eyes and jaw look compressed vertically."
+              : "VERDICT: SOUND\nREASON: sound";
+          } else if (prompt.includes("VERDICT: CLEAR or VIOLATION")) {
+            answer = "VERDICT: CLEAR\nREASON: text side is clear";
           } else {
             answer = "A";
           }
-          return { response: { text: () => answer } };
+          return { response: { text: () => answer, image: outputImage } };
         },
       }),
     }),
@@ -141,7 +158,7 @@ async function runGeneration(options) {
     "@/lib/generationHistory": history,
   }, "\nexport { generateOrderScene };");
   const result = await generateOrderScene(client, "body", "template", "girl", "final.webp", undefined,
-    undefined, true, { orderId: "test", kind: "page" }, undefined, "portrait", "turnaround", 2, options.sourcePhotoBun);
+    undefined, true, { orderId: "test", kind: "page" }, options.spread ? "right" : undefined, "portrait", "turnaround", 2, options.sourcePhotoBun);
   assert.equal(verdicts.length, 0);
   return { events, logged, uploaded, genParts, repairs: legacyRepairs + repairParts.length, result };
 }
@@ -323,4 +340,49 @@ test("the source-photo classifier accepts only a clear positive", async () => {
     if (previous === undefined) delete process.env.GOOGLE_GEMINI_API_KEY;
     else process.env.GOOGLE_GEMINI_API_KEY = previous;
   }
+});
+
+test("bad spread geometry retries before vision checks, while a near-ratio spread passes", async () => {
+  const result = await runGeneration({ spread: true, sceneWidths: [160, 214], hairVerdicts: [hairReply()] });
+  assert.equal(result.genParts.length, 2);
+  assert.equal(result.result.identityVerified, true);
+  assert.match(result.events.find(({ stage }) => stage === "scene geometry").reason, /160 × 120/);
+  assert.ok(result.genParts[1].some((part) => typeof part === "string" && part.includes("Correct the previous geometry issue")));
+  assert.equal(result.logged.filter((call) => call === "order_anatomy_judge_page").length, 1);
+});
+
+test("confirmed visible stretch retries, while normal perspective passes", async () => {
+  const confirmed = await runGeneration({ reportStretch: true, stretchConfirmed: true, hairVerdicts: [hairReply(), hairReply()] });
+  assert.equal(confirmed.genParts.length, 2);
+  assert.ok(confirmed.events.some(({ stage, reason }) => stage === "scene geometry" && reason.includes("jaw")));
+  const ambiguous = await runGeneration({ reportStretch: true, hairVerdicts: [hairReply()] });
+  assert.equal(ambiguous.genParts.length, 1);
+  assert.equal(ambiguous.result.identityVerified, true);
+});
+
+test("all rejected spread sizes prevent an image from being selected", async () => {
+  await assert.rejects(
+    runGeneration({ spread: true, sceneWidths: [160, 160], hairVerdicts: [] }),
+    /Scene geometry failed after the allowed retries/,
+  );
+});
+
+test("print spread preserves a round object crossing the seam", async () => {
+  const { renderSpreadScenePage } = loadSource("lib/layout.ts", {
+    "@kitabee/core": core,
+    "@/lib/patterns": {},
+    "@/lib/composite": {},
+    "@/lib/featuredBookTitle": {},
+  });
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="180" height="120"><rect width="180" height="120" fill="white"/><circle cx="90" cy="60" r="20" fill="black"/></svg>';
+  const url = `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`;
+  const halves = await Promise.all(["left", "right"].map((half) => renderSpreadScenePage(url, half, 90, 90)));
+  const { data: pixels, info } = await sharp({ create: { width: 180, height: 90, channels: 3, background: "white" } })
+    .composite(halves.map(({ buffer }, i) => ({ input: buffer, left: i * 90, top: 0 }))).raw().toBuffer({ resolveWithObject: true });
+  const dark = (x, y) => pixels[(y * 180 + x) * info.channels] < 128;
+  const width = Array.from({ length: 180 }, (_, x) => dark(x, 45)).filter(Boolean).length;
+  const height = Array.from({ length: 90 }, (_, y) => dark(90, y)).filter(Boolean).length;
+  assert.ok(Math.abs(width - height) <= 1, `circle measured ${width} × ${height}`);
+  assert.equal(width, 40);
+  assert.ok(dark(89, 45) && dark(90, 45), "joined images share the same seam");
 });

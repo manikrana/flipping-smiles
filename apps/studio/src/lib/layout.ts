@@ -741,6 +741,12 @@ export async function renderReviewDividerPage(title: string, width: number, heig
 // ── Spread scene page (spread_left / spread_right) ────────────────────────────
 // Crops the scene half from a 2:1 spread image. sceneDir = which half is the scene.
 
+function cropSpreadHalf(buf: Buffer, half: "left" | "right", width: number, height: number) {
+  return sharp(buf)
+    .resize(width * 2, height, { fit: "cover", position: "centre", kernel: "lanczos3" })
+    .extract({ left: half === "left" ? 0 : width, top: 0, width, height });
+}
+
 export async function renderSpreadScenePage(
   spreadUrl: string,
   sceneDir: "left" | "right",
@@ -748,14 +754,7 @@ export async function renderSpreadScenePage(
   height = PAGE_SIZE_PX,
 ): Promise<RenderedPage> {
   const buf = await fetchBuffer(spreadUrl);
-  const meta = await sharp(buf).metadata();
-  const fullW = meta.width ?? 5100;
-  const fullH = meta.height ?? 2550;
-  const halfW = Math.floor(fullW / 2);
-
-  const jpeg = await sharp(buf)
-    .extract({ left: sceneDir === "left" ? 0 : halfW, top: 0, width: halfW, height: fullH })
-    .resize(width, height, { fit: "fill", kernel: "lanczos3" })
+  const jpeg = await cropSpreadHalf(buf, sceneDir, width, height)
     .jpeg({ quality: 92 })
     .toBuffer();
   return { buffer: jpeg, width, height };
@@ -774,15 +773,7 @@ export async function renderSpreadTextPage(
   verticalAlign: "top" | "center" | "bottom" = "bottom",
 ): Promise<RenderedPage> {
   const buf = await fetchBuffer(spreadUrl);
-  const meta = await sharp(buf).metadata();
-  const fullW = meta.width ?? 5100;
-  const fullH = meta.height ?? 2550;
-  const halfW = Math.floor(fullW / 2);
-
-  // Crop the text half (opposite of scene)
-  const bleedBuf = await sharp(buf)
-    .extract({ left: sceneDir === "left" ? halfW : 0, top: 0, width: halfW, height: fullH })
-    .resize(width, height, { fit: "fill", kernel: "lanczos3" })
+  const bleedBuf = await cropSpreadHalf(buf, sceneDir === "left" ? "right" : "left", width, height)
     .blur(0.4)
     .toBuffer();
 

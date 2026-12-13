@@ -29,6 +29,7 @@ export type GeminiCallType =
   | "order_zone_judge_page"
   | "order_preserve_judge_page"
   | "order_dupe_judge_page"
+  | "order_stretch_confirmation_judge"
   | "order_anatomy_judge_page"
   | "order_fillin_cover"
   | "order_judge_cover"

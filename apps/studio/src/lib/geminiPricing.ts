@@ -34,6 +34,7 @@ export const GEMINI_CALL_COST_USD: Record<string, number> = {
   order_dupe_judge_page: 0.0004,
   order_dupe_judge_cover: 0.0004,
   // Full-resolution scene in, so a little more input than the other judges.
+  order_stretch_confirmation_judge: 0.0006,
   order_anatomy_judge_page: 0.0006,
   order_anatomy_judge_cover: 0.0006,
   order_rank_judge_page: 0.001,

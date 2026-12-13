@@ -1,3 +1,4 @@
+import { sceneAspectRatioIssue } from "@kitabee/core";
 import sharp from "sharp";
 import { getGemini, NANO_BANANA_2_MODEL, urlToInlineData, extractImageBuffer } from "@/lib/gemini";
 
@@ -135,7 +136,7 @@ async function checkRefinedHead(
     { inlineData: { data: afterCrop.toString("base64"), mimeType: "image/png" } },
     `AFTER (above): the same close-up after the child's face and hair were redrawn. Only the face and hair were supposed to change.\n\n` +
       `1. Give the box of the child's head in AFTER (all the hair, face and ears, not the neck).\n` +
-      `2. Is the AFTER image anatomically broken in a way BEFORE is not? Count it as broken if the head looks detached or floating, sits on its own separate neck or collar, the neck is missing or stretched, there is a second chin, collar, bow or neckline stacked under the head, or any body part appears twice. Ordinary differences in the face itself do not count.\n\n` +
+      `2. Is the AFTER image anatomically broken in a way BEFORE is not? Count it as broken if the head looks detached or floating, sits on its own separate neck or collar, the neck is missing or stretched, there is a second chin, collar, bow or neckline stacked under the head, any body part appears twice, or the face is obviously stretched or squashed compared to BEFORE. Ordinary stylization and mild proportion changes are fine.\n\n` +
       `Respond with ONLY this JSON and nothing else: {"box_2d": [ymin, xmin, ymax, xmax], "broken": true|false, "reason": "<one short sentence>"} ` +
       `using integers on a 0-1000 scale relative to AFTER's height (y) and width (x).`,
   ]);
@@ -210,8 +211,15 @@ export async function refineHeroFace(params: {
     for (let attempt = 1; attempt <= REFINE_ATTEMPTS; attempt++) {
       const result = await model.generateContent(parts);
       if (onGeminiCall) await onGeminiCall("refine");
-      const candidate = await sharp(extractImageBuffer(result.response))
-        .resize(1024, 1024, { fit: "fill", kernel: "lanczos3" })
+      const raw = extractImageBuffer(result.response);
+      const { width, height } = await sharp(raw).metadata();
+      const issue = sceneAspectRatioIssue(width, height, 1);
+      if (issue) {
+        console.warn(`[face-refine] attempt ${attempt} rejected: ${issue}`);
+        continue;
+      }
+      const candidate = await sharp(raw)
+        .resize(1024, 1024, { fit: "cover", kernel: "lanczos3" })
         .removeAlpha()
         .png()
         .toBuffer();
@@ -233,7 +241,7 @@ export async function refineHeroFace(params: {
     // Two separate passes on purpose: sharp applies removeAlpha after
     // joinChannel within one pipeline, which would strip the new mask band.
     const refinedRgb = await sharp(refinedRaw)
-      .resize(box.size, box.size, { fit: "fill", kernel: "lanczos3" })
+      .resize(box.size, box.size, { fit: "cover", kernel: "lanczos3" })
       .removeAlpha()
       .png()
       .toBuffer();
