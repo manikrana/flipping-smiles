@@ -1,5 +1,5 @@
 import { sendAdminFulfillmentEmail, sendCustomerBookEmail } from "@/lib/email";
-import { formatOrderDeliveryEstimate, formatShippingDateRange, type BookShippingQuote } from "@kitabee/core";
+import { formatOrderDeliveryEstimate, getOrderExpressUpgrade, type BookShippingQuote } from "@kitabee/core";
 import { createServerClient } from "@/lib/supabase/server";
 import type { AdminFulfillmentJobKind, FulfillmentJob } from "@/lib/supabase/types";
 import { getStripeDelivery } from "@/lib/stripeDelivery";
@@ -58,12 +58,12 @@ async function runJob(supabase: Client, job: FulfillmentJob) {
   const email = order.delivery_details_in_stripe
     ? (await getStripeDelivery(job.order_id, "email")).email : order.contact_email;
   if (!email) throw new Error("Order has no recipient");
-  const upgrade = job.kind === "pdf_email" ? order.shipping_quote?.holidayUpgrade : null;
+  const upgrade = job.kind === "pdf_email" ? getOrderExpressUpgrade(order.shipping_quote) : null;
   await sendCustomerBookEmail({
     to: email,
     heroName: order.hero_name,
     bookTitle: order.stories?.title.replaceAll("{{hero_name}}", () => order.hero_name) ?? "your book",
-    deliveryEstimate: upgrade ? formatShippingDateRange(upgrade) : formatOrderDeliveryEstimate(order.shipping_quote),
+    deliveryEstimate: upgrade ? upgrade.estimate : formatOrderDeliveryEstimate(order.shipping_quote),
     expressUpgrade: !!upgrade,
     orderId: job.order_id,
     kind: job.kind,

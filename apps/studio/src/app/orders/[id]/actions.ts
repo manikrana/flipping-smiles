@@ -4,8 +4,9 @@ import { createServerClient } from "@/lib/supabase/server";
 import { signAsset } from "@/lib/supabase/assets";
 import { submitToGelato, GELATO_MIN_PAGES, GELATO_MAX_PAGES } from "@/lib/gelato";
 import { revalidatePath } from "next/cache";
+import { cookies } from "next/headers";
 import {
-  chooseHolidayUpgrade, holidayUpgradeActive, isGelatoInnerPageCountSupported, quoteBookShipping, readHolidayUpgradeCap,
+  chooseHolidayUpgrade, holidayDeliveryWindow, holidayUpgradeActive, isGelatoInnerPageCountSupported, quoteBookShipping, readHolidayUpgradeCap,
   type BookShippingQuote, type OrderDeliveryDetails,
 } from "@kitabee/core";
 import { getStripeDelivery } from "@/lib/stripeDelivery";
@@ -54,16 +55,17 @@ async function getHolidayUpgrade(
   }
 }
 
-export async function sendToPrint(orderId: string) {
-  const supabase = createServerClient();
+type ExpressSelection = { methodUid: string; cents: number };
 
+async function getPrintOrder(supabase: ReturnType<typeof createServerClient>, orderId: string) {
   const { data: order, error } = await supabase
     .from("orders")
-    .select("status, pdf_url, pdf_page_count, cover_quality, shipping_address, contact_email, delivery_details_in_stripe, shipping_quote")
+    .select("status, gelato_order_id, pdf_url, pdf_page_count, cover_quality, shipping_address, contact_email, delivery_details_in_stripe, shipping_quote")
     .eq("id", orderId)
     .single() as unknown as {
       data: {
         status: string;
+        gelato_order_id: string | null;
         pdf_url: string | null;
         cover_quality: "pending" | "passed" | "review" | null;
         pdf_page_count: number | null;
@@ -76,6 +78,65 @@ export async function sendToPrint(orderId: string) {
     };
 
   if (error || !order) throw new Error("Order not found");
+  return order;
+}
+
+function getPrintDelivery(order: Awaited<ReturnType<typeof getPrintOrder>>, orderId: string) {
+  return order.delivery_details_in_stripe ? getStripeDelivery(orderId, "print") : getLegacyDelivery(order);
+}
+
+async function studioUnlocked() {
+  const password = process.env.SITE_PASSWORD;
+  return password ? (await cookies()).get("flippingsmiles_unlocked")?.value === password : process.env.NODE_ENV !== "production";
+}
+
+async function quoteManualExpress(
+  orderId: string, standard: BookShippingQuote, shipping: OrderDeliveryDetails["shipping"],
+) {
+  const capCents = readHolidayUpgradeCap(process.env.GELATO_HOLIDAY_UPGRADE_MAX_CENTS);
+  if (capCents === null) return { error: "The Express upgrade budget is not configured in Studio." };
+  try {
+    const quotes = await quoteBookShipping({ id: orderId, innerPageCount: standard.innerPageCount }, shipping);
+    const express = quotes.find(({ service }) => service === "express");
+    if (!express) return { error: "Gelato does not offer Express for this order." };
+    const extraCents = Math.max(0, express.cents - standard.cents);
+    const now = new Date();
+    const deliveryWindow = holidayDeliveryWindow(express, now, 0) ??
+      (express.minDate && express.maxDate && !holidayUpgradeActive(now)
+        ? { minDate: express.minDate, maxDate: express.maxDate } : undefined);
+    return {
+      quote: {
+        methodUid: express.methodUid, methodName: express.methodName, cents: express.cents,
+        minDays: express.minDays, maxDays: express.maxDays, deliveryWindow, extraCents, capCents,
+      },
+    };
+  } catch {
+    return { error: "Studio could not get a fresh Express quote from Gelato. Try again." };
+  }
+}
+
+export async function getPrintExpressQuote(orderId: string): ReturnType<typeof quoteManualExpress> {
+  if (!await studioUnlocked()) return { error: "Unlock Studio to check Express shipping." };
+  try {
+    const order = await getPrintOrder(createServerClient(), orderId);
+    const standard = order.shipping_quote;
+    if (order.status !== "pdf_ready" || order.gelato_order_id || !order.pdf_url ||
+        standard?.service !== "standard" || order.pdf_page_count !== standard.innerPageCount ||
+        !isGelatoInnerPageCountSupported(standard.innerPageCount)) {
+      return { error: "Only Standard orders with a print-ready PDF can be upgraded." };
+    }
+    const delivery = await getPrintDelivery(order, orderId);
+    return quoteManualExpress(orderId, standard, delivery.shipping);
+  } catch {
+    return { error: "Studio could not load this order’s delivery details for an Express quote." };
+  }
+}
+
+export async function sendToPrint(orderId: string, expressSelection?: ExpressSelection) {
+  if (expressSelection !== undefined && !await studioUnlocked()) return { error: "Unlock Studio to send with Express." };
+  const supabase = createServerClient();
+  const order = await getPrintOrder(supabase, orderId);
+  if (order.gelato_order_id) throw new Error("This order already has a Gelato submission. Review it before retrying.");
   if (order.status !== "pdf_ready") {
     throw new Error(
       order.status === "sent_to_print" || order.status === "shipped" || order.status === "delivered"
@@ -124,15 +185,29 @@ export async function sendToPrint(orderId: string) {
     if (order.shipping_quote && order.shipping_quote.innerPageCount !== pageCount) {
       throw new Error("The PDF page count changed since the shipping quote. Review the booking and shipping method before sending to print.");
     }
-    const delivery = order.delivery_details_in_stripe
-      ? await getStripeDelivery(orderId, "print") : getLegacyDelivery(order);
-    const holidayUpgrade = await getHolidayUpgrade(orderId, order.shipping_quote, delivery.shipping);
+    const delivery = await getPrintDelivery(order, orderId);
+    let expressUpgrade: BookShippingQuote["expressUpgrade"] = null;
+    if (expressSelection !== undefined) {
+      if (!expressSelection || order.shipping_quote?.service !== "standard") {
+        return { error: "Only an order paid with Standard shipping can be upgraded." };
+      }
+      const result = await quoteManualExpress(orderId, order.shipping_quote, delivery.shipping);
+      if (!result.quote) return { error: result.error };
+      const { extraCents, capCents, ...quote } = result.quote;
+      if (extraCents > capCents) return { error: "The Express quote now exceeds the Studio upgrade budget." };
+      if (quote.methodUid !== expressSelection.methodUid || quote.cents !== expressSelection.cents) {
+        return { error: "The Express quote changed. Check the rate again before sending to print." };
+      }
+      expressUpgrade = quote;
+    }
+
+    const holidayUpgrade = expressUpgrade ? null : await getHolidayUpgrade(orderId, order.shipping_quote, delivery.shipping);
     const gelato = await submitToGelato({
       orderId,
       pdfUrl: pdfSignedUrl,
       pageCount,
       delivery,
-      shipmentMethodUid: holidayUpgrade?.methodUid ?? order.shipping_quote?.methodUid,
+      shipmentMethodUid: expressUpgrade?.methodUid ?? holidayUpgrade?.methodUid ?? order.shipping_quote?.methodUid,
     });
 
     const { data: updated, error: saveError } = await supabase
@@ -140,8 +215,8 @@ export async function sendToPrint(orderId: string) {
       .update({
         status: "sent_to_print",
         gelato_order_id: gelato.id,
-        ...(order.shipping_quote?.holidayUpgradeEligible
-          ? { shipping_quote: { ...order.shipping_quote, holidayUpgrade } } : {}),
+        ...(order.shipping_quote && (order.shipping_quote.holidayUpgradeEligible || expressUpgrade || order.shipping_quote.expressUpgrade)
+          ? { shipping_quote: { ...order.shipping_quote, holidayUpgrade, expressUpgrade } } : {}),
       })
       .eq("id", orderId)
       .eq("status", "pdf_ready")

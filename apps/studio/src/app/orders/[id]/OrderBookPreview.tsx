@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useTransition, useEffect, type CSSProperties } from "react";
-import { sendToPrint } from "./actions";
+import { getPrintExpressQuote, sendToPrint } from "./actions";
+import { formatOrderDeliveryEstimate } from "@kitabee/core";
 import { regenerateOrderCover, generateOrderPdf, generateSinglePage, regenerateEntireBook, reverifyPageIdentity } from "../generate/actions";
 import { GOOGLE_FONTS_URL } from "@/lib/fonts";
 import { panelBgStyle } from "@/lib/textPanelBg";
@@ -21,6 +22,7 @@ interface Props {
   heroName: string;
   gender: "boy" | "girl";
   orderStatus: string;
+  standardShipping: boolean;
   coverQuality: import("@/lib/supabase/types").GenerationQuality | null;
   pdfUrl: string | null;
   coverUrl: string | null;
@@ -448,11 +450,14 @@ function SpreadPageCard({
   );
 }
 
-export function OrderBookPreview({ orderId, heroName, gender, orderStatus, pdfUrl, coverUrl, coverQuality, coverPreviewData, story, storyPages, orderPages }: Props) {
+export function OrderBookPreview({ orderId, heroName, gender, orderStatus, standardShipping, pdfUrl, coverUrl, coverQuality, coverPreviewData, story, storyPages, orderPages }: Props) {
   const [, startTransition] = useTransition();
   const [spreadIndex, setSpreadIndex] = useState(0);
   const [activeKey, setActiveKey] = useState("cover-front");
   const [sending, setSending] = useState(false);
+  const [checkingExpress, setCheckingExpress] = useState(false);
+  const [expressQuote, setExpressQuote] = useState<Awaited<ReturnType<typeof getPrintExpressQuote>>["quote"]>();
+  const [expressError, setExpressError] = useState<string>();
   const [sent, setSent] = useState(orderStatus === "sent_to_print");
   const [error, setError] = useState<string | null>(null);
   const [regeneratingCover, setRegeneratingCover] = useState(false);
@@ -579,13 +584,34 @@ export function OrderBookPreview({ orderId, heroName, gender, orderStatus, pdfUr
     }
   }
 
-  function handleSendToPrint() {
+  async function handleCheckExpress() {
+    setCheckingExpress(true);
+    setExpressQuote(undefined);
+    setExpressError(undefined);
+    try {
+      const result = await getPrintExpressQuote(orderId);
+      setExpressQuote(result.quote);
+      setExpressError(result.error);
+    } catch {
+      setExpressError("Studio could not check Express shipping. Try again.");
+    } finally {
+      setCheckingExpress(false);
+    }
+  }
+
+  function handleSendToPrint(express?: { methodUid: string; cents: number }) {
     setSending(true);
     setError(null);
+    setExpressError(undefined);
     startTransition(async () => {
       try {
-        await sendToPrint(orderId);
-        setSent(true);
+        const result = await sendToPrint(orderId, express);
+        if (result?.error) {
+          setExpressQuote(undefined);
+          setExpressError(result.error);
+        } else {
+          setSent(true);
+        }
       } catch (e) {
         setError((e as Error).message);
       } finally {
@@ -881,13 +907,39 @@ export function OrderBookPreview({ orderId, heroName, gender, orderStatus, pdfUr
             ) : (
               <>
                 <button
-                  onClick={handleSendToPrint}
-                  disabled={sending || !canSendToPrint}
+                  onClick={() => handleSendToPrint()}
+                  disabled={sending || checkingExpress || !canSendToPrint}
                   className="w-full bg-gray-900 hover:bg-gray-800 disabled:opacity-40 disabled:cursor-not-allowed text-white font-semibold px-4 py-3 rounded-xl text-sm transition-colors flex items-center justify-center gap-2"
                 >
                   {sending && <span className="w-3.5 h-3.5 border-2 border-white/60 border-t-white rounded-full animate-spin" />}
                   {sending ? "Sending…" : "Approve & Send to Print"}
                 </button>
+                {standardShipping && orderStatus === "pdf_ready" && (
+                  <div className="rounded-xl border border-gray-200 p-3 space-y-2 text-sm">
+                    <button type="button" onClick={handleCheckExpress}
+                      disabled={checkingExpress || sending || !canSendToPrint}
+                      className="w-full rounded-lg border border-gray-300 py-2 font-semibold text-gray-800 hover:bg-gray-50 disabled:opacity-40">
+                      {checkingExpress ? "Checking Express…" : expressQuote ? "Refresh Express quote" : "Check Express upgrade"}
+                    </button>
+                    {expressError && <p role="alert" className="text-red-700">{expressError}</p>}
+                    {expressQuote && (
+                      <>
+                        <p className="font-medium text-gray-900">{expressQuote.methodName}</p>
+                        <p className="text-gray-600">Estimated delivery {formatOrderDeliveryEstimate(expressQuote)}.</p>
+                        <p className="text-gray-600">Express costs ${(expressQuote.cents / 100).toFixed(2)}. We cover ${(expressQuote.extraCents / 100).toFixed(2)} of that total.</p>
+                        {expressQuote.extraCents > expressQuote.capCents ? (
+                          <p className="text-amber-700">This quote exceeds the ${(expressQuote.capCents / 100).toFixed(2)} upgrade cap.</p>
+                        ) : (
+                          <button type="button" onClick={() => handleSendToPrint({ methodUid: expressQuote.methodUid, cents: expressQuote.cents })}
+                            disabled={sending || checkingExpress || !canSendToPrint}
+                            className="w-full rounded-lg bg-brand-600 px-3 py-2 font-semibold text-white hover:bg-brand-700 disabled:opacity-40">
+                            Approve &amp; Send with Express
+                          </button>
+                        )}
+                      </>
+                    )}
+                  </div>
+                )}
                 {!allDone && (
                   <p className="text-xs text-gray-400 text-center">Waiting for generation to complete…</p>
                 )}

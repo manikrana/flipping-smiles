@@ -1,3 +1,4 @@
+import { getOrderExpressUpgrade } from "@kitabee/core";
 import { createServerClient } from "@/lib/supabase/server";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -136,6 +137,8 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
   const signedCoverUrl = sign(order.cover_image_url) ?? sign(story?.cover_image_url ?? null);
   const coverPreviewData = story && showPreview ? await getCoverPreviewData(story.id) : null;
 
+  const expressUpgrade = getOrderExpressUpgrade(order.shipping_quote);
+
   return (
     <div className="max-w-7xl space-y-6">
       {/* Header */}
@@ -194,10 +197,10 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
             <p className="text-xs text-gray-400 uppercase tracking-wide font-semibold mb-0.5">Shipping selected</p>
             <p className="font-medium capitalize">{order.shipping_quote.service} · {order.shipping_quote.methodName}</p>
             <p className="text-xs text-gray-500">${(order.shipping_quote.cents / 100).toFixed(2)} paid for shipping</p>
-            {order.shipping_quote.holidayUpgrade && ["sent_to_print", "shipped", "delivered"].includes(order.status) && (
+            {expressUpgrade && ["sent_to_print", "shipped", "delivered"].includes(order.status) && (
               <p className="mt-1 text-xs text-gray-500">
-                Free Express upgrade · {order.shipping_quote.holidayUpgrade.methodName} ·
-                ${(order.shipping_quote.holidayUpgrade.cents / 100).toFixed(2)} quoted by Gelato
+                Free Express upgrade · {expressUpgrade.methodName} ·
+                ${(expressUpgrade.cents / 100).toFixed(2)} quoted by Gelato
               </p>
             )}
           </div>
@@ -275,6 +278,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
             heroName={order.hero_name}
             gender={order.gender === "girl" ? "girl" : "boy"}
             orderStatus={order.status}
+            standardShipping={order.shipping_quote?.service === "standard"}
             story={signedStory}
             storyPages={signedStoryPages}
             orderPages={signedOrderPages}

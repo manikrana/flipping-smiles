@@ -257,8 +257,9 @@ test("Store offers a free upgrade at the Standard price and Studio saves only an
     status: "pdf_ready", pdf_url: "pdf", pdf_page_count: 36, shipping_quote: selected,
     delivery_details_in_stripe: true,
   } });
-  const { sendToPrint } = loadSource("apps/studio/src/app/orders/[id]/actions.ts", {
+  const { getPrintExpressQuote, sendToPrint } = loadSource("apps/studio/src/app/orders/[id]/actions.ts", {
     "@kitabee/core": core,
+    "next/headers": { cookies: async () => ({ get: () => ({ value: process.env.SITE_PASSWORD }) }) },
     "@/lib/gelato": { submitToGelato: async (request) => {
       sent.push(request.shipmentMethodUid);
       if (rejected) throw new Error("Gelato did not accept");
@@ -320,4 +321,28 @@ test("Store offers a free upgrade at the Standard price and Studio saves only an
   assert.equal(quoteRequests, quotesBeforeExpress);
   assert.equal(sent.at(-1), "express");
   assert.equal(saves.at(-1).shipping_quote, undefined);
+
+  // Manually upgrade orders that had no automatic offer at checkout.
+  selected = { ...standard.lines[0], holidayUpgradeEligible: undefined };
+  const { quote: manualQuote } = await getPrintExpressQuote("book");
+  assert.equal(manualQuote.extraCents, 800);
+  assert.equal(manualQuote.deliveryWindow.maxDate, "2026-12-22");
+  const manual = { methodUid: manualQuote.methodUid, cents: manualQuote.cents };
+  const submissionsBefore = sent.length;
+
+  expressPrice = 14.98;
+  assert.match((await sendToPrint("book", manual)).error, /quote changed/);
+  expressPrice = 15;
+  assert.match((await sendToPrint("book", manual)).error, /exceeds/);
+  quoteResponseStatus = 503;
+  assert.match((await sendToPrint("book", manual)).error, /fresh Express quote/);
+  assert.equal(sent.length, submissionsBefore);
+
+  quoteResponseStatus = 200;
+  expressPrice = 14.99;
+  await sendToPrint("book", manual);
+  assert.equal(sent.at(-1), "express");
+  assert.equal(saves.at(-1).shipping_quote.cents, 699);
+  assert.equal(saves.at(-1).shipping_quote.expressUpgrade.cents, 1499);
+  assert.equal(saves.at(-1).shipping_quote.expressUpgrade.deliveryWindow.maxDate, "2026-12-22");
 });

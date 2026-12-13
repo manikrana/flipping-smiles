@@ -28,3 +28,10 @@ export function formatShippingDateRange(quote: { minDate: string; maxDate: strin
   const start = format.format(new Date(quote.minDate));
   return quote.minDate === quote.maxDate ? start : `${start}–${format.format(new Date(quote.maxDate))}`;
 }
+
+export function getOrderExpressUpgrade(quote: BookShippingQuote | null | undefined) {
+  const upgrade = quote?.expressUpgrade;
+  if (upgrade) return { ...upgrade, estimate: formatOrderDeliveryEstimate(upgrade) };
+  const legacyUpgrade = quote?.holidayUpgrade;
+  return legacyUpgrade ? { ...legacyUpgrade, estimate: formatShippingDateRange(legacyUpgrade) } : null;
+}

@@ -1,4 +1,4 @@
-import { formatOrderDeliveryEstimate, formatShippingDateRange, parseOrderId } from "@kitabee/core";
+import { formatOrderDeliveryEstimate, getOrderExpressUpgrade, parseOrderId } from "@kitabee/core";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { createServerClient } from "@/lib/supabase/server";
@@ -31,8 +31,8 @@ export default async function OrderTrackingPage({ params }: { params: Promise<{ 
   const order = result?.data;
   const step = order ? stepByStatus.get(order.status) : undefined;
   const estimate = order && step !== undefined && step < 3 ? formatOrderDeliveryEstimate(order.shipping_quote) : null;
-  const upgrade = step !== undefined && step >= 2 ? order?.shipping_quote?.holidayUpgrade : null;
-  const upgradedEstimate = upgrade && formatShippingDateRange(upgrade);
+  const upgrade = step !== undefined && step >= 2 ? getOrderExpressUpgrade(order?.shipping_quote) : null;
+  const upgradedEstimate = upgrade?.estimate;
   const trackingUrl = order?.tracking_url && /^https?:\/\//i.test(order.tracking_url) ? order.tracking_url : null;
 
   return (
