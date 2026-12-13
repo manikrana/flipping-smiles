@@ -1,4 +1,4 @@
-import { formatOrderDeliveryEstimate, parseOrderId } from "@kitabee/core";
+import { formatOrderDeliveryEstimate, formatShippingDateRange, parseOrderId } from "@kitabee/core";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { createServerClient } from "@/lib/supabase/server";
@@ -31,6 +31,8 @@ export default async function OrderTrackingPage({ params }: { params: Promise<{ 
   const order = result?.data;
   const step = order ? stepByStatus.get(order.status) : undefined;
   const estimate = order && step !== undefined && step < 3 ? formatOrderDeliveryEstimate(order.shipping_quote) : null;
+  const upgrade = step !== undefined && step >= 2 ? order?.shipping_quote?.holidayUpgrade : null;
+  const upgradedEstimate = upgrade && formatShippingDateRange(upgrade);
   const trackingUrl = order?.tracking_url && /^https?:\/\//i.test(order.tracking_url) ? order.tracking_url : null;
 
   return (
@@ -48,7 +50,13 @@ export default async function OrderTrackingPage({ params }: { params: Promise<{ 
                 </li>
               ))}
             </ol>
-            {estimate && <p className="mb-4 text-sm text-ink/70">Checkout delivery estimate: {estimate}.</p>}
+            {upgrade && (
+              <p className="mb-4 text-sm text-ink/70">
+                We upgraded your order to Express shipping at no extra charge.
+                {upgradedEstimate && step === 2 && ` Estimated delivery ${upgradedEstimate}.`}
+              </p>
+            )}
+            {!upgrade && estimate && <p className="mb-4 text-sm text-ink/70">Checkout delivery estimate: {estimate}.</p>}
             {step >= 3 && order.tracking_number && (
               <p className="mb-3 break-words text-sm text-ink/70">
                 {order.carrier_name ? `${order.carrier_name} · ` : "Tracking number "}{order.tracking_number}

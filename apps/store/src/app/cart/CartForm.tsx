@@ -26,8 +26,8 @@ import type { CoverLayout } from "@/lib/supabase/types";
 import { formatUsd, priceCart, usdToCents } from "@/lib/cartPricing";
 import { STRIPE_APPEARANCE } from "@/lib/holiday";
 import type { PromoCode } from "@/lib/promoCodes";
+import { formatShippingDateRange, type ShippingService } from "@kitabee/core";
 import type { ShippingOption } from "@/lib/gelatoShipping";
-import type { ShippingService } from "@kitabee/core";
 
 const STRIPE_ENABLED = !!process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY;
 const stripePromise = STRIPE_ENABLED ? loadStripe(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY!) : null;
@@ -93,6 +93,8 @@ const ADDRESS_OPTIONS: StripeAddressElementOptions = {
 };
 
 function deliveryEstimate(option: ShippingOption) {
+  const dates = option.deliveryWindow && formatShippingDateRange(option.deliveryWindow);
+  if (dates) return dates;
   return `${option.minDays === option.maxDays ? option.minDays : `${option.minDays}–${option.maxDays}`} days from print approval`;
 }
 
@@ -272,7 +274,9 @@ function Checkout({ items, companyName, shippingEnabled }: CartFormProps) {
             setError("Your address changed. Review the shipping options before paying.");
             return;
           }
-          const result = await createCartPaymentIntent(formData, promo?.code ?? "", totalCents, shipping?.service ?? null);
+          const result = await createCartPaymentIntent(
+            formData, promo?.code ?? "", totalCents, shipping?.service ?? null, shipping?.upgradeLines ?? 0,
+          );
           if (version !== addressVersion.current) {
             setError("Your address changed. Review the shipping options before paying.");
             return;
@@ -439,6 +443,14 @@ function Checkout({ items, companyName, shippingEnabled }: CartFormProps) {
                 <span className="font-semibold">{formatUsd(option.cents)}</span>
               </label>
             ))}
+            {!!shipping?.upgradeLines && (
+              <p role="status" className="rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+                {shipping.upgradeLines === items.length
+                  ? "Your order qualifies for a free Express shipping upgrade."
+                  : `${shipping.upgradeLines} of your ${items.length} books qualify for a free Express shipping upgrade.`}
+                {" We’ll confirm availability and the delivery estimate when we send your book to print."}
+              </p>
+            )}
             {items.length > 1 && <p className="text-xs text-ink/60">Books may arrive separately. The shipping price covers all books.</p>}
           </fieldset>
         )}

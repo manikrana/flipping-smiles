@@ -43,13 +43,14 @@ export async function sendAdminFulfillmentEmail({
 }
 
 export async function sendCustomerBookEmail({
-  to, orderId, heroName, bookTitle, deliveryEstimate, kind, jobId,
+  to, orderId, heroName, bookTitle, deliveryEstimate, expressUpgrade, kind, jobId,
 }: {
   to: string;
   orderId: string;
   heroName: string;
   bookTitle: string;
   deliveryEstimate: string | null;
+  expressUpgrade: boolean;
   kind: "receipt" | "pdf_email";
   jobId: string;
 }) {
@@ -60,7 +61,9 @@ export async function sendCustomerBookEmail({
       `Your digital copy of ${bookTitle} is ready to enjoy!`,
       `Download your book: ${site}/api/books/download/${jobId}\nThis private link is available for 30 days.`,
       "We’ve reviewed your book and sent your hardcover to our print partner. You’ll get another email when it ships, with tracking if available.",
-      ...(deliveryEstimate ? [`Checkout delivery estimate: ${deliveryEstimate}.`] : []),
+      ...(expressUpgrade ? ["We upgraded your order to Express shipping at no extra charge."] : []),
+      ...(deliveryEstimate ? [expressUpgrade ? `Estimated delivery: ${deliveryEstimate}.`
+        : `Checkout delivery estimate: ${deliveryEstimate}.`] : []),
       `Track your order: ${customerOrderUrl(orderId)}\nOrder ID: ${orderId}`,
       "Questions? Reply to this email or reach us at hello@flippingsmiles.com.",
     ].join("\n\n"),

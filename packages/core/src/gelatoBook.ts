@@ -43,6 +43,8 @@ export function gelatoOrderPageCount(innerPageCount: number): number {
 
 export type ShippingService = "standard" | "express";
 
+export type ShippingDateRange = { minDate: string; maxDate: string };
+
 export type BookShippingQuote = {
   service: ShippingService;
   methodUid: string;
@@ -51,4 +53,13 @@ export type BookShippingQuote = {
   innerPageCount: number;
   minDays: number;
   maxDays: number;
+  minDate?: string;
+  maxDate?: string;
+  deliveryWindow?: ShippingDateRange;
+  holidayUpgradeEligible?: true;
+  holidayUpgrade?: {
+    methodUid: string;
+    methodName: string;
+    cents: number;
+  } & ShippingDateRange | null;
 };

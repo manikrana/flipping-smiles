@@ -194,6 +194,12 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
             <p className="text-xs text-gray-400 uppercase tracking-wide font-semibold mb-0.5">Shipping selected</p>
             <p className="font-medium capitalize">{order.shipping_quote.service} · {order.shipping_quote.methodName}</p>
             <p className="text-xs text-gray-500">${(order.shipping_quote.cents / 100).toFixed(2)} paid for shipping</p>
+            {order.shipping_quote.holidayUpgrade && ["sent_to_print", "shipped", "delivered"].includes(order.status) && (
+              <p className="mt-1 text-xs text-gray-500">
+                Free Express upgrade · {order.shipping_quote.holidayUpgrade.methodName} ·
+                ${(order.shipping_quote.holidayUpgrade.cents / 100).toFixed(2)} quoted by Gelato
+              </p>
+            )}
           </div>
         )}
         {order.tracking_number && (
