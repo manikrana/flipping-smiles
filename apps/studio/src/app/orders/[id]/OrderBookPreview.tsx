@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition, useEffect, type CSSProperties } from "react";
-import { getPrintExpressQuote, sendToPrint } from "./actions";
+import { acceptPageAnyway, getPrintExpressQuote, sendToPrint } from "./actions";
 import { formatOrderDeliveryEstimate } from "@kitabee/core";
 import { regenerateOrderCover, generateOrderPdf, generateSinglePage, regenerateEntireBook, reverifyPageIdentity } from "../generate/actions";
 import { GOOGLE_FONTS_URL } from "@/lib/fonts";
@@ -466,6 +466,7 @@ export function OrderBookPreview({ orderId, heroName, gender, orderStatus, stand
   const [regeneratingBook, setRegeneratingBook] = useState(false);
   const [regeneratingPage, setRegeneratingPage] = useState<number | null>(null);
   const [reverifyingPage, setReverifyingPage] = useState<number | null>(null);
+  const [acceptingPage, setAcceptingPage] = useState<number | null>(null);
   const [reverifyResult, setReverifyResult] = useState<{ page: number; verified: boolean; reason: string } | null>(null);
   const [spineAppearance, setSpineAppearance] = useState<{ spineColor: string; spineTextColor: string } | null>(null);
 
@@ -581,6 +582,20 @@ export function OrderBookPreview({ orderId, heroName, gender, orderStatus, stand
       setError((e as Error).message);
     } finally {
       setReverifyingPage(null);
+    }
+  }
+
+  // Manual override after a visual check: clears the QA flag on this page.
+  async function handleAcceptPage(pageNumber: number) {
+    if (!window.confirm(`Accept page ${pageNumber} as-is? This clears the failed check so the book can go to print. Only do this if the page looks right to you.`)) return;
+    setAcceptingPage(pageNumber);
+    setError(null);
+    try {
+      await acceptPageAnyway(orderId, pageNumber);
+      window.location.reload();
+    } catch (e) {
+      setError((e as Error).message);
+      setAcceptingPage(null);
     }
   }
 
@@ -796,6 +811,17 @@ export function OrderBookPreview({ orderId, heroName, gender, orderStatus, stand
                 <p className="text-xs text-amber-700 bg-amber-50 rounded-lg px-2 py-1.5">
                   Still no match: {reverifyResult.reason}
                 </p>
+              )}
+              {activePg.orderPage?.generation_status === "done" && (activePg.orderPage.identity_verified === false ||
+                (!!activePg.orderPage.generation_quality && activePg.orderPage.generation_quality !== "passed")) && (
+                <button
+                  onClick={() => handleAcceptPage(activePg.storyPage.page_number)}
+                  disabled={acceptingPage !== null || orderStatus === "sent_to_print"}
+                  className="block text-xs text-green-700 hover:text-green-800 disabled:opacity-40 font-medium transition-colors"
+                  title="You've checked the page visually and it looks right -- clear the failed automated check"
+                >
+                  {acceptingPage === activePg.storyPage.page_number ? "Accepting…" : "✓ Accept page anyway"}
+                </button>
               )}
               <button
                 onClick={() => handleRegeneratePage(activePg.storyPage.page_number)}

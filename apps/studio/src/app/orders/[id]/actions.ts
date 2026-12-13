@@ -224,3 +224,52 @@ export async function sendToPrint(orderId: string, expressSelection?: ExpressSel
     }
   });
 }
+
+// Manual QA override: an admin has looked at a page the automated judges
+// flagged (identity/wardrobe unverified, or full quality checks failed) and
+// approves it as-is. Clears the print gate for that page only and records the
+// decision in the generation history so it stays auditable.
+export async function acceptPageAnyway(orderId: string, pageNumber: number) {
+  const supabase = createServerClient();
+  const { data: order } = await supabase.from("orders").select("status").eq("id", orderId).single();
+  if (!order) throw new Error("Order not found");
+  if (["sent_to_print", "shipped", "delivered"].includes(order.status)) {
+    throw new Error("This order has already been sent to print.");
+  }
+  const { data: page, error } = await supabase
+    .from("order_pages")
+    .select("id, generation_status, identity_verified, generation_quality")
+    .eq("order_id", orderId)
+    .eq("page_number", pageNumber)
+    .single();
+  if (error || !page) throw new Error(`Order page ${pageNumber} not found`);
+  if (page.generation_status !== "done") throw new Error(`Page ${pageNumber} has not finished generating.`);
+
+  const { error: updateError } = await supabase
+    .from("order_pages")
+    .update({
+      identity_verified: true,
+      ...(page.generation_quality ? { generation_quality: "passed" } : {}),
+    })
+    .eq("id", page.id);
+  if (updateError) throw new Error(`Could not accept page ${pageNumber}: ${updateError.message}`);
+
+  // Best-effort audit trail; never block the accept on it.
+  await supabase.from("order_generation_history").insert({
+    id: crypto.randomUUID(),
+    order_id: orderId,
+    run_id: crypto.randomUUID(),
+    page_number: pageNumber,
+    attempt: 0,
+    stage: "manual review",
+    outcome: "accepted",
+    reason: `Accepted by admin despite failed automated checks (was identity_verified=${page.identity_verified}, quality=${page.generation_quality ?? "n/a"}).`,
+    model: "human",
+    prompt_version: "manual",
+    reference_angle: null,
+  }).then(({ error: logError }) => {
+    if (logError) console.warn(`[order/accept] history log failed: ${logError.message}`);
+  });
+
+  revalidatePath(`/orders/${orderId}`);
+}
