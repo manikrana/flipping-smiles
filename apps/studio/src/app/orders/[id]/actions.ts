@@ -6,7 +6,7 @@ import { submitToGelato, GELATO_MIN_PAGES, GELATO_MAX_PAGES } from "@/lib/gelato
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import {
-  chooseHolidayUpgrade, holidayDeliveryWindow, holidayUpgradeActive, isGelatoInnerPageCountSupported, quoteBookShipping, readHolidayUpgradeCap,
+  holidayDeliveryWindow, holidayUpgradeActive, isGelatoInnerPageCountSupported, quoteBookShipping, readHolidayUpgradeCap,
   type BookShippingQuote, type OrderDeliveryDetails,
 } from "@kitabee/core";
 import { getStripeDelivery } from "@/lib/stripeDelivery";
@@ -31,28 +31,6 @@ function getLegacyDelivery(order: {
       state: shipping.state ?? "", zip: shipping.zip, country,
     },
   };
-}
-
-async function getHolidayUpgrade(
-  orderId: string, quote: BookShippingQuote | null, shipping: OrderDeliveryDetails["shipping"],
-): Promise<BookShippingQuote["holidayUpgrade"]> {
-  const cap = readHolidayUpgradeCap(process.env.GELATO_HOLIDAY_UPGRADE_MAX_CENTS);
-  if (!quote?.holidayUpgradeEligible || quote.service !== "standard" || cap === null || !holidayUpgradeActive(new Date())) {
-    return null;
-  }
-
-  try {
-    const quotes = await quoteBookShipping({ id: orderId, innerPageCount: quote.innerPageCount }, shipping);
-    const express = chooseHolidayUpgrade(quote, quotes, cap, new Date(), 0);
-    if (!express) return null;
-    return {
-      methodUid: express.methodUid, methodName: express.methodName, cents: express.cents,
-      ...express.deliveryWindow,
-    };
-  } catch {
-    console.warn("[print] Holiday shipping quote unavailable; using the selected shipping method", orderId);
-    return null;
-  }
 }
 
 type ExpressSelection = { methodUid: string; cents: number };
@@ -101,7 +79,7 @@ async function quoteManualExpress(
     if (!express) return { error: "Gelato does not offer Express for this order." };
     const extraCents = Math.max(0, express.cents - standard.cents);
     const now = new Date();
-    const deliveryWindow = holidayDeliveryWindow(express, now, 0) ??
+    const deliveryWindow = holidayDeliveryWindow(express, now) ??
       (express.minDate && express.maxDate && !holidayUpgradeActive(now)
         ? { minDate: express.minDate, maxDate: express.maxDate } : undefined);
     return {
@@ -201,13 +179,12 @@ export async function sendToPrint(orderId: string, expressSelection?: ExpressSel
       expressUpgrade = quote;
     }
 
-    const holidayUpgrade = expressUpgrade ? null : await getHolidayUpgrade(orderId, order.shipping_quote, delivery.shipping);
     const gelato = await submitToGelato({
       orderId,
       pdfUrl: pdfSignedUrl,
       pageCount,
       delivery,
-      shipmentMethodUid: expressUpgrade?.methodUid ?? holidayUpgrade?.methodUid ?? order.shipping_quote?.methodUid,
+      shipmentMethodUid: expressUpgrade?.methodUid ?? order.shipping_quote?.methodUid,
     });
 
     const { data: updated, error: saveError } = await supabase
@@ -215,8 +192,8 @@ export async function sendToPrint(orderId: string, expressSelection?: ExpressSel
       .update({
         status: "sent_to_print",
         gelato_order_id: gelato.id,
-        ...(order.shipping_quote && (order.shipping_quote.holidayUpgradeEligible || expressUpgrade || order.shipping_quote.expressUpgrade)
-          ? { shipping_quote: { ...order.shipping_quote, holidayUpgrade, expressUpgrade } } : {}),
+        ...(order.shipping_quote && (expressUpgrade || order.shipping_quote.expressUpgrade || order.shipping_quote.holidayUpgrade)
+          ? { shipping_quote: { ...order.shipping_quote, holidayUpgrade: null, expressUpgrade } } : {}),
       })
       .eq("id", orderId)
       .eq("status", "pdf_ready")

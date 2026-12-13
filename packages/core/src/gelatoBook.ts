@@ -56,7 +56,6 @@ export type BookShippingQuote = {
   minDate?: string;
   maxDate?: string;
   deliveryWindow?: ShippingDateRange;
-  holidayUpgradeEligible?: true;
   expressUpgrade?: Pick<BookShippingQuote, "methodUid" | "methodName" | "cents" | "minDays" | "maxDays" | "deliveryWindow"> | null;
   holidayUpgrade?: {
     methodUid: string;

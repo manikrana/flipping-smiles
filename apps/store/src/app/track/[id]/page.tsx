@@ -50,12 +50,7 @@ export default async function OrderTrackingPage({ params }: { params: Promise<{ 
                 </li>
               ))}
             </ol>
-            {upgrade && (
-              <p className="mb-4 text-sm text-ink/70">
-                We upgraded your order to Express shipping at no extra charge.
-                {upgradedEstimate && step === 2 && ` Estimated delivery ${upgradedEstimate}.`}
-              </p>
-            )}
+            {upgradedEstimate && step === 2 && <p className="mb-4 text-sm text-ink/70">Estimated delivery {upgradedEstimate}.</p>}
             {!upgrade && estimate && <p className="mb-4 text-sm text-ink/70">Checkout delivery estimate: {estimate}.</p>}
             {step >= 3 && order.tracking_number && (
               <p className="mb-3 break-words text-sm text-ink/70">

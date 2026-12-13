@@ -143,7 +143,7 @@ export async function getCartShippingOptions(formData: FormData) {
   if (!cartId) return { error: "Your cart could not be found. Please start over." };
   try {
     const options = await getShippingOptions(await loadCartOrders(cartId), readShippingDetails(formData));
-    return { options: options.map(({ lines: _lines, ...option }) => option) };
+    return { options: options.map(({ service, cents, minDays, maxDays }) => ({ service, cents, minDays, maxDays })) };
   } catch (error) {
     return { error: error instanceof Error ? error.message : "We couldn't load shipping options." };
   }
@@ -151,7 +151,6 @@ export async function getCartShippingOptions(formData: FormData) {
 
 export async function createCartPaymentIntent(
   formData: FormData, promoCode: string, expectedTotalCents: number, shippingService: ShippingService | null,
-  expectedUpgradeLines: number,
 ) {
   const cartId = await getCartId();
   if (!cartId) return { error: "Your cart could not be found. Please start over." };
@@ -170,11 +169,10 @@ export async function createCartPaymentIntent(
   const shipping = options.find((option) => option.service === shippingService);
   const quote = priceCart(cartOrders.map((order) => order.priceCents), promo);
   const totalCents = quote.totalCents + (shipping?.cents ?? 0);
-  if ((shippingEnabled && !shipping) || totalCents !== expectedTotalCents ||
-      (shipping?.upgradeLines ?? 0) !== expectedUpgradeLines) {
+  if ((shippingEnabled && !shipping) || totalCents !== expectedTotalCents) {
     return {
       error: "The price or availability changed. Review your total and shipping options before paying.",
-      options: options.map(({ lines: _lines, ...option }) => option),
+      options: options.map(({ service, cents, minDays, maxDays }) => ({ service, cents, minDays, maxDays })),
     };
   }
   if (totalCents < 50) return { error: "The payment total must be at least $0.50." };
@@ -242,6 +240,7 @@ export async function createCartPaymentIntent(
   }
   return {
     clientSecret: paymentIntent.client_secret, totalCents,
+    shipping: shipping ? { service: shipping.service, cents: shipping.cents, minDays: shipping.minDays, maxDays: shipping.maxDays } : null,
   };
 }
 

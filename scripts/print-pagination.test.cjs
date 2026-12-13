@@ -168,40 +168,17 @@ test("checkout, the exported PDF, and the Gelato print request agree on paginati
   assert.deepEqual(requests, [["cover", 36], ["cover", 36], ["quote", 40], ["print", pdf.getPageCount() - 3]]);
 });
 
-test("Christmas upgrade requires a better holiday estimate and caps the difference against the paid rate", () => {
-  const standard = {
-    service: "standard", methodUid: "ground", cents: 699, minDate: "2026-12-23", maxDate: "2026-12-26",
-  };
-  const express = {
-    service: "express", methodUid: "express", cents: 1499, minDate: "2026-12-18", maxDate: "2026-12-20",
-  };
+test("Studio holiday delivery buffer skips weekends and holidays", () => {
   const now = new Date("2026-12-12T20:00:00Z");
-  const choose = (rates, cap = 800, buffer = 2, paid = standard) =>
-    core.chooseHolidayUpgrade(paid, rates, cap, now, buffer);
-  assert.deepEqual(choose([standard, express]), {
-    ...express, deliveryWindow: { minDate: "2026-12-20", maxDate: "2026-12-24" },
-  });
-  assert.equal(choose([standard, express], 799), undefined);
-  assert.equal(choose([standard, express], null), undefined);
-  assert.equal(choose([standard]), undefined);
-  assert.equal(choose([standard, express], 800, 2, express), undefined);
-  assert.equal(choose([{ ...standard, minDate: "2026-12-18", maxDate: "2026-12-20" }, express]), undefined);
-  assert.equal(choose([standard, { ...express, maxDate: undefined }]), undefined);
-  const laterExpress = { ...express, maxDate: "2026-12-22" };
-  assert.equal(choose([standard, laterExpress]), undefined);
-  assert.equal(choose([standard, laterExpress], 800, 0).deliveryWindow.maxDate, "2026-12-24");
-  assert.equal(choose([standard, { ...express, maxDate: "2026-12-23" }], 800, 0), undefined);
-  assert.deepEqual(core.holidayDeliveryWindow({ minDate: "2026-12-24", maxDate: "2026-12-24" }, now, 0), {
+  assert.deepEqual(core.holidayDeliveryWindow({ minDate: "2026-12-24", maxDate: "2026-12-24" }, now), {
     minDate: "2026-12-24", maxDate: "2026-12-29",
   });
-  assert.deepEqual(core.holidayDeliveryWindow({ minDate: "2026-12-30", maxDate: "2026-12-30" }, now, 0), {
+  assert.deepEqual(core.holidayDeliveryWindow({ minDate: "2026-12-30", maxDate: "2026-12-30" }, now), {
     minDate: "2026-12-30", maxDate: "2027-01-04",
   });
-  assert.equal(choose([{ ...standard, cents: 999 }, express], 799), undefined);
-  assert.equal(core.chooseHolidayUpgrade(standard, [standard, express], 800, new Date("2026-12-26"), 0), undefined);
 });
 
-test("Store offers a free upgrade at the Standard price and Studio saves only an accepted upgrade", async (t) => {
+test("Checkout keeps the selected rate and Studio requires explicit approval for Express upgrades", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-12T20:00:00Z").getTime() });
   for (const [name, value] of Object.entries({ GELATO_API_KEY: "test-key", GELATO_HOLIDAY_UPGRADE_MAX_CENTS: "800" })) {
     const previous = process.env[name];
@@ -242,12 +219,9 @@ test("Store offers a free upgrade at the Standard price and Studio saves only an
   const { quoteCartShipping } = loadSource("apps/store/src/lib/gelatoShipping.ts", { "@kitabee/core": core });
   const [standard, express] = await quoteCartShipping([{ id: "book", innerPageCount: 36 }], { address, email: delivery.email, phone: "" });
   assert.equal(standard.cents, 699);
-  assert.equal(standard.upgradeLines, 1);
-  assert.equal(standard.lines[0].holidayUpgradeEligible, true);
   assert.equal(express.cents, 1499);
-  assert.equal(express.upgradeLines, 0);
-  assert.equal(express.deliveryWindow.maxDate, "2026-12-24");
-  assert.equal(standard.deliveryWindow.maxDate, "2026-12-30");
+  assert.equal("upgradeLines" in standard, false);
+  assert.equal("holidayUpgradeEligible" in standard.lines[0], false);
 
   const sent = [];
   const saves = [];
@@ -290,31 +264,15 @@ test("Store offers a free upgrade at the Standard price and Studio saves only an
     }) },
   });
 
+  // Previously quoted eligibility must not upgrade an order on normal approval.
+  selected = { ...standard.lines[0], holidayUpgradeEligible: true };
+  const quotesBeforeStandard = quoteRequests;
   await sendToPrint("book");
-  assert.equal(sent.at(-1), "express");
-  assert.equal(saves.at(-1).shipping_quote.cents, 699);
-  assert.equal(saves.at(-1).shipping_quote.holidayUpgrade.cents, 1499);
-  assert.equal(saves.at(-1).shipping_quote.holidayUpgrade.maxDate, "2026-12-22");
+  assert.equal(quoteRequests, quotesBeforeStandard);
+  assert.equal(sent.at(-1), "ground");
+  assert.equal(saves.at(-1).shipping_quote, undefined);
   assert.equal(saves.at(-1).gelato_order_id, "gelato-book");
 
-  expressPrice = 15;
-  await sendToPrint("book");
-  assert.equal(sent.at(-1), "ground");
-  assert.equal(saves.at(-1).shipping_quote.holidayUpgrade, null);
-
-  quoteResponseStatus = 503;
-  t.mock.method(console, "warn", () => {});
-  await sendToPrint("book");
-  assert.equal(sent.at(-1), "ground");
-
-  quoteResponseStatus = 200;
-  expressPrice = 14.99;
-  rejected = true;
-  const saveCount = saves.length;
-  await assert.rejects(sendToPrint("book"), /Gelato did not accept/);
-  assert.equal(saves.length, saveCount);
-
-  rejected = false;
   selected = express.lines[0];
   const quotesBeforeExpress = quoteRequests;
   await sendToPrint("book");
@@ -323,7 +281,7 @@ test("Store offers a free upgrade at the Standard price and Studio saves only an
   assert.equal(saves.at(-1).shipping_quote, undefined);
 
   // Manually upgrade orders that had no automatic offer at checkout.
-  selected = { ...standard.lines[0], holidayUpgradeEligible: undefined };
+  selected = standard.lines[0];
   const { quote: manualQuote } = await getPrintExpressQuote("book");
   assert.equal(manualQuote.extraCents, 800);
   assert.equal(manualQuote.deliveryWindow.maxDate, "2026-12-22");
@@ -340,6 +298,11 @@ test("Store offers a free upgrade at the Standard price and Studio saves only an
 
   quoteResponseStatus = 200;
   expressPrice = 14.99;
+  rejected = true;
+  const saveCount = saves.length;
+  await assert.rejects(sendToPrint("book", manual), /Gelato did not accept/);
+  assert.equal(saves.length, saveCount);
+  rejected = false;
   await sendToPrint("book", manual);
   assert.equal(sent.at(-1), "express");
   assert.equal(saves.at(-1).shipping_quote.cents, 699);

@@ -105,39 +105,16 @@ const US_HOLIDAY_CLOSURES = new Set(["2026-12-25", "2027-01-01"]);
 export function holidayDeliveryWindow(
   quote: Pick<BookShippingQuote, "minDate" | "maxDate">,
   now: Date,
-  reviewBufferDays: number,
 ): ShippingDateRange | undefined {
   if (!holidayUpgradeActive(now) || !isShippingDate(quote.minDate) || !isShippingDate(quote.maxDate) ||
       quote.minDate < businessDate.format(now) || quote.minDate > quote.maxDate) return;
 
-  const earliest = new Date(quote.minDate);
-  earliest.setUTCDate(earliest.getUTCDate() + reviewBufferDays);
   const latest = new Date(quote.maxDate);
-  latest.setUTCDate(latest.getUTCDate() + reviewBufferDays);
   let businessDays = 0;
   while (businessDays < HOLIDAY_DELAY_BUSINESS_DAYS) {
     latest.setUTCDate(latest.getUTCDate() + 1);
     const day = latest.getUTCDay();
     if (day !== 0 && day !== 6 && !US_HOLIDAY_CLOSURES.has(latest.toISOString().slice(0, 10))) businessDays++;
   }
-  return { minDate: earliest.toISOString().slice(0, 10), maxDate: latest.toISOString().slice(0, 10) };
-}
-
-export function chooseHolidayUpgrade(
-  paidStandard: BookShippingQuote,
-  currentQuotes: BookShippingQuote[],
-  capCents: number | null,
-  now: Date,
-  reviewBufferDays: number,
-): (BookShippingQuote & { deliveryWindow: ShippingDateRange }) | undefined {
-  if (capCents === null || paidStandard.service !== "standard") return;
-  const standard = currentQuotes.find((line) => line.service === "standard" && line.methodUid === paidStandard.methodUid);
-  const standardWindow = standard && holidayDeliveryWindow(standard, now, reviewBufferDays);
-  if (!standardWindow || standardWindow.maxDate <= HOLIDAY_DEADLINE) return;
-
-  for (const line of currentQuotes) {
-    if (line.service !== "express" || line.cents - paidStandard.cents > capCents) continue;
-    const deliveryWindow = holidayDeliveryWindow(line, now, reviewBufferDays);
-    if (deliveryWindow && deliveryWindow.maxDate <= HOLIDAY_DEADLINE) return { ...line, deliveryWindow };
-  }
+  return { minDate: quote.minDate, maxDate: latest.toISOString().slice(0, 10) };
 }
