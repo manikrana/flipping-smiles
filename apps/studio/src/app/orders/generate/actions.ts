@@ -13,21 +13,7 @@ import { logGeminiCall } from "@/lib/geminiLog";
 import sharp from "sharp";
 import { generationQualityEnabled, selectHeadReference, judgeHair, inspectReferenceHair, describeReferenceHair, HAIR_CONSTRAINTS, type HairShape } from "@/lib/generationQuality";
 import { createGenerationHistory, pruneGenerationHistory } from "@/lib/generationHistory";
-
-// ── Text personalization ──────────────────────────────────────────────────────
-
-function personalizeText(text: string, heroName: string, gender: "boy" | "girl"): string {
-  const he = gender === "girl" ? "she" : "he";
-  const him = gender === "girl" ? "her" : "him";
-  const his = gender === "girl" ? "her" : "his";
-  const himself = gender === "girl" ? "herself" : "himself";
-  return text
-    .replace(/{{hero_name}}/g, heroName)
-    .replace(/{{hero_he}}/g, he)
-    .replace(/{{hero_him}}/g, him)
-    .replace(/{{hero_his}}/g, his)
-    .replace(/{{hero_himself}}/g, himself);
-}
+import { personalizeText } from "@/lib/personalize";
 
 // ── Age-band selection ────────────────────────────────────────────────────────
 // Maps the order's child_age (1-12, collected on the storefront order form)

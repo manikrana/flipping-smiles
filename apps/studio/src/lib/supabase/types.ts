@@ -210,6 +210,7 @@ export type GenerationHistoryRow = {
   prompt_version: string;
   reference_angle: string | null;
   image_saved: boolean;
+  full_image_saved: boolean;
   head_saved: boolean;
   reviewer_label: "looks_good" | "hair" | "anatomy" | "other" | null;
   reviewed_at: string | null;
@@ -252,6 +253,7 @@ type OrderPageRow_ = {
   id: string;
   order_id: string;
   page_number: number;
+  selected_attempt_id?: string | null;
   scene_prompt: string;
   hero_name: string;
   image_url: string | null;
@@ -483,7 +485,7 @@ export type Database = {
       };
       order_generation_history: {
         Row: GenerationHistoryRow;
-        Insert: Omit<GenerationHistoryRow, "created_at" | "reviewer_label" | "reviewed_at" | "image_saved" | "head_saved">;
+        Insert: Omit<GenerationHistoryRow, "created_at" | "reviewer_label" | "reviewed_at" | "image_saved" | "full_image_saved" | "head_saved">;
         Update: Partial<GenerationHistoryRow>;
         Relationships: [];
       };
@@ -537,6 +539,13 @@ export type Database = {
       claim_order_fulfillment_job: {
         Args: { p_kind: FulfillmentJob["kind"]; p_order_id?: string };
         Returns: FulfillmentJob[];
+      };
+      select_order_page_attempt: {
+        Args: {
+          p_order_id: string; p_attempt_id: string; p_page_id: string; p_expected_image: string | null;
+          p_expected_status: string; p_image_path: string; p_text_image_path: string | null; p_allow_archive: boolean;
+        };
+        Returns: boolean;
       };
       record_order_pdf: {
         Args: { p_order_id: string; p_path: string; p_page_count: number };

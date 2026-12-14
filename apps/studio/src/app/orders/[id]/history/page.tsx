@@ -2,8 +2,9 @@ import Link from "next/link";
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { createServerClient } from "@/lib/supabase/server";
-import { HISTORY_BUCKET, historyCutoff } from "@/lib/generationHistory";
+import { canSelectHistoryAttempt, FULL_IMAGE_SUFFIX, HISTORY_BUCKET, historyCutoff } from "@/lib/generationHistory";
 import { saveAttemptFeedback } from "./actions";
+import { SelectAttempt } from "./SelectAttempt";
 
 const EVENTS_PER_PAGE = 24;
 
@@ -21,15 +22,22 @@ export default async function GenerationHistory({ params, searchParams }: {
     !Number.isSafeInteger(index) || index < 0 || index > 10_000) notFound();
   const offset = index * EVENTS_PER_PAGE;
   const supabase = createServerClient();
-  const { data: events, error } = await supabase.from("order_generation_history").select("*")
-    .eq("order_id", id).gte("created_at", historyCutoff())
-    .order("created_at", { ascending: false }).order("id")
-    .range(offset, offset + EVENTS_PER_PAGE);
+  const [{ data: events, error }, { data: order }, { data: orderPages }] = await Promise.all([
+    supabase.from("order_generation_history").select("*")
+      .eq("order_id", id).gte("created_at", historyCutoff())
+      .order("created_at", { ascending: false }).order("id")
+      .range(offset, offset + EVENTS_PER_PAGE),
+    supabase.from("orders").select("status,gelato_order_id,archived").eq("id", id).maybeSingle(),
+    supabase.from("order_pages").select("*").eq("order_id", id),
+  ]);
   if (error) throw new Error("Could not load generation history.");
+  const canEdit = order && !order.archived && !order.gelato_order_id &&
+    ["paid", "generating", "preview_ready", "pdf_ready"].includes(order.status);
+  const pages = new Map(orderPages?.map((page) => [page.page_number, page]));
 
   const rows = events.slice(0, EVENTS_PER_PAGE);
   const paths = rows.flatMap((event) => [
-    ...(event.image_saved ? [`${event.id}.webp`] : []),
+    ...(event.image_saved ? [`${event.id}.webp`] : event.full_image_saved ? [`${event.id}${FULL_IMAGE_SUFFIX}.webp`] : []),
     ...(event.head_saved ? [`${event.id}-head.webp`] : []),
   ]);
   const { data: signed } = paths.length
@@ -44,7 +52,8 @@ export default async function GenerationHistory({ params, searchParams }: {
       <p className="text-sm text-gray-600">Attempts from the last 30 days. Optional feedback records what you see without changing the automated decision.</p>
       {!rows.length && <p className="text-sm text-gray-600">No attempts in this time window.</p>}
       {rows.map((event) => {
-        const scene = images.get(`${event.id}.webp`);
+        const scene = images.get(`${event.id}.webp`) ?? images.get(`${event.id}${FULL_IMAGE_SUFFIX}.webp`);
+        const page = event.page_number === null ? undefined : pages.get(event.page_number);
         const head = images.get(`${event.id}-head.webp`);
         return (
           <article key={event.id} className="space-y-3 rounded-xl border border-gray-200 bg-white p-4">
@@ -61,6 +70,12 @@ export default async function GenerationHistory({ params, searchParams }: {
                 {scene && <img className="rounded-lg" src={scene} alt="Generated scene" loading="lazy" />}
                 {head && <img className="max-w-full rounded-lg" src={head} alt="Head crop" loading="lazy" />}
               </div>
+            )}
+            {page?.selected_attempt_id === event.id ? (
+              <p className="text-sm font-semibold text-green-800">Selected for Page {event.page_number}</p>
+            ) : canEdit && page && page.selected_attempt_id !== undefined && ["pending", "failed", "done"].includes(page.generation_status) &&
+              scene && canSelectHistoryAttempt(event) && (
+              <SelectAttempt orderId={id} attemptId={event.id} fullResolution={event.full_image_saved} />
             )}
             {(scene || head) && event.stage !== "reference" && event.stage !== "repair input" && (
               <form action={saveAttemptFeedback.bind(null, id, event.id)} className="flex flex-wrap items-center gap-3 text-sm">

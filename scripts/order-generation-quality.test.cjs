@@ -116,9 +116,11 @@ async function runGeneration(options) {
       assert.equal(table, "order_generation_history");
       return {
         insert(row) {
-          if (options.archiveFails) return { error: "storage trace temporarily unavailable" };
-          events.push(row);
-          return { error: null };
+          const result = options.archiveFails
+            ? { error: "storage trace temporarily unavailable" }
+            : { error: null, data: options.beforeMigration ? {} : { full_image_saved: false } };
+          if (!result.error) events.push(row);
+          return { select: () => ({ single: async () => result }) };
         },
         update(fields) {
           return { eq(_column, id) { Object.assign(events.find((event) => event.id === id), fields); return {}; } };
@@ -156,6 +158,7 @@ async function runGeneration(options) {
     "@/lib/geminiLog": { logGeminiCall: async (_client, call) => logged.push(call.callType) },
     "@/lib/generationQuality": { ...quality, generationQualityEnabled: () => !options.disabled },
     "@/lib/generationHistory": history,
+    "@/lib/personalize": loadSource("lib/personalize.ts", {}),
   }, "\nexport { generateOrderScene };");
   const result = await generateOrderScene(client, "body", "template", "girl", "final.webp", undefined,
     undefined, true, { orderId: "test", kind: "page" }, options.spread ? "right" : undefined, "portrait", "turnaround", 2, options.sourcePhotoBun);
@@ -178,6 +181,7 @@ test("first-pass hair success uses one angle and skips the redraw", async () => 
   assert.ok(result.events.some((event) => event.stage === "hair reference context" && event.head_saved));
   const hair = result.events.find((event) => event.stage === "hair");
   assert.equal(hair.image_saved, true);
+  assert.equal(hair.full_image_saved, true);
   assert.equal(hair.head_saved, true);
   assert.equal(hair.page_number, 2);
   assert.equal((await sharp(result.uploaded.find((file) => file.path === `${hair.id}.webp`).buffer).metadata()).format, "webp");
@@ -256,6 +260,7 @@ test("optional feedback records an observation and requires Studio access", asyn
     "next/headers": { cookies: async () => ({ get: () => unlocked ? { value: "test-password" } : undefined }) },
     "next/cache": { revalidatePath() {} },
     "@/lib/generationHistory": { historyCutoff: () => "test-cutoff" },
+    "@/lib/supabase/assets": {}, "@/lib/composite": {}, "@/lib/personalize": {}, "@/lib/supabase/types": {},
     "@/lib/supabase/server": {
       createServerClient: () => ({
         from(table) {
@@ -385,4 +390,90 @@ test("print spread preserves a round object crossing the seam", async () => {
   assert.ok(Math.abs(width - height) <= 1, `circle measured ${width} × ${height}`);
   assert.equal(width, 40);
   assert.ok(dark(89, 45) && dark(90, 45), "joined images share the same seam");
+});
+
+test("Studio selects a reviewed attempt without regeneration, with explicit archive consent", async (t) => {
+  const previous = process.env.SITE_PASSWORD;
+  process.env.SITE_PASSWORD = "local-test";
+  t.after(() => {
+    if (previous === undefined) delete process.env.SITE_PASSWORD;
+    else process.env.SITE_PASSWORD = previous;
+  });
+  let unlocked = false;
+  let resolution = false;
+  let status = "done";
+  let saved;
+  let apply = true;
+  let removed = [];
+  const downloads = [];
+  const { selectOrderPageAttempt } = loadSource("app/orders/[id]/history/actions.ts", {
+    "next/headers": { cookies: async () => ({ get: () => unlocked ? { value: "local-test" } : undefined }) },
+    "next/cache": { revalidatePath() {} },
+    "@/lib/generationHistory": {
+      HISTORY_BUCKET: "generation-history", FULL_IMAGE_SUFFIX: "-full",
+      canSelectHistoryAttempt: () => true, historyCutoff: () => "test-cutoff",
+    },
+    "@/lib/supabase/assets": {}, "@/lib/composite": {}, "@/lib/personalize": {}, "@/lib/supabase/types": {},
+    "@/lib/supabase/server": { createServerClient: () => ({
+      from(table) {
+        const query = { select: () => query, eq: () => query, gte: () => query, async maybeSingle() {
+          const data = {
+            order_generation_history: { id: "attempt", page_number: 16, image_saved: true, full_image_saved: resolution },
+            orders: { status: "pdf_ready", stories: { layout_type: "spread_right" } },
+            order_pages: { id: "page", image_url: "before.webp", generation_status: status },
+          };
+          return { data: data[table] };
+        } };
+        return query;
+      },
+      storage: { from(bucket) { return {
+        async download(path) {
+          assert.equal(bucket, "generation-history");
+          downloads.push(path);
+          return { data: new Blob(["saved artwork"]) };
+        },
+        async upload() { assert.equal(bucket, "assets"); return {}; },
+        async remove(paths) { removed = paths; return {}; },
+      }; } },
+      async rpc(name, args) {
+        assert.equal(name, "select_order_page_attempt");
+        saved = args;
+        return { data: apply };
+      },
+    }) },
+  });
+
+  const form = new FormData();
+  assert.match((await selectOrderPageAttempt("order", "attempt", form)).error, /Unlock Studio/);
+  unlocked = true;
+  assert.match((await selectOrderPageAttempt("order", "attempt", form)).error, /reviewed/);
+  form.set("approve", "on");
+  assert.match((await selectOrderPageAttempt("order", "attempt", form)).error, /lower-resolution/);
+  assert.deepEqual(downloads, []);
+
+  form.set("allowArchive", "on");
+  status = "processing";
+  assert.match((await selectOrderPageAttempt("order", "attempt", form)).error, /still generating/);
+  status = "done";
+  assert.deepEqual(await selectOrderPageAttempt("order", "attempt", form), { ok: true });
+  assert.deepEqual(downloads, ["attempt.webp"]);
+  assert.equal(saved.p_expected_image, "before.webp");
+  assert.equal(saved.p_text_image_path, null);
+  assert.equal(saved.p_attempt_id, "attempt");
+
+  apply = false;
+  resolution = true;
+  form.delete("allowArchive");
+  assert.match((await selectOrderPageAttempt("order", "attempt", form)).error, /order changed/);
+  assert.deepEqual(downloads, ["attempt.webp", "attempt-full.webp"]);
+  assert.deepEqual(removed, [saved.p_image_path]);
+});
+
+test("generation can still save compressed history before the selection migration", async () => {
+  const result = await runGeneration({ beforeMigration: true, hairVerdicts: [hairReply()] });
+  assert.equal(result.result.identityVerified, true);
+  const hair = result.events.find((event) => event.stage === "hair");
+  assert.equal(hair.image_saved, true);
+  assert.equal(hair.full_image_saved, undefined);
+  assert.ok(!result.uploaded.some(({ path }) => path.endsWith("-full.webp")));
 });
