@@ -15,3 +15,4 @@ const response = await fetch(new URL("/api/fulfillment/start", STUDIO_APP_URL), 
 if (response.status !== 202) {
   throw new Error(`Studio rejected the fulfillment wake-up: HTTP ${response.status}`);
 }
+console.info("Studio accepted the fulfillment wake-up (HTTP 202)");

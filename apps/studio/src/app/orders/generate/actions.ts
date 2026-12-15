@@ -633,8 +633,13 @@ async function generateOrderScene(
   };
 
   async function saveQualityCandidate(buffer: Buffer, attempt: number, passed: boolean) {
+    const saveStartedAt = Date.now();
+    const trace = { orderId: logCtx?.orderId, pageNumber, attempt, passed };
+    console.info("[generation] Encoding selected candidate", trace);
     const webp = await sharp(buffer).webp({ quality: 96 }).toBuffer();
+    console.info("[generation] Uploading selected candidate", { ...trace, elapsedMs: Date.now() - saveStartedAt });
     const path = await uploadBufferToStorage(supabase, webp, storagePath, "image/webp");
+    console.info("[generation] Recording candidate selection", { ...trace, elapsedMs: Date.now() - saveStartedAt });
     await record(attempt, "selection", passed ? "passed" : "review",
       passed ? undefined : "Automatic recovery exhausted. Hold for Studio review.",
       passed ? undefined : buffer);
@@ -1059,7 +1064,7 @@ export async function startPageGeneration(orderId: string, resume = false) {
   const story = order.stories;
   const heroGender = order.gender === "girl" ? "girl" : "boy";
   const ageBand = ageToBand(order.child_age);
-  const pages = story?.story_pages ?? [];
+  const pages = [...(story?.story_pages ?? [])].sort((left, right) => left.page_number - right.page_number);
 
   if (!pages.length) throw new Error("Story has no pages");
   if (!character?.sheet_url && !character?.cartoon_image_url)
@@ -1148,6 +1153,7 @@ export async function startPageGeneration(orderId: string, resume = false) {
         ? personalizeText(page.scene_prompt, "the hero", heroGender)
         : undefined;
 
+      console.info("[generation] Generating page", { orderId, pageNumber: page.page_number });
       const { path: imagePath, identityVerified } = await generateOrderScene(
         supabase,
         characterSheetPathForSwap,
@@ -1165,7 +1171,8 @@ export async function startPageGeneration(orderId: string, resume = false) {
         character.photo_bun_visible,
       );
 
-      await supabase.from("order_pages").update({
+      console.info("[generation] Saving page", { orderId, pageNumber: page.page_number });
+      const { error: saveError } = await supabase.from("order_pages").update({
         image_url: imagePath,
         upscaled_image_url: imagePath,
         generation_status: "done",
@@ -1173,9 +1180,14 @@ export async function startPageGeneration(orderId: string, resume = false) {
         identity_verified: identityVerified,
         ...(generationQualityEnabled() ? { generation_quality: identityVerified ? "passed" : "review" } : {}),
       }).eq("id", orderPage.id);
+      if (saveError) throw new Error("Could not save generated page");
+      console.info("[generation] Page saved", { orderId, pageNumber: page.page_number });
 
       generatedResults.push({ orderPageId: orderPage.id, imagePath, storyPageText: page.text, verticalAlign: page.vertical_align ?? "bottom" });
     } catch (err) {
+      console.error("[generation] Page failed", {
+        orderId, pageNumber: page.page_number, errorType: err instanceof Error ? err.name : typeof err,
+      });
       await supabase.from("order_pages").update({
         generation_status: "failed",
         error_message: (err as Error).message,

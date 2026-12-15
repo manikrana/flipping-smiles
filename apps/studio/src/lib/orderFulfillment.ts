@@ -80,22 +80,48 @@ export async function processFulfillmentJob(kind: FulfillmentJob["kind"], orderI
   const claimedJob = data?.[0];
   if (!claimedJob) return false;
   const job = claimedJob;
+  const startedAt = Date.now();
+  const trace = {
+    orderId: job.order_id,
+    jobId: job.id,
+    attempt: job.attempts,
+    deploymentId: process.env.RAILWAY_DEPLOYMENT_ID,
+    replicaId: process.env.RAILWAY_REPLICA_ID,
+    pid: process.pid,
+  };
+  if (kind === "generate") console.info("[fulfillment] Generation job claimed", trace);
 
   async function updateOwnedJob(values: Partial<FulfillmentJob>) {
-    const { error: updateError } = await supabase.from("order_fulfillment_jobs").update(values)
+    const { count, error: updateError } = await supabase.from("order_fulfillment_jobs")
+      .update(values, kind === "generate" ? { count: "exact" } : undefined)
       .eq("id", job.id).eq("attempts", job.attempts)
       .is("completed_at", null).is("failed_at", null);
     if (updateError) throw new Error(`Could not update fulfillment job: ${updateError.message}`);
+    return count === 1;
   }
 
   const heartbeat = setInterval(() => {
-    void updateOwnedJob({ lease_until: new Date(Date.now() + 10 * 60_000).toISOString() })
-      .catch(() => console.error(`[fulfillment] Lease renewal failed for ${job.id}`));
+    const leaseUntil = new Date(Date.now() + 10 * 60_000).toISOString();
+    void updateOwnedJob({ lease_until: leaseUntil })
+      .then((renewed) => {
+        if (kind !== "generate") return;
+        if (!renewed) {
+          console.warn("[fulfillment] Generation lease no longer owned", trace);
+          return;
+        }
+        console.info("[fulfillment] Generation heartbeat", {
+          ...trace, leaseUntil, elapsedMs: Date.now() - startedAt, rssBytes: process.memoryUsage.rss(),
+        });
+      })
+      .catch(() => console.error("[fulfillment] Lease renewal failed", { ...trace, kind }));
   }, 60_000);
 
   try {
     await runJob(supabase, job);
-    await updateOwnedJob({ completed_at: new Date().toISOString(), lease_until: null, last_error: null });
+    const completed = await updateOwnedJob({ completed_at: new Date().toISOString(), lease_until: null, last_error: null });
+    if (kind === "generate" && completed) console.info("[fulfillment] Generation job completed", {
+      ...trace, elapsedMs: Date.now() - startedAt,
+    });
   } catch (failure) {
     const message = failure instanceof Error ? failure.message : "Unknown fulfillment error";
     console.error(`[fulfillment] ${kind} job ${job.id} failed:`, message);
