@@ -18,10 +18,12 @@ Production setup:
 
 1. Apply pending Supabase migrations before deploying the updated apps.
 2. Configure Store's Stripe keys and verify the `payment_intent.succeeded` webhook at `https://www.flippingsmiles.com/api/webhooks/stripe`. Use the same `FULFILLMENT_WEBHOOK_SECRET` in Store and Studio. Set Store's `STUDIO_APP_URL` to Studio's private HTTP URL and listening port. Configure `RESEND_API_KEY` and the existing generation credentials in Studio.
-3. Add a separate Railway cron service from the same repo and production environment. Keep the repo root, set the start command to `node scripts/run-order-fulfillment.mjs` and the schedule to `*/5 * * * *`. Give this service the same `STUDIO_APP_URL` and `FULFILLMENT_WEBHOOK_SECRET`. The cron wakes Studio to pick up missed, interrupted, or manually queued jobs. [Railway cron documentation](https://docs.railway.com/cron-jobs)
+3. Add a private, always-on Railway worker service from the same repo and production environment. Keep the repo root, use `pnpm --filter @kitabee/studio type-check` as the build command and `pnpm --filter @kitabee/studio worker` as the start command. Match the Studio runtime and set the worker's Supabase, Gemini, generation-quality, Resend, and notification settings to the same values as Studio. Give the worker `STORE_APP_URL` and the existing `FULFILLMENT_WEBHOOK_SECRET` for its on-demand delivery lookup. Once the worker is polling successfully, set `FULFILLMENT_DEDICATED_WORKER=true` on Studio so the webhook leaves generation to the worker.
 4. Verify a Stripe test-mode order with a test recipient and test book. Check receipt arrival and confirm the PDF email waits for a successful print submission in a test environment. Check the reading PDF download and retry the webhook to verify email deduplication. Inspect `order_fulfillment_jobs` for job status, attempts, and terminal errors. Investigate a terminal generation failure in Studio before retrying, and check Resend for prior acceptance before replaying a terminal email job.
 
 Studio emails the admin once per order when the final PDF is saved, and once per failure stage when a job exhausts retries or Studio cannot confirm a print submission. Set `FULFILLMENT_ADMIN_EMAIL` in Studio to override its existing admin recipient. Set `STUDIO_ADMIN_URL` to the Studio origin that the recipient opens in their browser. It defaults to `http://localhost:3001`.
+
+The worker checks the generation queue every five seconds and renews its 90-second lease every 15 seconds while working. After a restart, the next worker reclaims expired jobs and generates pages in order, skipping saved images. The existing retry limit and admin failure alerts still apply.
 
 The Orders page lists books ready for review and orders that need attention, including overdue jobs, page checks, missing print inputs, and failed print submissions. Check this queue if Resend is unavailable. Check the Stripe webhook delivery log if a paid checkout is still marked unpaid. If Studio cannot confirm print submission, search Gelato by the full Studio order ID before retrying.
 
@@ -64,7 +66,7 @@ The Store generates the customer's personalized preview. After payment, Studio g
 
 | Service | Role |
 |---------|------|
-| Railway | Hosts Store, Studio, and the fulfillment cron |
+| Railway | Hosts Store, Studio, and the dedicated fulfillment worker |
 | Supabase | Postgres and private Storage for book assets |
 | Google Gemini | Character sheets, illustrations, and order personalization |
 | Stripe | Checkout, payments, and delivery details |

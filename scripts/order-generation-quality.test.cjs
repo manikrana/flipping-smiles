@@ -111,10 +111,50 @@ async function runGeneration(options) {
     "@/lib/gemini": gems,
     "@/lib/generationQuality": quality,
   });
+  const leaseModule = loadSource("lib/generationLease.ts", {});
   const client = {
+    async rpc(name, args) {
+      if (name === "renew_order_generation_lease") return { data: "2099-01-01" };
+      assert.equal(name, "save_worker_order_page");
+      const page = options.book.pages.find((p) => p.id === args.p_page_id);
+      if (page.page_number === 3 && args.p_attempt === 1) {
+        return { error: { code: "55000" } };
+      }
+      assert.notEqual(page.generation_status, "done", "worker must not save an existing page again");
+      Object.assign(page, { generation_status: "done", image_url: args.p_image_url });
+      return { data: true };
+    },
     from(table) {
+      if (options.book) {
+        const { pages, order } = options.book;
+        if (table === "orders") return {
+          select: (fields) => ({ eq: () => ({ single: async () => ({
+            data: fields === "character_id" ? { character_id: "character" } : order,
+          }) }) }),
+          update: (fields) => ({ eq: async () => { Object.assign(order, fields); return {}; } }),
+        };
+        if (table === "characters") return {
+          select: () => ({ eq: () => ({ single: async () => ({ data: { head_sheet_url: "turnaround" } }) }) }),
+        };
+        if (table === "order_pages") return {
+          upsert: async () => ({}),
+          select: () => ({ eq: () => ({
+            eq: (_column, number) => ({ single: async () => ({
+              data: pages.find((p) => p.page_number === number),
+            }) }),
+            then: (resolve) => resolve({ data: pages }),
+          }) }),
+        };
+        if (table === "story_page_age_variants") return {
+          select: () => ({ in: () => ({ eq: async () => ({ data: [] }) }) }),
+        };
+        if (table === "story_cover_age_variants") return {
+          select: () => ({ eq: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null }) }) }) }),
+        };
+      }
       assert.equal(table, "order_generation_history");
       return {
+        select: () => ({ or: () => ({ limit: async () => ({ data: [] }) }) }),
         insert(row) {
           const result = options.archiveFails
             ? { error: "storage trace temporarily unavailable" }
@@ -140,9 +180,9 @@ async function runGeneration(options) {
   };
   let legacyRepairs = 0;
   const faceRefine = loadSource("lib/faceRefine.ts", { "@/lib/gemini": gems, "@kitabee/core": core });
-  const { generateOrderScene } = loadSource("app/orders/generate/actions.ts", {
+  const { generateOrderScene, startPageGeneration } = loadSource("app/orders/generate/actions.ts", {
     "@kitabee/core": core,
-    "@/lib/supabase/server": {},
+    "@/lib/supabase/server": { createServerClient: () => client },
     "@/lib/supabase/assets": { signAsset: async (_client, path) => path },
     "next/cache": {},
     "@/lib/supabase/types": {},
@@ -158,13 +198,47 @@ async function runGeneration(options) {
     "@/lib/geminiLog": { logGeminiCall: async (_client, call) => logged.push(call.callType) },
     "@/lib/generationQuality": { ...quality, generationQualityEnabled: () => !options.disabled },
     "@/lib/generationHistory": history,
+    "@/lib/generationLease": leaseModule,
     "@/lib/personalize": loadSource("lib/personalize.ts", {}),
   }, "\nexport { generateOrderScene };");
+  if (options.book) {
+    if (options.attempt === 1) {
+      await assert.rejects(startPageGeneration("test", true, { jobId: "job", attempt: 1 }), leaseModule.GenerationLeaseLost);
+    } else {
+      await startPageGeneration("test", true, { jobId: "job", attempt: 2 });
+    }
+    return genParts.map((parts) => parts.find((part) => part.url?.startsWith("scene-"))?.url);
+  }
   const result = await generateOrderScene(client, "body", "template", "girl", "final.webp", undefined,
     undefined, true, { orderId: "test", kind: "page" }, options.spread ? "right" : undefined, "portrait", "turnaround", 2, options.sourcePhotoBun);
   assert.equal(verdicts.length, 0);
   return { events, logged, uploaded, genParts, repairs: legacyRepairs + repairParts.length, result };
 }
+
+test("a replacement worker starts at the first unfinished page and keeps previous saves", async () => {
+  const pages = [1, 2, 3, 4].map((page_number) => ({
+    id: `page-${page_number}`, page_number,
+    generation_status: page_number === 1 ? "done" : "processing",
+    image_url: page_number === 1 ? "already-saved.webp" : null,
+  }));
+  const order = {
+    status: "generating", cover_image_url: "saved-cover", costumed_sheet_url: "body",
+    characters: { sheet_url: "body", cartoon_image_url: "portrait" },
+    stories: { layout_type: "spread_right", cover_image_url: "cover", story_pages: [4, 3, 1, 2].map((page_number) => ({
+      id: `story-${page_number}`, page_number, image_url: `scene-${page_number}`, text: "",
+    })) },
+  };
+  const book = { order, pages };
+  assert.deepEqual(await runGeneration({ book, attempt: 1, spread: true, hairVerdicts: [hairReply(), hairReply()] }), ["scene-2", "scene-3"]);
+  const checkpointed = pages[1].image_url;
+  assert.ok(checkpointed);
+  assert.equal(pages[2].image_url, null);
+  assert.deepEqual(await runGeneration({ book, attempt: 2, spread: true, hairVerdicts: [hairReply(), hairReply()] }), ["scene-3", "scene-4"]);
+  assert.equal(pages[0].image_url, "already-saved.webp");
+  assert.equal(pages[1].image_url, checkpointed);
+  assert.ok(pages.every((page) => page.generation_status === "done"));
+  assert.equal(order.status, "preview_ready");
+});
 
 test("first-pass hair success uses one angle and skips the redraw", async () => {
   const result = await runGeneration({ hairVerdicts: [hairReply()] });

@@ -6,6 +6,7 @@
     "dev": "next dev -p 3001",
     "build": "next build",
     "start": "next start -p 3001",
+    "worker": "tsx scripts/fulfillment-worker.ts",
     "lint": "next lint",
     "type-check": "tsc --noEmit",
     "identity:harness": "node scripts/identity-harness/run.mjs",
@@ -27,7 +28,8 @@
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "resend": "^6.17.1",
-    "sharp": "^0.34.5"
+    "sharp": "^0.34.5",
+    "tsx": "4.22.3"
   },
   "devDependencies": {
     "@types/node": "^22",

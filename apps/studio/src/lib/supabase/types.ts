@@ -540,6 +540,18 @@ export type Database = {
         Args: { p_kind: FulfillmentJob["kind"]; p_order_id?: string };
         Returns: FulfillmentJob[];
       };
+      claim_order_generation_job: { Args: Record<string, never>; Returns: FulfillmentJob[] };
+      renew_order_generation_lease: {
+        Args: { p_job_id: string; p_attempt: number };
+        Returns: string | null;
+      };
+      save_worker_order_page: {
+        Args: {
+          p_order_id: string; p_job_id: string; p_attempt: number; p_page_id: string;
+          p_image_url?: string; p_verified?: boolean; p_quality?: string; p_error?: string; p_text_url?: string;
+        };
+        Returns: boolean;
+      };
       select_order_page_attempt: {
         Args: {
           p_order_id: string; p_attempt_id: string; p_page_id: string; p_expected_image: string | null;

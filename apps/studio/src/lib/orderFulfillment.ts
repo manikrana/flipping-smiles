@@ -4,6 +4,7 @@ import { createServerClient } from "@/lib/supabase/server";
 import type { AdminFulfillmentJobKind, FulfillmentJob } from "@/lib/supabase/types";
 import { getStripeDelivery } from "@/lib/stripeDelivery";
 import { pruneGenerationHistory } from "@/lib/generationHistory";
+import { GenerationLeaseLost, renewGenerationLease, type GenerationLease } from "@/lib/generationLease";
 
 type Client = ReturnType<typeof createServerClient>;
 const ADMIN_JOB_KINDS = [
@@ -11,7 +12,7 @@ const ADMIN_JOB_KINDS = [
   "admin_pdf_email_failed", "admin_print_failed",
 ] satisfies AdminFulfillmentJobKind[];
 
-async function runJob(supabase: Client, job: FulfillmentJob) {
+async function runJob(supabase: Client, job: FulfillmentJob, lease?: GenerationLease) {
   const { data, error } = await supabase.from("orders")
     .select("status, pdf_url, gelato_order_id, hero_name, contact_email, delivery_details_in_stripe, archived, shipping_quote, stories(title)")
     .eq("id", job.order_id).single();
@@ -31,13 +32,13 @@ async function runJob(supabase: Client, job: FulfillmentJob) {
     }
     const { startPageGeneration, generateOrderPdf } = await import("@/app/orders/generate/actions");
     if (order.status === "paid" || order.status === "generating") {
-      await startPageGeneration(job.order_id, order.status === "generating");
+      await startPageGeneration(job.order_id, true, lease);
       const latest = await supabase.from("orders").select("status").eq("id", job.order_id).single();
       if (latest.error || latest.data.status !== "preview_ready") {
         throw new Error("Book generation is incomplete");
       }
     }
-    await generateOrderPdf(job.order_id);
+    await generateOrderPdf(job.order_id, false, lease);
     return;
   }
 
@@ -71,15 +72,18 @@ async function runJob(supabase: Client, job: FulfillmentJob) {
   });
 }
 
-export async function processFulfillmentJob(kind: FulfillmentJob["kind"], orderId?: string) {
+export async function processFulfillmentJob(kind: FulfillmentJob["kind"], orderId?: string, dedicated = false) {
   const supabase = createServerClient();
-  const { data, error } = await supabase.rpc("claim_order_fulfillment_job", {
-    p_kind: kind, ...(orderId ? { p_order_id: orderId } : {}),
-  });
+  const { data, error } = dedicated
+    ? await supabase.rpc("claim_order_generation_job", {})
+    : await supabase.rpc("claim_order_fulfillment_job", {
+      p_kind: kind, ...(orderId ? { p_order_id: orderId } : {}),
+    });
   if (error) throw new Error(`Could not claim ${kind} job: ${error.message}`);
   const claimedJob = data?.[0];
   if (!claimedJob) return false;
   const job = claimedJob;
+  const lease = dedicated ? { jobId: job.id, attempt: job.attempts } : undefined;
   const startedAt = Date.now();
   const trace = {
     orderId: job.order_id,
@@ -92,37 +96,43 @@ export async function processFulfillmentJob(kind: FulfillmentJob["kind"], orderI
   if (kind === "generate") console.info("[fulfillment] Generation job claimed", trace);
 
   async function updateOwnedJob(values: Partial<FulfillmentJob>) {
-    const { count, error: updateError } = await supabase.from("order_fulfillment_jobs")
+    const query = supabase.from("order_fulfillment_jobs")
       .update(values, kind === "generate" ? { count: "exact" } : undefined)
       .eq("id", job.id).eq("attempts", job.attempts)
       .is("completed_at", null).is("failed_at", null);
+    const { count, error: updateError } = await (lease ? query.gt("lease_until", new Date().toISOString()) : query);
     if (updateError) throw new Error(`Could not update fulfillment job: ${updateError.message}`);
     return count === 1;
   }
 
   const heartbeat = setInterval(() => {
     const leaseUntil = new Date(Date.now() + 10 * 60_000).toISOString();
-    void updateOwnedJob({ lease_until: leaseUntil })
-      .then((renewed) => {
+    const renewal = lease ? renewGenerationLease(supabase, lease)
+      : updateOwnedJob({ lease_until: leaseUntil }).then((renewed) => renewed ? leaseUntil : null);
+    void renewal.then((renewedUntil) => {
         if (kind !== "generate") return;
-        if (!renewed) {
+        if (!renewedUntil) {
           console.warn("[fulfillment] Generation lease no longer owned", trace);
           return;
         }
         console.info("[fulfillment] Generation heartbeat", {
-          ...trace, leaseUntil, elapsedMs: Date.now() - startedAt, rssBytes: process.memoryUsage.rss(),
+          ...trace, leaseUntil: renewedUntil, elapsedMs: Date.now() - startedAt, rssBytes: process.memoryUsage.rss(),
         });
       })
       .catch(() => console.error("[fulfillment] Lease renewal failed", { ...trace, kind }));
-  }, 60_000);
+  }, lease ? 15_000 : 60_000);
 
   try {
-    await runJob(supabase, job);
+    await runJob(supabase, job, lease);
     const completed = await updateOwnedJob({ completed_at: new Date().toISOString(), lease_until: null, last_error: null });
     if (kind === "generate" && completed) console.info("[fulfillment] Generation job completed", {
       ...trace, elapsedMs: Date.now() - startedAt,
     });
   } catch (failure) {
+    if (failure instanceof GenerationLeaseLost) {
+      console.warn("[fulfillment] Generation lease no longer owned", trace);
+      return true;
+    }
     const message = failure instanceof Error ? failure.message : "Unknown fulfillment error";
     console.error(`[fulfillment] ${kind} job ${job.id} failed:`, message);
     // Keep retries inside Resend's idempotency window. Final failures need admin review.
@@ -138,7 +148,7 @@ export async function processFulfillmentJob(kind: FulfillmentJob["kind"], orderI
   return true;
 }
 
-export async function runFulfillmentJobs(orderId?: string) {
+export async function runFulfillmentJobs(orderId?: string, generate = process.env.FULFILLMENT_DEDICATED_WORKER !== "true") {
   async function drainEmails(kind: Exclude<FulfillmentJob["kind"], "generate">) {
     for (let i = 0; i < (orderId ? 1 : 10); i++) {
       if (!await processFulfillmentJob(kind, orderId)) return;
@@ -153,10 +163,10 @@ export async function runFulfillmentJobs(orderId?: string) {
   }
 
   await Promise.all([
-    !orderId
+    generate && !orderId
       ? pruneGenerationHistory(createServerClient()).catch(() => console.warn("[generation-history] Cleanup failed"))
       : undefined,
     drainEmails("receipt").then(() => drainEmails("pdf_email")).finally(drainAdminEmails),
-    processFulfillmentJob("generate", orderId).finally(drainAdminEmails),
+    generate ? processFulfillmentJob("generate", orderId).finally(drainAdminEmails) : undefined,
   ]);
 }

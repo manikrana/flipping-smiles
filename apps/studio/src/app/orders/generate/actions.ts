@@ -14,6 +14,8 @@ import sharp from "sharp";
 import { generationQualityEnabled, selectHeadReference, judgeHair, inspectReferenceHair, describeReferenceHair, HAIR_CONSTRAINTS, type HairShape } from "@/lib/generationQuality";
 import { createGenerationHistory, pruneGenerationHistory } from "@/lib/generationHistory";
 import { personalizeText } from "@/lib/personalize";
+import { GenerationLeaseLost, renewGenerationLease, type GenerationLease } from "@/lib/generationLease";
+import type { Database } from "@/lib/supabase/types";
 
 // ── Age-band selection ────────────────────────────────────────────────────────
 // Maps the order's child_age (1-12, collected on the storefront order form)
@@ -1007,8 +1009,31 @@ async function getOrCreateCostumedSheet(
 
 // ── Public server actions ─────────────────────────────────────────────────────
 
-export async function startPageGeneration(orderId: string, resume = false) {
+export async function startPageGeneration(orderId: string, resume = false, lease?: GenerationLease) {
   const supabase = createServerClient();
+  async function checkpoint(
+    pageId: string,
+    result: Omit<Database["public"]["Functions"]["save_worker_order_page"]["Args"], "p_order_id" | "p_job_id" | "p_attempt" | "p_page_id">,
+  ) {
+    if (!lease) throw new Error("No worker lease");
+    const { data, error } = await supabase.rpc("save_worker_order_page", {
+      p_order_id: orderId, p_job_id: lease.jobId, p_attempt: lease.attempt, p_page_id: pageId, ...result,
+    });
+    if (error?.code === "55000") throw new GenerationLeaseLost();
+    if (error) throw new Error(`Could not save generated page: ${error.message}`);
+    return data;
+  }
+  async function savePageFailure(pageId: string, message: string) {
+    if (lease) {
+      await checkpoint(pageId, { p_error: message });
+      return;
+    }
+    await supabase.from("order_pages").update({
+      generation_status: "failed", error_message: message,
+    }).eq("id", pageId);
+  }
+
+  if (lease) await renewGenerationLease(supabase, lease);
   if (generationQualityEnabled()) {
     await pruneGenerationHistory(supabase).catch(() => console.warn("[generation-history] Cleanup failed"));
   }
@@ -1082,7 +1107,7 @@ export async function startPageGeneration(orderId: string, resume = false) {
   const characterSheetPathForSwap = costumedSheetPath ?? characterImagePath;
   const headSheetPath = await getOrCreateHeadSheet(supabase, orderId);
 
-  if (!resume) {
+  if (!resume && !lease) {
     const { error: deleteError } = await supabase.from("order_pages").delete().eq("order_id", orderId);
     if (deleteError) throw new Error(deleteError.message);
   }
@@ -1107,7 +1132,7 @@ export async function startPageGeneration(orderId: string, resume = false) {
 
   const { error: statusError } = await supabase.from("orders").update({ status: "generating" }).eq("id", orderId);
   if (statusError) throw new Error(statusError.message);
-  revalidatePath("/orders");
+  if (!lease) revalidatePath("/orders");
 
   // Batch-fetch this band's variant for every page in one query rather than
   // per-page in the loop below. Falls back to page.image_url wherever a
@@ -1132,20 +1157,18 @@ export async function startPageGeneration(orderId: string, resume = false) {
       .single();
 
     if (pageError || !orderPage) throw new Error("Could not load a page for generation");
-    if (resume && orderPage.generation_status === "done" && orderPage.image_url) {
+    if ((resume || lease) && orderPage.generation_status === "done" && orderPage.image_url) {
       if (!orderPage.text_image_url) {
         generatedResults.push({ orderPageId: orderPage.id, imagePath: orderPage.image_url, storyPageText: page.text, verticalAlign: page.vertical_align ?? "bottom" });
       }
       continue;
     }
 
+    if (lease) await renewGenerationLease(supabase, lease);
     try {
       const scenePath = pageVariantMap.get(page.id) ?? page.image_url;
       if (!scenePath) {
-        await supabase.from("order_pages").update({
-          generation_status: "failed",
-          error_message: "No approved scene for this page",
-        }).eq("id", orderPage.id);
+        await savePageFailure(orderPage.id, "No approved scene for this page");
         continue;
       }
 
@@ -1172,26 +1195,32 @@ export async function startPageGeneration(orderId: string, resume = false) {
       );
 
       console.info("[generation] Saving page", { orderId, pageNumber: page.page_number });
-      const { error: saveError } = await supabase.from("order_pages").update({
-        image_url: imagePath,
-        upscaled_image_url: imagePath,
-        generation_status: "done",
-        error_message: null,
-        identity_verified: identityVerified,
-        ...(generationQualityEnabled() ? { generation_quality: identityVerified ? "passed" : "review" } : {}),
-      }).eq("id", orderPage.id);
-      if (saveError) throw new Error("Could not save generated page");
+      if (lease) {
+        const saved = await checkpoint(orderPage.id, {
+          p_image_url: imagePath, p_verified: identityVerified,
+          ...(generationQualityEnabled() ? { p_quality: identityVerified ? "passed" : "review" } : {}),
+        });
+        if (!saved) continue;
+      } else {
+        const { error: saveError } = await supabase.from("order_pages").update({
+          image_url: imagePath,
+          upscaled_image_url: imagePath,
+          generation_status: "done",
+          error_message: null,
+          identity_verified: identityVerified,
+          ...(generationQualityEnabled() ? { generation_quality: identityVerified ? "passed" : "review" } : {}),
+        }).eq("id", orderPage.id);
+        if (saveError) throw new Error("Could not save generated page");
+      }
       console.info("[generation] Page saved", { orderId, pageNumber: page.page_number });
 
       generatedResults.push({ orderPageId: orderPage.id, imagePath, storyPageText: page.text, verticalAlign: page.vertical_align ?? "bottom" });
     } catch (err) {
+      if (err instanceof GenerationLeaseLost) throw err;
       console.error("[generation] Page failed", {
         orderId, pageNumber: page.page_number, errorType: err instanceof Error ? err.name : typeof err,
       });
-      await supabase.from("order_pages").update({
-        generation_status: "failed",
-        error_message: (err as Error).message,
-      }).eq("id", orderPage.id);
+      await savePageFailure(orderPage.id, err instanceof Error ? err.message : "Unknown generation error");
     }
   }
 
@@ -1211,7 +1240,8 @@ export async function startPageGeneration(orderId: string, resume = false) {
   }
   const storyCoverPath = coverVariantUrl ?? story?.cover_swap_template_url ?? story?.cover_image_url;
 
-  if (storyCoverPath && !(resume && order.cover_image_url)) {
+  if (lease) await renewGenerationLease(supabase, lease);
+  if (storyCoverPath && !((resume || lease) && order.cover_image_url)) {
     if (generationQualityEnabled()) {
       const { error } = await supabase.from("orders").update({ cover_quality: "pending" }).eq("id", orderId);
       if (error) throw error;
@@ -1233,10 +1263,12 @@ export async function startPageGeneration(orderId: string, resume = false) {
         null,
         character.photo_bun_visible,
       );
+      if (lease) await renewGenerationLease(supabase, lease);
       const saved = await supabase.from("orders").update({ cover_image_url: coverPath, ...(generationQualityEnabled() ? { cover_quality: identityVerified ? "passed" : "review" } : {}) }).eq("id", orderId);
       if (saved.error) throw new Error(saved.error.message);
       if (!identityVerified) console.warn(`[order/cover] Cover identity unverified after retries — order ${orderId}`);
     } catch (err) {
+      if (err instanceof GenerationLeaseLost) throw err;
       console.error("[order/cover] Cover generation failed:", err);
       if (generationQualityEnabled()) {
         const { error } = await supabase.from("orders").update({ cover_quality: "review" }).eq("id", orderId);
@@ -1269,10 +1301,14 @@ export async function startPageGeneration(orderId: string, resume = false) {
           // Pass the page's saved position: overlay-layout text was always baked in at the bottom.
           const composited = await compositeTextOntoImage(signedImageUrl, personalizedText, textStyle, fontPath, verticalAlign);
 
-          const storagePath = `order-text-images/${orderPageId}/composited.webp`;
-          await supabase.storage.from("assets").upload(storagePath, composited, { contentType: "image/webp", upsert: true });
-          await supabase.from("order_pages").update({ text_image_url: storagePath }).eq("id", orderPageId);
+          const storagePath = `order-text-images/${orderPageId}/${lease ? `attempt-${lease.attempt}` : "composited"}.webp`;
+          const { error: uploadError } = await supabase.storage.from("assets")
+            .upload(storagePath, composited, { contentType: "image/webp", upsert: true });
+          if (uploadError) throw uploadError;
+          if (lease) await checkpoint(orderPageId, { p_image_url: imagePath, p_text_url: storagePath });
+          else await supabase.from("order_pages").update({ text_image_url: storagePath }).eq("id", orderPageId);
         } catch (err) {
+          if (err instanceof GenerationLeaseLost) throw err;
           console.error(`Text composite failed for order page ${orderPageId}:`, err);
         }
       })
@@ -1289,11 +1325,13 @@ export async function startPageGeneration(orderId: string, resume = false) {
   if (finalPagesError) throw new Error(finalPagesError.message);
   const allDone = finalPages?.length === pages.length &&
     finalPages.every((p) => p.generation_status === "done" && Boolean(p.image_url));
-  await supabase.from("orders")
+  if (lease) await renewGenerationLease(supabase, lease);
+  const { error: finalStatusError } = await supabase.from("orders")
     .update({ status: allDone ? "preview_ready" : "generating" })
     .eq("id", orderId);
 
-  revalidatePath("/orders");
+  if (finalStatusError) throw new Error(finalStatusError.message);
+  if (!lease) revalidatePath("/orders");
 }
 
 async function invalidatePdfForArtworkChange(supabase: ReturnType<typeof createServerClient>, orderId: string, cover = false) {
@@ -1670,7 +1708,7 @@ export async function resetOrder(orderId: string) {
   revalidatePath("/orders");
 }
 
-export async function generateOrderPdf(orderId: string, includeReview = false): Promise<string> {
+export async function generateOrderPdf(orderId: string, includeReview = false, lease?: GenerationLease): Promise<string> {
   const supabase = createServerClient();
 
   // Fetch order with story layout config and all generated pages
@@ -1843,6 +1881,7 @@ export async function generateOrderPdf(orderId: string, includeReview = false): 
   });
 
   const pdfBuffer = await generatePdf({ pages: [...reviewPages, ...pageList] });
+  if (lease) await renewGenerationLease(supabase, lease);
 
   const storagePath = `order-pdfs/${orderId}/${includeReview ? "review.pdf" : "book.pdf"}`;
   const { error: uploadError } = await supabase.storage
@@ -1854,13 +1893,14 @@ export async function generateOrderPdf(orderId: string, includeReview = false): 
   // Store the inner page count, excluding the cover spread and blank endpapers.
   // The Gelato order request adds the cover faces to this count.
   const pdfPageCount = countBookInteriorPages(pageList);
+  if (lease) await renewGenerationLease(supabase, lease);
   const { data: recorded, error: recordError } = await supabase.rpc("record_order_pdf", {
     p_order_id: orderId, p_path: storagePath, p_page_count: pdfPageCount,
   });
   if (recordError || !recorded) {
     throw new Error(recordError?.message ?? "Order is no longer eligible for a final PDF");
   }
-  revalidatePath("/orders");
+  if (!lease) revalidatePath("/orders");
 
   return signAsset(supabase, storagePath);
 }
