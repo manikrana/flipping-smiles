@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Fraunces, DM_Sans, Grand_Hotel } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 import "./holiday.css";
 import { HOLIDAY_MODE } from "@/lib/holiday";
@@ -12,24 +12,40 @@ import { getCartId } from "@/lib/cart";
 import { createServerClient } from "@/lib/supabase/server";
 import { GOOGLE_FONTS_URL } from "@/lib/fonts";
 
-const fraunces = Fraunces({
-  subsets: ["latin"],
+// Fonts are bundled in ./fonts (latin subset, from Fontsource) rather than
+// fetched from Google at build time -- a Google Fonts change broke the build.
+const fraunces = localFont({
+  src: [
+    { path: "./fonts/fraunces-latin-300-normal.woff2", weight: "300", style: "normal" },
+    { path: "./fonts/fraunces-latin-300-italic.woff2", weight: "300", style: "italic" },
+    { path: "./fonts/fraunces-latin-400-normal.woff2", weight: "400", style: "normal" },
+    { path: "./fonts/fraunces-latin-400-italic.woff2", weight: "400", style: "italic" },
+    { path: "./fonts/fraunces-latin-600-normal.woff2", weight: "600", style: "normal" },
+    { path: "./fonts/fraunces-latin-600-italic.woff2", weight: "600", style: "italic" },
+    { path: "./fonts/fraunces-latin-700-normal.woff2", weight: "700", style: "normal" },
+    { path: "./fonts/fraunces-latin-700-italic.woff2", weight: "700", style: "italic" },
+    { path: "./fonts/fraunces-latin-900-normal.woff2", weight: "900", style: "normal" },
+    { path: "./fonts/fraunces-latin-900-italic.woff2", weight: "900", style: "italic" },
+  ],
   variable: "--font-fraunces",
-  weight: ["300", "400", "600", "700", "900"],
-  style: ["normal", "italic"],
   display: "swap",
 });
 
-const dmSans = DM_Sans({
-  subsets: ["latin"],
+const dmSans = localFont({
+  src: [
+    { path: "./fonts/dm-sans-latin-300-normal.woff2", weight: "300", style: "normal" },
+    { path: "./fonts/dm-sans-latin-400-normal.woff2", weight: "400", style: "normal" },
+    { path: "./fonts/dm-sans-latin-500-normal.woff2", weight: "500", style: "normal" },
+    { path: "./fonts/dm-sans-latin-600-normal.woff2", weight: "600", style: "normal" },
+    { path: "./fonts/dm-sans-latin-700-normal.woff2", weight: "700", style: "normal" },
+  ],
   variable: "--font-dm-sans",
-  weight: ["300", "400", "500", "600", "700"],
   display: "swap",
 });
 
 // Wordmark script — "flipping smiles" logotype, nowhere else.
-const grandHotel = Grand_Hotel({
-  subsets: ["latin"],
+const grandHotel = localFont({
+  src: "./fonts/grand-hotel-latin-400-normal.woff2",
   weight: "400",
   variable: "--font-grand-hotel",
   display: "swap",
