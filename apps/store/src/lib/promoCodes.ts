@@ -11,6 +11,7 @@ const PROMO_CODES = new Map<string, Omit<PromoCode, "code">>([
   ["FAIRYDUST", { amountOffCents: 2500 }], // $25 off
   ["MAGICWAND", { amountOffCents: 2000 }], // $20 off
   ["F&F20", { percentOff: 20 }], // 20% off, friends and family
+  ["MR100", { percentOff: 100 }], // 100% off the book; shipping still charged (owner orders)
 ]);
 
 export function getPromoCode(input: string): PromoCode | null {
