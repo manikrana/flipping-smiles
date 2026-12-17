@@ -236,12 +236,12 @@ export default async function OrdersPage() {
 
   return (
     <div className="max-w-4xl space-y-8">
+      <RevenueWidget orders={revenueOrders} />
+
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-bold">Orders</h1>
         <p className="text-sm text-gray-400">{orders.length} total</p>
       </div>
-
-      <RevenueWidget orders={revenueOrders} />
 
       <ReviewQueue title="Action needed" items={review.filter((order) => order.issues.length > 0)} />
       <ReviewQueue title="Ready for print review" items={review.filter((order) => order.readyForReview)

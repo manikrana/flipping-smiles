@@ -121,9 +121,14 @@ export function RevenueWidget({ orders }: { orders: RevenueOrder[] }) {
 
       <div className="grid grid-cols-2 gap-3">
         <div className="rounded-lg bg-gray-50 p-3">
+          <p className="text-xs text-gray-500">Orders</p>
+          <p className="text-2xl font-bold tabular-nums text-gray-900">{count}</p>
+          <p className="text-xs text-gray-400 mt-0.5">{count > 0 ? `≈ ${usd(revenue / count)} avg order` : "Sent to Gelato"}</p>
+        </div>
+        <div className="rounded-lg bg-gray-50 p-3">
           <p className="text-xs text-gray-500">Total revenue</p>
           <p className="text-2xl font-bold tabular-nums text-gray-900">{usd(revenue)}</p>
-          <p className="text-xs text-gray-400 mt-0.5">{count} order{count === 1 ? "" : "s"}</p>
+          <p className="text-xs text-gray-400 mt-0.5">Incl. shipping paid</p>
         </div>
         <div className="rounded-lg bg-gray-50 p-3">
           <p className="text-xs text-gray-500">After Stripe fees</p>
