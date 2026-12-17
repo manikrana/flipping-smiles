@@ -5,6 +5,7 @@ import "./holiday.css";
 import { HOLIDAY_MODE } from "@/lib/holiday";
 import { SiteSnowfall } from "@/components/holiday/SiteSnowfall";
 import { Nav } from "@/components/Nav";
+import { ShippingNotice, noticeActive } from "@/components/ShippingNotice";
 import { Footer } from "@/components/Footer";
 import { PageViewTracker } from "@/components/PageViewTracker";
 import { GoogleTagManagerScript, GoogleTagManagerNoScript } from "@/components/GoogleTagManager";
@@ -73,6 +74,7 @@ async function getCartSummary(): Promise<{ count: number; total: number }> {
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const { count: cartCount, total: cartTotal } = await getCartSummary();
+  const showNotice = noticeActive();
 
   return (
     <html lang="en" className={`${fraunces.variable} ${dmSans.variable} ${grandHotel.variable}`}>
@@ -83,11 +85,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             here instead, same as apps/studio does. */}
         <link rel="stylesheet" href={GOOGLE_FONTS_URL} />
       </head>
-      <body className={`min-h-screen bg-cream text-ink antialiased font-sans${HOLIDAY_MODE ? " fs-holiday" : ""}`}>
+      <body className={`min-h-screen bg-cream text-ink antialiased font-sans${HOLIDAY_MODE ? " fs-holiday" : ""}${showNotice ? " has-notice" : ""}`}>
         <GoogleTagManagerNoScript />
         <GoogleTagManagerScript />
         <PageViewTracker />
         {HOLIDAY_MODE && <SiteSnowfall />}
+        {showNotice && <ShippingNotice />}
         <Nav cartCount={cartCount} cartTotal={cartTotal} />
         <main>{children}</main>
         <Footer />

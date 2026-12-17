@@ -127,3 +127,15 @@
   .magic-title, .magic-sparkle { animation: none; }
   .magic-sparkle { opacity: 0.8; }
 }
+
+/* Top notice bar (components/ShippingNotice.tsx): reserve its height and push
+   the fixed nav, the page and the sticky sub-headers down by the same amount. */
+:root { --notice-h: 2.75rem; }
+@media (min-width: 640px) { :root { --notice-h: 2.25rem; } }
+body.has-notice { padding-top: var(--notice-h); }
+body.has-notice > header.fixed,
+body.has-notice header.fixed.top-0 { top: var(--notice-h); }
+body.has-notice .sticky.top-20 { top: calc(5rem + var(--notice-h)); }
+@media (min-width: 1024px) {
+  body.has-notice .lg\:sticky.lg\:top-24 { top: calc(6rem + var(--notice-h)); }
+}
