@@ -2,6 +2,7 @@ import { createServerClient } from "@/lib/supabase/server";
 import { signAssets } from "@/lib/supabase/assets";
 import Link from "next/link";
 import { OrdersList, type OrderItem } from "./OrdersList";
+import { RevenueWidget, type RevenueOrder } from "./RevenueWidget";
 import { GenerationQueue, type QueueItem } from "./GenerationQueue";
 import type { FulfillmentJob } from "@/lib/supabase/types";
 import { isGelatoInnerPageCountSupported, type BookShippingQuote } from "@kitabee/core";
@@ -14,6 +15,7 @@ type RawOrder = {
   language: string;
   status: string;
   amount_usd: number;
+  gelato_order_id: string | null;
   archived: boolean;
   created_at: string;
   updated_at: string;
@@ -143,7 +145,7 @@ export default async function OrdersPage() {
     .select(`
       id, hero_name, language, status, amount_usd, archived, created_at, updated_at,
       pdf_url, pdf_page_count, cover_quality, contact_email, shipping_address,
-      stripe_payment_intent_id, delivery_details_in_stripe, shipping_quote,
+      stripe_payment_intent_id, delivery_details_in_stripe, shipping_quote, gelato_order_id,
       stories ( id, title ), characters ( cartoon_image_url, sheet_url, generation_status, is_default ),
       order_pages ( generation_status, identity_verified ),
       order_fulfillment_jobs ( kind, available_at, lease_until, completed_at, failed_at )
@@ -194,12 +196,20 @@ export default async function OrdersPage() {
     cartoon_url: o.characters?.cartoon_image_url ? (listAvatars[o.characters.cartoon_image_url] ?? null) : null,
   }));
 
+  // Revenue counts only orders actually sent to Gelato. amount_usd is what
+  // the customer paid for that book (after promo codes, including shipping).
+  const revenueOrders: RevenueOrder[] = raw
+    .filter((o) => !!o.gelato_order_id)
+    .map((o) => ({ id: o.id, amount_usd: o.amount_usd, created_at: o.created_at, stripe_payment_intent_id: o.stripe_payment_intent_id ?? null }));
+
   return (
     <div className="max-w-4xl space-y-8">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-bold">Orders</h1>
         <p className="text-sm text-gray-400">{orders.length} total</p>
       </div>
+
+      <RevenueWidget orders={revenueOrders} />
 
       <ReviewQueue title="Action needed" items={review.filter((order) => order.issues.length > 0)} />
       <ReviewQueue title="Ready for print review" items={review.filter((order) => order.readyForReview)
