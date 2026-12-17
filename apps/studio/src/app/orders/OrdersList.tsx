@@ -27,18 +27,31 @@ export type OrderItem = {
   created_at: string;
   story: { id: string; title: string } | null;
   needs_attention?: boolean;
+  cartoon_url?: string | null;
 };
+
+type Tab = "active" | "previews" | "archived";
+const TABS: Tab[] = ["active", "previews", "archived"];
+const TAB_LABEL: Record<Tab, string> = { active: "Active", previews: "Preview Generated", archived: "Archived" };
+function tabOf(o: OrderItem): Tab {
+  if (o.archived) return "archived";
+  return o.status === "pending_payment" ? "previews" : "active";
+}
 
 interface Props {
   orders: OrderItem[];
 }
 
 export function OrdersList({ orders }: Props) {
-  const [tab, setTab] = useState<"active" | "archived">("active");
+  // Active = orders that brought in money; "Preview Generated" = customers who
+  // made a preview but never paid (pending_payment); Archived = hidden either way.
+  const [tab, setTab] = useState<Tab>("active");
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  // Phone only: checkboxes are hidden until "Select" is tapped (bulk archive).
+  const [selectMode, setSelectMode] = useState(false);
   const [isPending, startTransition] = useTransition();
 
-  const filtered = orders.filter((o) => (tab === "active" ? !o.archived : o.archived));
+  const filtered = orders.filter((o) => tabOf(o) === tab);
 
   // Group by book
   const groups: Record<string, { title: string; orders: OrderItem[] }> = {};
@@ -95,36 +108,42 @@ export function OrdersList({ orders }: Props) {
     });
   }
 
-  const activeCount = orders.filter((o) => !o.archived).length;
-  const archivedCount = orders.filter((o) => o.archived).length;
+  const countOf = (t: Tab) => orders.filter((o) => tabOf(o) === t).length;
 
   return (
     <div className="space-y-6">
       {/* Tabs + bulk actions bar */}
-      <div className="flex items-center justify-between">
-        <div className="flex gap-1 border-b border-gray-200">
-          {(["active", "archived"] as const).map((t) => (
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex gap-1 border-b border-gray-200 overflow-x-auto whitespace-nowrap">
+          {TABS.map((t) => (
             <button
               key={t}
-              onClick={() => { setTab(t); setSelected(new Set()); }}
+              onClick={() => { setTab(t); setSelected(new Set()); setSelectMode(false); }}
               className={`px-4 py-2 text-sm font-medium border-b-2 -mb-px transition-colors ${
                 tab === t
                   ? "border-brand-500 text-brand-600"
                   : "border-transparent text-gray-500 hover:text-gray-700"
               }`}
             >
-              {t === "active" ? "Active" : "Archived"}
+              {TAB_LABEL[t]}
               <span className="ml-1.5 text-xs px-1.5 py-0.5 rounded-full bg-gray-100 text-gray-500">
-                {t === "active" ? activeCount : archivedCount}
+                {countOf(t)}
               </span>
             </button>
           ))}
         </div>
 
+        <button
+          onClick={() => { setSelectMode((m) => !m); setSelected(new Set()); }}
+          className="md:hidden ml-auto text-sm font-medium text-brand-600 px-2 py-1"
+        >
+          {selectMode ? "Done" : "Select"}
+        </button>
+
         {someSelected && (
           <div className="flex items-center gap-3">
             <span className="text-sm text-gray-500">{selectedCount} selected</span>
-            {tab === "active" ? (
+            {tab !== "archived" ? (
               <button
                 onClick={handleArchive}
                 disabled={isPending}
@@ -147,18 +166,18 @@ export function OrdersList({ orders }: Props) {
 
       {filtered.length === 0 && (
         <div className="text-center py-16 text-gray-400 text-sm">
-          No {tab} orders.
+          {tab === "previews" ? "No unpaid previews." : `No ${tab} orders.`}
         </div>
       )}
 
       {sortedGroups.map(([storyId, group]) => (
         <div key={storyId} className="bg-white border border-gray-200 rounded-xl overflow-hidden">
-          <div className="px-5 py-3 bg-gray-50 border-b border-gray-200 flex items-center justify-between">
-            <h2 className="font-semibold text-gray-800">{group.title}</h2>
-            <span className="text-xs text-gray-400">{group.orders.length} order{group.orders.length !== 1 ? "s" : ""}</span>
+          <div className="px-4 md:px-5 py-3 bg-gray-50 border-b border-gray-200 flex items-center justify-between gap-3">
+            <h2 className="font-semibold text-gray-800 text-sm md:text-base">{group.title}</h2>
+            <span className="text-xs text-gray-400 whitespace-nowrap">{group.orders.length} order{group.orders.length !== 1 ? "s" : ""}</span>
           </div>
 
-          <table className="w-full text-sm">
+          <table className="hidden md:table w-full text-sm">
             <thead>
               <tr className="text-xs font-semibold text-gray-400 uppercase tracking-wide border-b border-gray-100">
                 <th className="px-4 py-2.5 w-8">
@@ -253,12 +272,71 @@ export function OrdersList({ orders }: Props) {
               ))}
             </tbody>
           </table>
+
+          {/* Phone layout: one tappable card per order instead of the wide table */}
+          <ul className="md:hidden divide-y divide-gray-100">
+            {group.orders.map((order) => {
+              const isSel = selected.has(order.id);
+              const body = (
+                <>
+                  {order.cartoon_url ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={order.cartoon_url} alt="" className="w-12 h-12 shrink-0 rounded-full object-cover bg-gray-100 border border-gray-200" />
+                  ) : (
+                    <div className="w-12 h-12 shrink-0 rounded-full bg-gray-100 border border-gray-200 flex items-center justify-center text-lg font-semibold text-gray-400">
+                      {order.hero_name.slice(0, 1).toUpperCase()}
+                    </div>
+                  )}
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="font-semibold text-gray-900 truncate">{order.hero_name}</span>
+                      <span className="shrink-0 text-xs text-gray-400 tabular-nums">
+                        {new Date(order.created_at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+                      </span>
+                    </div>
+                    <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                      <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${STATUS_BADGE[order.status] ?? "bg-gray-100 text-gray-600"}`}>
+                        {order.status.replace(/_/g, " ")}
+                      </span>
+                      {order.needs_attention && (
+                        <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-red-100 text-red-700">⚠ needs attention</span>
+                      )}
+                      <span className="ml-auto text-sm font-medium text-gray-600 tabular-nums">${order.amount_usd}</span>
+                    </div>
+                  </div>
+                </>
+              );
+              return (
+                <li key={order.id} className={isSel ? "bg-brand-50" : ""}>
+                  {selectMode ? (
+                    <label className="flex items-center gap-3 px-4 py-3 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={isSel}
+                        onChange={() => toggleOne(order.id)}
+                        className="w-5 h-5 shrink-0 rounded border-gray-300 text-brand-500 focus:ring-brand-400"
+                      />
+                      {body}
+                    </label>
+                  ) : (
+                    <Link href={`/orders/${order.id}`} className="flex items-center gap-3 px-4 py-3 active:bg-gray-50">
+                      {body}
+                      <span className="text-gray-300 text-xl leading-none">›</span>
+                    </Link>
+                  )}
+                  {order.status === "payment_submitted" && !selectMode && (
+                    <div className="px-4 pb-3 -mt-1 pl-[4.75rem]"><ConfirmPaymentButton orderId={order.id} /></div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
         </div>
       ))}
 
       {/* Select-all footer when there are multiple groups */}
       {sortedGroups.length > 1 && filtered.length > 0 && (
-        <div className="flex items-center gap-3 text-sm text-gray-500">
+        <div className={`${selectMode ? "flex" : "hidden md:flex"} items-center gap-3 text-sm text-gray-500`}>
           <input
             type="checkbox"
             checked={allSelected}

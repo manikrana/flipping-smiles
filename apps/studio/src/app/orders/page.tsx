@@ -177,6 +177,10 @@ export default async function OrdersPage() {
         : null,
     }));
 
+  // Avatar thumbnails for the phone card layout (active orders only).
+  const listAvatarPaths = raw.flatMap((o) => !o.archived && o.characters?.cartoon_image_url ? [o.characters.cartoon_image_url] : []);
+  const listAvatars = await signAssets(supabase, listAvatarPaths);
+
   const orders: OrderItem[] = review.map((o) => ({
     id: o.id,
     hero_name: o.hero_name,
@@ -187,6 +191,7 @@ export default async function OrdersPage() {
     created_at: o.created_at,
     story: o.stories,
     needs_attention: o.issues.length > 0,
+    cartoon_url: o.characters?.cartoon_image_url ? (listAvatars[o.characters.cartoon_image_url] ?? null) : null,
   }));
 
   return (
