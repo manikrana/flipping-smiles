@@ -685,7 +685,7 @@ export function OrderBookPreview({ orderId, heroName, gender, orderStatus, stand
         </div>
       )}
 
-      <div className="flex gap-6 items-start">
+      <div className="flex flex-col lg:flex-row gap-4 lg:gap-6 lg:items-start">
         {/* ── Left: book spread ── */}
         <div className="flex-1 min-w-0 space-y-3">
           {/* Context label */}
@@ -769,19 +769,19 @@ export function OrderBookPreview({ orderId, heroName, gender, orderStatus, stand
           </div>
 
           {/* Nav */}
-          <div className="flex items-center justify-between px-1">
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center sm:justify-between sm:px-1">
             <button onClick={() => handleSpreadNav(-1)} disabled={spreadIndex === 0}
-              className="text-sm text-gray-500 hover:text-gray-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors">
+              className="py-2.5 rounded-lg border border-gray-200 bg-white text-sm font-medium text-gray-700 sm:py-0 sm:border-0 sm:bg-transparent sm:font-normal sm:text-gray-500 hover:text-gray-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors">
               ← Prev
             </button>
-            <div className="flex flex-wrap gap-1 items-center justify-center">
+            <div className="col-span-2 order-first sm:order-none flex gap-1.5 sm:gap-1 items-center overflow-x-auto sm:overflow-visible sm:flex-wrap sm:justify-center pb-1 sm:pb-0 -mx-1 px-1">
               {spreads.map((s, i) => {
                 const nav = spreadNav[i];
                 const active = i === spreadIndex;
                 return (
                   <button key={i}
                     onClick={() => { setSpreadIndex(i); const dp = s.exterior && s.right ? s.right : s.left; setActiveKey(pgKey(dp)); }}
-                    className={`min-w-7 h-7 px-1.5 rounded-md text-xs font-semibold tabular-nums transition-colors border ${
+                    className={`shrink-0 min-w-10 h-10 sm:min-w-7 sm:h-7 px-1.5 rounded-md text-sm sm:text-xs font-semibold tabular-nums transition-colors border ${
                       active ? "bg-gray-800 text-white border-gray-800"
                         : nav.status === "failed" ? "bg-red-50 text-red-700 border-red-300 hover:bg-red-100"
                         : nav.status === "flagged" ? "bg-amber-50 text-amber-700 border-amber-300 hover:bg-amber-100"
@@ -796,14 +796,14 @@ export function OrderBookPreview({ orderId, heroName, gender, orderStatus, stand
               })}
             </div>
             <button onClick={() => handleSpreadNav(1)} disabled={spreadIndex === spreads.length - 1}
-              className="text-sm text-gray-500 hover:text-gray-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors">
+              className="py-2.5 rounded-lg border border-gray-200 bg-white text-sm font-medium text-gray-700 sm:py-0 sm:border-0 sm:bg-transparent sm:font-normal sm:text-gray-500 hover:text-gray-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors">
               Next →
             </button>
           </div>
         </div>
 
         {/* ── Right: page info + send to print ── */}
-        <div className="w-64 shrink-0 space-y-4">
+        <div className="w-full lg:w-64 lg:shrink-0 space-y-4">
           {/* Active page info */}
           {activePg && isStoryPage(activePg) && (
             <div className="bg-white border border-gray-200 rounded-xl p-4 space-y-3">
@@ -834,7 +834,7 @@ export function OrderBookPreview({ orderId, heroName, gender, orderStatus, stand
                 <button
                   onClick={() => handleReverifyPage(activePg.storyPage.page_number)}
                   disabled={reverifyingPage !== null || orderStatus === "sent_to_print"}
-                  className="block text-xs text-brand-600 hover:text-brand-700 disabled:opacity-40 font-medium transition-colors"
+                  className="block text-sm sm:text-xs text-brand-600 hover:text-brand-700 disabled:opacity-40 font-medium transition-colors w-full text-left sm:w-auto py-2.5 px-3 sm:p-0 rounded-lg sm:rounded-none border sm:border-0 border-brand-200"
                   title="Re-checks the existing image with one cheap judge call instead of regenerating -- fixes it if the flag was just judge noise"
                 >
                   {reverifyingPage === activePg.storyPage.page_number ? "Re-checking…" : "✓ Re-verify identity + wardrobe"}
@@ -850,7 +850,7 @@ export function OrderBookPreview({ orderId, heroName, gender, orderStatus, stand
                 <button
                   onClick={() => handleAcceptPage(activePg.storyPage.page_number)}
                   disabled={acceptingPage !== null || orderStatus === "sent_to_print"}
-                  className="block text-xs text-green-700 hover:text-green-800 disabled:opacity-40 font-medium transition-colors"
+                  className="block text-sm sm:text-xs text-green-700 hover:text-green-800 disabled:opacity-40 font-medium transition-colors w-full text-left sm:w-auto py-2.5 px-3 sm:p-0 rounded-lg sm:rounded-none border sm:border-0 border-green-300 bg-green-50 sm:bg-transparent"
                   title="You've checked the page visually and it looks right -- clear the failed automated check"
                 >
                   {acceptingPage === activePg.storyPage.page_number ? "Accepting…" : "✓ Accept page anyway"}
@@ -859,7 +859,7 @@ export function OrderBookPreview({ orderId, heroName, gender, orderStatus, stand
               <button
                 onClick={() => handleRegeneratePage(activePg.storyPage.page_number)}
                 disabled={regeneratingPage !== null || orderStatus === "sent_to_print"}
-                className="block text-xs text-purple-600 hover:text-purple-700 disabled:opacity-40 font-medium transition-colors"
+                className="block text-sm sm:text-xs text-purple-600 hover:text-purple-700 disabled:opacity-40 font-medium transition-colors w-full text-left sm:w-auto py-2.5 px-3 sm:p-0 rounded-lg sm:rounded-none border sm:border-0 border-purple-200"
               >
                 {regeneratingPage === activePg.storyPage.page_number ? "Regenerating…" : "↺ Regenerate this page"}
               </button>

@@ -144,15 +144,15 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
       {/* Header */}
       <div>
         <Link href="/orders" className="text-sm text-gray-400 hover:text-gray-600">← Orders</Link>
-        <div className="flex items-start justify-between mt-2">
+        <div className="flex flex-wrap items-start justify-between gap-2 mt-2">
           <div>
-            <h1 className="text-2xl font-bold">
+            <h1 className="text-xl md:text-2xl font-bold">
               {order.hero_name}
               <span className="text-gray-400 font-normal text-lg ml-2">· {story?.title?.replaceAll("{{hero_name}}", order.hero_name)}</span>
             </h1>
             <p className="text-xs text-gray-400 mt-1">
               <span className="font-semibold uppercase tracking-wide mr-1.5">Order ID</span>
-              <span className="font-mono select-all">{order.id}</span>
+              <span className="font-mono select-all break-all">{order.id}</span>
             </p>
           </div>
           <div className="flex items-center gap-3">
@@ -165,7 +165,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
       </div>
 
       {/* Order meta */}
-      <div className="bg-white border border-gray-200 rounded-xl p-4 flex flex-wrap gap-6 text-sm">
+      <div className="bg-white border border-gray-200 rounded-xl p-4 flex flex-wrap gap-4 md:gap-6 text-sm">
         <div>
           <p className="text-xs text-gray-400 uppercase tracking-wide font-semibold mb-0.5">Hero name</p>
           <p className="font-medium">{order.hero_name}</p>
@@ -258,8 +258,8 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
 
       {/* Book preview */}
       {signedStory && showPreview && (
-        <div className="bg-white border border-gray-200 rounded-xl p-6 space-y-4">
-          <div className="flex items-center justify-between">
+        <div className="bg-white border border-gray-200 rounded-xl p-3 md:p-6 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-semibold text-gray-700">Book preview</h2>
             {orderPages.some((p) => p.generation_status === "processing") && (
               <span className="text-xs text-purple-600 flex items-center gap-1.5">
