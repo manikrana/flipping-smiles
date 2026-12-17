@@ -804,8 +804,26 @@ export function OrderBookPreview({ orderId, heroName, gender, orderStatus, stand
 
         {/* ── Right: page info + send to print ── */}
         <div className="w-full lg:w-64 lg:shrink-0 space-y-4">
+          {/* Cover actions -- shown in the same slot as page actions when C is selected */}
+          {currentSpread.exterior && (
+            <div className="bg-white border border-gray-200 rounded-xl p-4 space-y-3">
+              <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Cover</p>
+              {coverBlocked && (
+                <div className="text-xs font-medium px-2 py-1 rounded-lg inline-block bg-amber-50 text-amber-700">
+                  {coverQuality === "pending" ? "Quality checks pending" : "⚠ Cover needs review"}
+                </div>
+              )}
+              <button
+                onClick={handleRegenerateCover}
+                disabled={regeneratingCover || orderStatus === "sent_to_print"}
+                className="block text-sm sm:text-xs text-purple-600 hover:text-purple-700 disabled:opacity-40 font-medium transition-colors w-full text-left sm:w-auto py-2.5 px-3 sm:p-0 rounded-lg sm:rounded-none border sm:border-0 border-purple-200"
+              >
+                {regeneratingCover ? "Generating cover…" : "↺ Generate cover"}
+              </button>
+            </div>
+          )}
           {/* Active page info */}
-          {activePg && isStoryPage(activePg) && (
+          {!currentSpread.exterior && activePg && isStoryPage(activePg) && (
             <div className="bg-white border border-gray-200 rounded-xl p-4 space-y-3">
               <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">
                 Page {activePg.storyPage.page_number}
@@ -879,18 +897,6 @@ export function OrderBookPreview({ orderId, heroName, gender, orderStatus, stand
             </div>
           )}
 
-          {/* Cover */}
-          <div className="bg-white border border-gray-200 rounded-xl p-4 flex items-center justify-between gap-2">
-            <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Cover</p>
-            <button
-              onClick={handleRegenerateCover}
-              disabled={regeneratingCover}
-              className="text-xs text-purple-600 hover:text-purple-700 disabled:opacity-40 font-medium transition-colors"
-            >
-              {regeneratingCover ? "Regenerating…" : "🔄 Regenerate cover"}
-            </button>
-          </div>
-
           {/* Page status summary */}
           {allDone && (
             <div className="bg-white border border-gray-200 rounded-xl p-4 space-y-2">
@@ -943,18 +949,6 @@ export function OrderBookPreview({ orderId, heroName, gender, orderStatus, stand
               </button>
             </div>
           </div>
-
-          {/* Full-book recovery: dispose every generated page and PDF, regenerate from scratch */}
-          {orderStatus !== "sent_to_print" && orderStatus !== "shipped" && orderStatus !== "delivered" && (
-            <button
-              onClick={handleRegenerateBook}
-              disabled={regeneratingBook || regeneratingPage !== null}
-              className="w-full bg-red-50 hover:bg-red-100 disabled:opacity-40 text-red-700 font-semibold px-4 py-3 rounded-xl text-sm transition-colors flex items-center justify-center gap-2"
-            >
-              {regeneratingBook && <span className="w-3.5 h-3.5 border-2 border-red-400/60 border-t-red-700 rounded-full animate-spin" />}
-              {regeneratingBook ? "Regenerating entire book…" : "🔄 Regenerate entire book"}
-            </button>
-          )}
 
           {/* Send to print */}
           <div className="space-y-2">
@@ -1013,6 +1007,22 @@ export function OrderBookPreview({ orderId, heroName, gender, orderStatus, stand
               </>
             )}
           </div>
+
+          {/* Full-book recovery: dispose every generated page and PDF, regenerate from scratch.
+              Kept last, under a "Danger zone" label, so it's never one stray tap from Approve. */}
+          {orderStatus !== "sent_to_print" && orderStatus !== "shipped" && orderStatus !== "delivered" && (
+            <div className="pt-6 mt-2 border-t border-dashed border-red-200 space-y-2">
+            <p className="text-xs font-semibold text-red-400 uppercase tracking-wide">Danger zone</p>
+            <button
+              onClick={handleRegenerateBook}
+              disabled={regeneratingBook || regeneratingPage !== null}
+              className="w-full bg-red-50 hover:bg-red-100 disabled:opacity-40 text-red-700 font-semibold px-4 py-3 rounded-xl text-sm transition-colors flex items-center justify-center gap-2"
+            >
+              {regeneratingBook && <span className="w-3.5 h-3.5 border-2 border-red-400/60 border-t-red-700 rounded-full animate-spin" />}
+              {regeneratingBook ? "Regenerating entire book…" : "🔄 Regenerate entire book"}
+            </button>
+            </div>
+          )}
         </div>
       </div>
     </div>
