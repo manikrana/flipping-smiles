@@ -9,6 +9,8 @@ export type RevenueOrder = {
   stripe_payment_intent_id: string | null;
   /** What Gelato charged (USD, tax incl.); null = no receipt yet / unknown. */
   gelato_cost: number | null;
+  /** Estimated Gemini image-generation spend for this order (USD). */
+  ai_cost: number;
 };
 
 type Preset = "today" | "yesterday" | "this_week" | "this_month" | "previous_month" | "this_year" | "all_time" | "custom";
@@ -72,7 +74,7 @@ export function RevenueWidget({ orders }: { orders: RevenueOrder[] }) {
   const [customFrom, setCustomFrom] = useState(toInput(new Date(now.getFullYear(), now.getMonth(), 1)));
   const [customTo, setCustomTo] = useState(toInput(now));
 
-  const { revenue, net, fees, count, gelato, pending, pnl } = useMemo(() => {
+  const { revenue, net, fees, count, gelato, ai, pending, pnl } = useMemo(() => {
     const [start, end] = preset === "custom"
       ? [customFrom ? fromInput(customFrom) : null, customTo ? addDays(fromInput(customTo), 1) : null]
       : presetRange(preset, new Date());
@@ -89,7 +91,9 @@ export function RevenueWidget({ orders }: { orders: RevenueOrder[] }) {
     const gelato = known.reduce((sum, o) => sum + (o.gelato_cost ?? 0), 0);
     const knownNet = known.reduce((sum, o) => sum + Number(o.amount_usd || 0), 0) - stripeFees(known);
     const pending = inRange.length - known.length;
-    return { revenue, fees, net, count: inRange.length, gelato, pending, pnl: knownNet - gelato };
+    const ai = inRange.reduce((sum, o) => sum + (o.ai_cost || 0), 0);
+    const knownAi = known.reduce((sum, o) => sum + (o.ai_cost || 0), 0);
+    return { revenue, fees, net, count: inRange.length, gelato, ai, pending, pnl: knownNet - gelato - knownAi };
   }, [orders, preset, customFrom, customTo]);
 
   return (
@@ -133,12 +137,17 @@ export function RevenueWidget({ orders }: { orders: RevenueOrder[] }) {
             {pending > 0 ? `${pending} order${pending === 1 ? "" : "s"} awaiting receipt` : "Printing + shipping, tax incl."}
           </p>
         </div>
-        <div className={`rounded-lg p-3 ${pnl >= 0 ? "bg-green-50" : "bg-red-50"}`}>
+        <div className="rounded-lg bg-gray-50 p-3" title="Estimated Gemini spend: avatar, previews, pages, cover, checks and retries">
+          <p className="text-xs text-gray-500">Image generation (AI)</p>
+          <p className="text-2xl font-bold tabular-nums text-gray-900">{usd(ai)}</p>
+          <p className="text-xs text-gray-400 mt-0.5">{count > 0 ? `≈ ${usd(ai / count)} per order` : "Estimated Gemini spend"}</p>
+        </div>
+        <div className={`rounded-lg p-3 col-span-2 ${pnl >= 0 ? "bg-green-50" : "bg-red-50"}`}>
           <p className="text-xs text-gray-500">Profit / loss</p>
           <p className={`text-2xl font-bold tabular-nums ${pnl >= 0 ? "text-green-700" : "text-red-700"}`}>
             {pnl < 0 ? "−" : ""}{usd(Math.abs(pnl))}
           </p>
-          <p className="text-xs text-gray-400 mt-0.5">{pending > 0 ? "Billed orders only" : "After Stripe and Gelato"}</p>
+          <p className="text-xs text-gray-400 mt-0.5">{pending > 0 ? "After Stripe, Gelato and AI · billed orders only" : "After Stripe, Gelato and AI"}</p>
         </div>
       </div>
     </section>

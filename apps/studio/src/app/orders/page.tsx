@@ -4,6 +4,7 @@ import Link from "next/link";
 import { OrdersList, type OrderItem } from "./OrdersList";
 import { RevenueWidget, type RevenueOrder } from "./RevenueWidget";
 import { getGelatoOrderCost } from "@/lib/gelato";
+import { estimateCallCost } from "@/lib/geminiPricing";
 import { GenerationQueue, type QueueItem } from "./GenerationQueue";
 import type { FulfillmentJob } from "@/lib/supabase/types";
 import { isGelatoInnerPageCountSupported, type BookShippingQuote } from "@kitabee/core";
@@ -201,12 +202,35 @@ export default async function OrdersPage() {
   // the customer paid for that book (after promo codes, including shipping).
   const sentToGelato = raw.filter((o) => !!o.gelato_order_id);
   const gelatoCosts = await Promise.all(sentToGelato.map((o) => getGelatoOrderCost(o.gelato_order_id!)));
+  // Image-generation cost per order: every Gemini call logged against the
+  // order (previews, pages, cover, judges, retries), paged past the 1000-row
+  // API limit. The avatar and its sheets are made before the order exists, so
+  // they aren't tagged with it -- add their standard estimate for photo
+  // characters.
+  const aiByOrder: Record<string, number> = {};
+  const sentIds = sentToGelato.map((o) => o.id);
+  for (let from = 0; sentIds.length > 0; from += 1000) {
+    const { data: rows, error: logError } = await supabase
+      .from("gemini_call_log")
+      .select("order_id, estimated_cost_usd")
+      .in("order_id", sentIds)
+      .order("id")
+      .range(from, from + 999);
+    if (logError || !rows) break;
+    for (const r of rows as { order_id: string; estimated_cost_usd: number | null }[]) {
+      aiByOrder[r.order_id] = (aiByOrder[r.order_id] ?? 0) + Number(r.estimated_cost_usd ?? 0);
+    }
+    if (rows.length < 1000) break;
+  }
+  const AVATAR_ESTIMATE = estimateCallCost("character_cartoon") + estimateCallCost("character_sheet") + estimateCallCost("character_head_sheet");
+
   const revenueOrders: RevenueOrder[] = sentToGelato.map((o, i) => ({
     id: o.id,
     amount_usd: o.amount_usd,
     created_at: o.created_at,
     stripe_payment_intent_id: o.stripe_payment_intent_id ?? null,
     // Only USD receipts are counted; anything else is treated as unknown.
+    ai_cost: (aiByOrder[o.id] ?? 0) + (o.characters && !o.characters.is_default ? AVATAR_ESTIMATE : 0),
     gelato_cost: gelatoCosts[i].cost !== null && (gelatoCosts[i].currency ?? "USD").toUpperCase() === "USD" ? gelatoCosts[i].cost : null,
   }));
 
