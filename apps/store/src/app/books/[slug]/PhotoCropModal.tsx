@@ -36,6 +36,10 @@ export function PhotoCropModal({
   const [crop, setCrop] = useState<PixelCrop | null>(null);
   const [detecting, setDetecting] = useState(true);
   const [faceFound, setFaceFound] = useState<boolean | null>(null);
+  // Gentle, non-blocking photo-quality hints from the same client-side face
+  // detection. They never stop the customer -- they just explain what would
+  // make the hero look more like their child before an avatar is paid for.
+  const [hints, setHints] = useState<string[]>([]);
   const [cropping, setCropping] = useState(false);
   const imgRef = useRef<HTMLImageElement>(null);
 
@@ -53,7 +57,19 @@ export function PhotoCropModal({
       if (!faceapi.nets.tinyFaceDetector.isLoaded) {
         await faceapi.nets.tinyFaceDetector.loadFromUri("/models");
       }
-      const detection = await faceapi.detectSingleFace(img, new faceapi.TinyFaceDetectorOptions());
+      const all = await faceapi.detectAllFaces(img, new faceapi.TinyFaceDetectorOptions());
+      // Frame the largest face; count other faces that are at least ~40% of
+      // its size (ignores tiny background faces and false positives).
+      const sorted = [...all].sort((p, q) => q.box.area - p.box.area);
+      const detection = sorted[0];
+      const found: string[] = [];
+      if (detection) {
+        const others = sorted.slice(1).filter((d) => d.box.area >= detection.box.area * 0.4).length;
+        if (others > 0) found.push("Looks like there's more than one person. We framed the biggest face. Make sure it's your child, or choose a photo of just them.");
+        if (detection.box.height < 110) found.push("The face is quite small in this photo. A closer, sharper shot will look much more like your child.");
+        else if (faceBrightness(img, detection.box) < 70) found.push("The face looks quite dark. A photo in brighter, even light works best.");
+      }
+      setHints(found);
 
       if (detection) {
         const box = detection.box; // natural-pixel coordinates
@@ -134,6 +150,17 @@ export function PhotoCropModal({
           </p>
         </div>
 
+        {!detecting && (faceFound === false || hints.length > 0) && (
+          <div className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2.5 space-y-1.5">
+            {faceFound === false && (
+              <p className="text-xs text-amber-800 leading-snug">
+                We couldn&apos;t find a clear face. For the best likeness, use a front-facing photo in good light.
+              </p>
+            )}
+            {hints.map((h) => <p key={h} className="text-xs text-amber-800 leading-snug">{h}</p>)}
+          </div>
+        )}
+
         <div className="flex justify-center items-center bg-cream rounded-xl overflow-hidden min-h-[220px]">
           {!crop && (
             // Invisible-but-laid-out detection-only image -- its onLoad drives
@@ -170,4 +197,23 @@ export function PhotoCropModal({
       </div>
     </div>
   );
+}
+
+/** Average brightness (0-255) of the face box, sampled on a small canvas. */
+function faceBrightness(img: HTMLImageElement, box: { x: number; y: number; width: number; height: number }): number {
+  try {
+    const size = 32;
+    const canvas = document.createElement("canvas");
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return 255;
+    ctx.drawImage(img, box.x, box.y, box.width, box.height, 0, 0, size, size);
+    const { data } = ctx.getImageData(0, 0, size, size);
+    let sum = 0;
+    for (let i = 0; i < data.length; i += 4) sum += 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+    return sum / (size * size);
+  } catch {
+    return 255; // can't measure -> don't warn
+  }
 }

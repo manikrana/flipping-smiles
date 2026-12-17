@@ -6,6 +6,7 @@ import type { StoryRow } from "@/lib/supabase/types";
 import { track } from "@/lib/track";
 import { TrackedImage } from "@/components/TrackedImage";
 import { PhotoCropModal } from "./PhotoCropModal";
+import { RotatingPhotoTip, PhotoTipsLink } from "./PhotoTips";
 
 const LANGUAGE_LABELS: Record<string, string> = {
   en: "English",
@@ -335,8 +336,8 @@ export function OrderForm({ story, defaultCharacters }: { story: StoryRow; defau
                   ) : (
                     <div className="text-ink/40">
                       <div className="text-3xl mb-2">📸</div>
-                      <div className="text-sm font-medium">Click to upload a photo</div>
-                      <div className="text-xs mt-1 text-ink/25">JPG, PNG, WEBP — max 10MB</div>
+                      <div className="text-sm font-medium">Tap to upload a photo</div>
+                      <RotatingPhotoTip />
                     </div>
                   )}
                 </div>
@@ -348,6 +349,7 @@ export function OrderForm({ story, defaultCharacters }: { story: StoryRow; defau
                   className="hidden"
                   onChange={handlePhoto}
                 />
+                {!preview && <PhotoTipsLink onChoosePhoto={() => fileRef.current?.click()} />}
                 {preview && (
                   <div className="flex items-center gap-3 mt-2">
                     <button
