@@ -147,12 +147,12 @@ export function RevenueWidget({ orders }: { orders: RevenueOrder[] }) {
           <p className="text-2xl font-bold tabular-nums text-gray-900">{usd(ai)}</p>
           <p className="text-xs text-gray-400 mt-0.5">{count > 0 ? `≈ ${usd(ai / count)} per order` : "Estimated Gemini spend"}</p>
         </div>
-        <div className={`rounded-lg p-3 col-span-2 ${pnl >= 0 ? "bg-green-50" : "bg-red-50"}`}>
+        <div className={`rounded-lg p-3 ${pnl >= 0 ? "bg-green-50" : "bg-red-50"}`}>
           <p className="text-xs text-gray-500">Profit / loss</p>
           <p className={`text-2xl font-bold tabular-nums ${pnl >= 0 ? "text-green-700" : "text-red-700"}`}>
             {pnl < 0 ? "−" : ""}{usd(Math.abs(pnl))}
           </p>
-          <p className="text-xs text-gray-400 mt-0.5">{pending > 0 ? "After Stripe, Gelato and AI · billed orders only" : "After Stripe, Gelato and AI"}</p>
+          <p className="text-xs text-gray-400 mt-0.5">{pending > 0 ? "Billed orders only" : "After Stripe, Gelato, AI"}</p>
         </div>
       </div>
     </section>
