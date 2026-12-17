@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 
 // Photo guidance for the upload step: one tip at a time inside the upload box
 // (so the box stays compact), and a "Photo tips" sheet with every tip plus a
@@ -31,7 +32,7 @@ export function RotatingPhotoTip() {
   return (
     <div aria-live="polite">
       <div className="mt-3 h-10 flex items-center justify-center">
-        <p key={i} className="text-xs text-ink/55 leading-snug max-w-[15rem] mx-auto [animation:photo-tip-in_0.4s_ease-out]">
+        <p key={i} className="text-xs text-ink/70 leading-snug max-w-[15rem] mx-auto [animation:photo-tip-in_0.4s_ease-out]">
           <span aria-hidden>{tip.icon}</span>&nbsp; {tip.text}
         </p>
       </div>
@@ -68,10 +69,12 @@ export function PhotoTipsLink({ onChoosePhoto }: { onChoosePhoto: () => void }) 
         <span aria-hidden>📸</span> Photo tips
       </button>
 
-      {open && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center" role="dialog" aria-modal="true" aria-label="Photo tips">
+      {/* Portal to <body>: the form's glass cards use backdrop blur, which
+          would trap a position:fixed sheet inside the card. */}
+      {open && typeof document !== "undefined" && createPortal(
+        <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center" role="dialog" aria-modal="true" aria-label="Photo tips">
           <div className="absolute inset-0 bg-black/45" onClick={() => setOpen(false)} />
-          <div className="relative w-full sm:max-w-md max-h-[90vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-white text-[#1A1A1A] px-5 pt-3 pb-7 shadow-xl">
+          <div className="fs-keep-white relative w-full sm:max-w-md max-h-[88dvh] overflow-y-auto overscroll-contain rounded-t-3xl sm:rounded-3xl bg-white text-[#1A1A1A] px-5 pt-3 pb-[calc(1.75rem+env(safe-area-inset-bottom))] shadow-xl">
             <div className="mx-auto w-10 h-1.5 rounded-full bg-black/15 sm:hidden" />
             <div className="flex items-center justify-between mt-3">
               <h3 className="font-display text-xl">Photo tips</h3>
@@ -104,7 +107,8 @@ export function PhotoTipsLink({ onChoosePhoto }: { onChoosePhoto: () => void }) 
               Got it — choose a photo
             </button>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </>
   );
