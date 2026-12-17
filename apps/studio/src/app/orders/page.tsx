@@ -3,6 +3,7 @@ import { signAssets } from "@/lib/supabase/assets";
 import Link from "next/link";
 import { OrdersList, type OrderItem } from "./OrdersList";
 import { RevenueWidget, type RevenueOrder } from "./RevenueWidget";
+import { getGelatoOrderCost } from "@/lib/gelato";
 import { GenerationQueue, type QueueItem } from "./GenerationQueue";
 import type { FulfillmentJob } from "@/lib/supabase/types";
 import { isGelatoInnerPageCountSupported, type BookShippingQuote } from "@kitabee/core";
@@ -198,9 +199,16 @@ export default async function OrdersPage() {
 
   // Revenue counts only orders actually sent to Gelato. amount_usd is what
   // the customer paid for that book (after promo codes, including shipping).
-  const revenueOrders: RevenueOrder[] = raw
-    .filter((o) => !!o.gelato_order_id)
-    .map((o) => ({ id: o.id, amount_usd: o.amount_usd, created_at: o.created_at, stripe_payment_intent_id: o.stripe_payment_intent_id ?? null }));
+  const sentToGelato = raw.filter((o) => !!o.gelato_order_id);
+  const gelatoCosts = await Promise.all(sentToGelato.map((o) => getGelatoOrderCost(o.gelato_order_id!)));
+  const revenueOrders: RevenueOrder[] = sentToGelato.map((o, i) => ({
+    id: o.id,
+    amount_usd: o.amount_usd,
+    created_at: o.created_at,
+    stripe_payment_intent_id: o.stripe_payment_intent_id ?? null,
+    // Only USD receipts are counted; anything else is treated as unknown.
+    gelato_cost: gelatoCosts[i].cost !== null && (gelatoCosts[i].currency ?? "USD").toUpperCase() === "USD" ? gelatoCosts[i].cost : null,
+  }));
 
   return (
     <div className="max-w-4xl space-y-8">

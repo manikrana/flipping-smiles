@@ -124,3 +124,36 @@ export async function submitToGelato({
   }
   return { id: json.id };
 }
+
+/**
+ * What Gelato actually charged for an order, from its receipts (purchase
+ * receipts minus refund receipts, tax included -- what hits the card).
+ * Returns cost=null when Gelato hasn't issued a receipt yet or the call
+ * fails, so the caller can show it as pending rather than $0.
+ * Cached for an hour: receipts rarely change once issued.
+ */
+export async function getGelatoOrderCost(gelatoOrderId: string): Promise<{ cost: number | null; currency: string | null }> {
+  if (!GELATO_API_KEY?.trim()) return { cost: null, currency: null };
+  try {
+    const res = await fetch(`${GELATO_ORDERS_BASE}/v4/orders/${encodeURIComponent(gelatoOrderId)}`, {
+      headers: { "X-API-KEY": GELATO_API_KEY },
+      next: { revalidate: 3600 },
+    } as RequestInit);
+    if (!res.ok) return { cost: null, currency: null };
+    const order = (await res.json()) as {
+      currency?: string;
+      receipts?: { transactionType?: string; currency?: string; totalInclVat?: number | string }[];
+    };
+    const receipts = order.receipts ?? [];
+    if (receipts.length === 0) return { cost: null, currency: order.currency ?? null };
+    let cost = 0;
+    for (const r of receipts) {
+      const amount = Number(r.totalInclVat ?? 0);
+      if (!Number.isFinite(amount)) continue;
+      cost += r.transactionType === "refund" ? -Math.abs(amount) : amount;
+    }
+    return { cost: Math.round(cost * 100) / 100, currency: receipts[0]?.currency ?? order.currency ?? null };
+  } catch {
+    return { cost: null, currency: null };
+  }
+}

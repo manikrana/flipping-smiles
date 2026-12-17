@@ -7,6 +7,8 @@ export type RevenueOrder = {
   amount_usd: number;
   created_at: string;
   stripe_payment_intent_id: string | null;
+  /** What Gelato charged (USD, tax incl.); null = no receipt yet / unknown. */
+  gelato_cost: number | null;
 };
 
 type Preset = "today" | "yesterday" | "this_week" | "this_month" | "previous_month" | "this_year" | "all_time" | "custom";
@@ -50,6 +52,18 @@ function presetRange(p: Preset, now: Date): [Date | null, Date | null] {
   }
 }
 
+/** Stripe fees, grouped by payment so a multi-book cart pays the fixed fee once. */
+function stripeFees(list: RevenueOrder[]): number {
+  const payments = new Map<string, number>();
+  for (const o of list) {
+    if (!o.stripe_payment_intent_id) continue; // not paid through Stripe: no fee
+    payments.set(o.stripe_payment_intent_id, (payments.get(o.stripe_payment_intent_id) ?? 0) + Number(o.amount_usd || 0));
+  }
+  let fees = 0;
+  for (const amount of payments.values()) if (amount > 0) fees += amount * STRIPE_PERCENT + STRIPE_FIXED;
+  return fees;
+}
+
 const usd = (n: number) => n.toLocaleString(undefined, { style: "currency", currency: "USD" });
 
 export function RevenueWidget({ orders }: { orders: RevenueOrder[] }) {
@@ -58,7 +72,7 @@ export function RevenueWidget({ orders }: { orders: RevenueOrder[] }) {
   const [customFrom, setCustomFrom] = useState(toInput(new Date(now.getFullYear(), now.getMonth(), 1)));
   const [customTo, setCustomTo] = useState(toInput(now));
 
-  const { revenue, net, fees, count } = useMemo(() => {
+  const { revenue, net, fees, count, gelato, pending, pnl } = useMemo(() => {
     const [start, end] = preset === "custom"
       ? [customFrom ? fromInput(customFrom) : null, customTo ? addDays(fromInput(customTo), 1) : null]
       : presetRange(preset, new Date());
@@ -67,15 +81,15 @@ export function RevenueWidget({ orders }: { orders: RevenueOrder[] }) {
       return (!start || t >= start.getTime()) && (!end || t < end.getTime());
     });
     const revenue = inRange.reduce((sum, o) => sum + Number(o.amount_usd || 0), 0);
-    // Group by Stripe payment so a multi-book cart pays the fixed fee once.
-    const payments = new Map<string, number>();
-    for (const o of inRange) {
-      if (!o.stripe_payment_intent_id) continue; // not paid through Stripe: no fee
-      payments.set(o.stripe_payment_intent_id, (payments.get(o.stripe_payment_intent_id) ?? 0) + Number(o.amount_usd || 0));
-    }
-    let fees = 0;
-    for (const amount of payments.values()) if (amount > 0) fees += amount * STRIPE_PERCENT + STRIPE_FIXED;
-    return { revenue, fees, net: revenue - fees, count: inRange.length };
+    const fees = stripeFees(inRange);
+    const net = revenue - fees;
+    // Profit only over orders Gelato has billed, so a missing receipt doesn't
+    // make the period look more profitable than it is.
+    const known = inRange.filter((o) => o.gelato_cost !== null);
+    const gelato = known.reduce((sum, o) => sum + (o.gelato_cost ?? 0), 0);
+    const knownNet = known.reduce((sum, o) => sum + Number(o.amount_usd || 0), 0) - stripeFees(known);
+    const pending = inRange.length - known.length;
+    return { revenue, fees, net, count: inRange.length, gelato, pending, pnl: knownNet - gelato };
   }, [orders, preset, customFrom, customTo]);
 
   return (
@@ -107,10 +121,24 @@ export function RevenueWidget({ orders }: { orders: RevenueOrder[] }) {
           <p className="text-2xl font-bold tabular-nums text-gray-900">{usd(revenue)}</p>
           <p className="text-xs text-gray-400 mt-0.5">{count} order{count === 1 ? "" : "s"}</p>
         </div>
-        <div className="rounded-lg bg-green-50 p-3">
+        <div className="rounded-lg bg-gray-50 p-3">
           <p className="text-xs text-gray-500">After Stripe fees</p>
-          <p className="text-2xl font-bold tabular-nums text-green-700">{usd(net)}</p>
+          <p className="text-2xl font-bold tabular-nums text-gray-900">{usd(net)}</p>
           <p className="text-xs text-gray-400 mt-0.5">−{usd(fees)} (2.9% + $0.30)</p>
+        </div>
+        <div className="rounded-lg bg-gray-50 p-3">
+          <p className="text-xs text-gray-500">Paid to Gelato</p>
+          <p className="text-2xl font-bold tabular-nums text-gray-900">{usd(gelato)}</p>
+          <p className="text-xs text-gray-400 mt-0.5">
+            {pending > 0 ? `${pending} order${pending === 1 ? "" : "s"} awaiting receipt` : "Printing + shipping, tax incl."}
+          </p>
+        </div>
+        <div className={`rounded-lg p-3 ${pnl >= 0 ? "bg-green-50" : "bg-red-50"}`}>
+          <p className="text-xs text-gray-500">Profit / loss</p>
+          <p className={`text-2xl font-bold tabular-nums ${pnl >= 0 ? "text-green-700" : "text-red-700"}`}>
+            {pnl < 0 ? "−" : ""}{usd(Math.abs(pnl))}
+          </p>
+          <p className="text-xs text-gray-400 mt-0.5">{pending > 0 ? "Billed orders only" : "After Stripe and Gelato"}</p>
         </div>
       </div>
     </section>
