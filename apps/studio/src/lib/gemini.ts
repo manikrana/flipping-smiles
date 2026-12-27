@@ -49,10 +49,12 @@ class RetryingGemini extends GoogleGenerativeAI {
 let cachedGemini: GoogleGenerativeAI | null = null;
 export function getGemini(): GoogleGenerativeAI {
   if (!cachedGemini) {
-    if (!process.env.GOOGLE_GEMINI_API_KEY) {
-      throw new Error("GOOGLE_GEMINI_API_KEY environment variable is not set");
-    }
-    cachedGemini = new RetryingGemini(process.env.GOOGLE_GEMINI_API_KEY);
+    const keyName = process.env.GEMINI_USE_NEW_PROJECT === "true"
+      ? "GOOGLE_GEMINI_NEW_API_KEY"
+      : "GOOGLE_GEMINI_API_KEY";
+    const apiKey = process.env[keyName]?.trim();
+    if (!apiKey) throw new Error(`${keyName} environment variable is not set`);
+    cachedGemini = new RetryingGemini(apiKey);
   }
   return cachedGemini;
 }
