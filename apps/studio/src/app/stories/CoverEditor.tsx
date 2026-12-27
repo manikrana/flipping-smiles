@@ -4,6 +4,7 @@ import { useState, useTransition, useEffect } from "react";
 import { setCoverImage, saveCoverLayout, setCoverHeroCharacters, generateCoverSpread, generateCoverSwapTemplate, getCoverPreviewData, getCoverAgeVariantUrls, generateAgeVariantsForCover, type CoverPreviewData } from "./book/actions";
 import { getBrandSettings } from "@/app/settings/actions";
 import { computeCoverZones, coverPanelStyle } from "@/lib/coverZones";
+import { CoverEditBox } from "./CoverEditBox";
 import { BackCoverOverlay } from "./BackCoverOverlay";
 import { FrontCoverOverlay } from "./FrontCoverOverlay";
 import { SpineBand } from "@/components/SpineBand";
@@ -38,6 +39,7 @@ export function CoverEditor({ story, approvedPages, allCharacters }: Props) {
   const [finalPrompt, setFinalPrompt] = useState("");
   const [generatingBoy, setGeneratingBoy] = useState(false);
   const [generatingGirl, setGeneratingGirl] = useState(false);
+  const [editingCover, setEditingCover] = useState(false);
   // Blank-silhouette cover used only by the order-time identity swap --
   // never shown to customers. Separate from coverUrl/coverUrlGirl above,
   // which remain the storefront-facing display covers.
@@ -287,6 +289,15 @@ export function CoverEditor({ story, approvedPages, allCharacters }: Props) {
             {zones ? "Spine width is the real Gelato geometry for this story's page count." : "Spine shown at an approximate width — couldn't load live spine geometry."}
           </p>
 
+          <CoverEditBox
+            storyId={story.id}
+            gender={coverPreviewGender}
+            coverUrl={coverPreviewGender === "girl" ? coverUrlGirl : coverUrl}
+            disabled={generatingBoy || generatingGirl || generatingSwapTemplate}
+            onBusyChange={setEditingCover}
+            onCoverChange={(gender, url) => (gender === "girl" ? setCoverUrlGirl(url) : setCoverUrl(url))}
+          />
+
           {/* Wraparound cover generation */}
           <div className="bg-white border border-gray-200 rounded-xl p-4 space-y-3">
             <h3 className="text-sm font-semibold text-gray-700">Generate wraparound cover</h3>
@@ -362,7 +373,7 @@ export function CoverEditor({ story, approvedPages, allCharacters }: Props) {
             <div className="flex gap-2">
               <button
                 onClick={() => handleGenerateWraparound("boy")}
-                disabled={generatingBoy || generatingGirl || !finalPrompt.trim()}
+                disabled={generatingBoy || generatingGirl || editingCover || !finalPrompt.trim()}
                 className="flex-1 text-sm bg-purple-100 hover:bg-purple-200 text-purple-700 font-semibold px-3 py-2 rounded-lg disabled:opacity-60 transition-colors flex items-center justify-center gap-1.5"
               >
                 {generatingBoy && <span className="w-3 h-3 border-2 border-purple-400 border-t-transparent rounded-full animate-spin" />}
@@ -370,7 +381,7 @@ export function CoverEditor({ story, approvedPages, allCharacters }: Props) {
               </button>
               <button
                 onClick={() => handleGenerateWraparound("girl")}
-                disabled={generatingBoy || generatingGirl || !finalPrompt.trim()}
+                disabled={generatingBoy || generatingGirl || editingCover || !finalPrompt.trim()}
                 className="flex-1 text-sm bg-purple-100 hover:bg-purple-200 text-purple-700 font-semibold px-3 py-2 rounded-lg disabled:opacity-60 transition-colors flex items-center justify-center gap-1.5"
               >
                 {generatingGirl && <span className="w-3 h-3 border-2 border-purple-400 border-t-transparent rounded-full animate-spin" />}
@@ -380,7 +391,7 @@ export function CoverEditor({ story, approvedPages, allCharacters }: Props) {
             <div className="mt-2 pt-2 border-t border-gray-100">
               <button
                 onClick={handleGenerateSwapTemplate}
-                disabled={generatingSwapTemplate || !finalPrompt.trim() || !coverUrl}
+                disabled={generatingSwapTemplate || editingCover || !finalPrompt.trim() || !coverUrl}
                 title={!coverUrl ? "Generate the boy display cover above first — the swap template locks onto its exact scene" : undefined}
                 className="w-full text-sm bg-gray-100 hover:bg-gray-200 text-gray-700 font-semibold px-3 py-2 rounded-lg disabled:opacity-60 transition-colors flex items-center justify-center gap-1.5"
               >

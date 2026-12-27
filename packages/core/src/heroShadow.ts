@@ -13,12 +13,14 @@ const HERO_SHADOW_STORIES: Record<string, { pagePrompt: RegExp }> = {
 export function heroShadowInstruction(scene: {
   storyId?: string | null;
   kind: "page" | "cover";
-  /** The page's own picture prompt. Covers have none, so the book alone decides. */
+  /** The page's own picture prompt. */
   scenePrompt?: string | null;
 }): string | null {
   const story = scene.storyId ? HERO_SHADOW_STORIES[scene.storyId] : undefined;
   if (!story) return null;
-  if (scene.kind === "page" && !story.pagePrompt.test(scene.scenePrompt ?? "")) return null;
+  // Covers never get this: the listed book's cover has no painted shadow, and
+  // describing one would invite the model to add it.
+  if (scene.kind === "cover" || !story.pagePrompt.test(scene.scenePrompt ?? "")) return null;
   return (
     `ONE EXCEPTION to preserving the scene: THE HERO'S OWN SHADOW. The scene contains one large, flat, soft blue-gray shadow of the hero wearing a superhero cape. ` +
     `It was painted before this child was known, so its head shows a generic short hairstyle. It must read as THIS child's shadow.\n` +
