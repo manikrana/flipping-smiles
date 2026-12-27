@@ -11,7 +11,7 @@ import { PageViewTracker } from "@/components/PageViewTracker";
 import { GoogleTagManagerScript, GoogleTagManagerNoScript } from "@/components/GoogleTagManager";
 import { getCartId } from "@/lib/cart";
 import { createServerClient } from "@/lib/supabase/server";
-import { GOOGLE_FONTS_URL } from "@/lib/fonts";
+import { GOOGLE_FONTS_URL, GOOGLE_BOLD_FONTS_URL } from "@/lib/fonts";
 
 // Fonts are bundled in ./fonts (latin subset, from Fontsource) rather than
 // fetched from Google at build time -- a Google Fonts change broke the build.
@@ -84,6 +84,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             like the site's own brand fonts above -- load the whole catalog
             here instead, same as apps/studio does. */}
         <link rel="stylesheet" href={GOOGLE_FONTS_URL} />
+        <link rel="stylesheet" href={GOOGLE_BOLD_FONTS_URL} />
       </head>
       <body className={`min-h-screen bg-cream text-ink antialiased font-sans${HOLIDAY_MODE ? " fs-holiday" : ""}${showNotice ? " has-notice" : ""}`}>
         <GoogleTagManagerNoScript />

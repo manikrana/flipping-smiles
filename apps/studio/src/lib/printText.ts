@@ -1,4 +1,5 @@
 import type { CoverLayout, TextStyle } from "@/lib/supabase/types";
+import { parseRichLine, toRichRuns, wrapRichLine, type RichChar, type RichStyle } from "@kitabee/core";
 import { textWidthEm } from "@/lib/fontWidths";
 
 // The one place that decides where story text sits on a page: line breaks,
@@ -23,6 +24,8 @@ type Anchor = "start" | "middle" | "end";
 
 export type TextLayout = {
   lines: string[];
+  /** For each line, its bold/italic/underlined pieces, or null when it is plain. */
+  pieces: (TextPiece[] | null)[];
   fontFamily: string;
   fontSize: number;
   lineHeight: number;
@@ -74,41 +77,48 @@ export function wrapWords(text: string, charsPerLine: number): string[] {
   return result;
 }
 
-function wrapToWidth(words: string[], fits: (line: string) => boolean): string[] {
-  const lines: string[] = [];
-  let current = "";
-  for (const word of words) {
-    const candidate = current ? `${current} ${word}` : word;
-    if (!current || fits(candidate)) current = candidate;
-    else { lines.push(current); current = word; }
-  }
-  if (current) lines.push(current);
-  return lines;
+/** A stretch of one formatted line. x is the offset from the line's left edge. */
+export type TextPiece = RichStyle & { text: string; x: number; width: number };
+
+function measureChars(chars: RichChar[], fontFamily: string): number {
+  return toRichRuns(chars).reduce((total, run) => total + textWidthEm(run.text, fontFamily, run.bold), 0);
 }
 
 // Story text: as few lines as the page width allows (that keeps the box
 // short), then each paragraph is evened out across those lines, so the box is
 // no wider than it needs to be and no single word is left on its own line.
 // Explicit newlines are kept, as in wrapWords.
-function wrapStoryText(text: string, fontFamily: string, maxEm: number): { lines: string[]; widestEm: number } {
-  const measure = (line: string) => textWidthEm(line, fontFamily);
-  const lines: string[] = [];
+function wrapStoryText(text: string, fontFamily: string, maxEm: number): { lines: RichChar[][]; widestEm: number } {
+  const measure = (line: RichChar[]) => measureChars(line, fontFamily);
+  const lines: RichChar[][] = [];
   for (const para of text.split(/\n/)) {
-    const words = para.trim().split(/\s+/).filter(Boolean);
-    if (words.length === 0) { lines.push(""); continue; }
-    let best = wrapToWidth(words, (line) => measure(line) <= maxEm);
+    const chars = parseRichLine(para);
+    let best = wrapRichLine(chars, (line) => measure(line) <= maxEm);
+    if (best.length === 0) { lines.push([]); continue; }
     const count = best.length;
     let low = 0;
     let high = maxEm;
     for (let i = 0; count > 1 && i < 16; i++) {
       const mid = (low + high) / 2;
-      const attempt = wrapToWidth(words, (line) => measure(line) <= mid);
+      const attempt = wrapRichLine(chars, (line) => measure(line) <= mid);
       if (attempt.length <= count && attempt.every((line) => measure(line) <= maxEm)) { best = attempt; high = mid; }
       else low = mid;
     }
     lines.push(...best);
   }
   return { lines, widestEm: Math.max(0, ...lines.map(measure)) };
+}
+
+// Null for a line with no formatting, which is drawn as one plain string.
+function toPieces(line: RichChar[], fontFamily: string, fontSize: number): TextPiece[] | null {
+  if (!line.some((c) => c.bold || c.italic || c.underline)) return null;
+  let x = 0;
+  return toRichRuns(line).map((run) => {
+    const width = textWidthEm(run.text, fontFamily, run.bold) * fontSize;
+    const piece = { ...run, x, width };
+    x += width;
+    return piece;
+  });
 }
 
 // ── Page layouts ──────────────────────────────────────────────────────────────
@@ -118,11 +128,13 @@ function storyTextBase(text: string, style: TextStyle, width: number, height: nu
   const lineHeight = Math.round(fontSize * 1.55);
   const paddingX = Math.round(width * 0.09); // text may use 82% of the page, so the widest box stops 5% from each side
   const availableWidth = width - paddingX * 2;
-  const { lines, widestEm } = wrapStoryText(text, style.fontFamily, availableWidth / fontSize);
+  const { lines: richLines, widestEm } = wrapStoryText(text, style.fontFamily, availableWidth / fontSize);
+  const lines = richLines.map((line) => line.map((c) => c.char).join(""));
+  const pieces = richLines.map((line) => toPieces(line, style.fontFamily, fontSize));
   const textWidth = Math.min(availableWidth, Math.ceil(widestEm * fontSize));
   const anchor: Anchor = style.alignment === "left" ? "start" : style.alignment === "right" ? "end" : "middle";
   const x = style.alignment === "left" ? paddingX : style.alignment === "right" ? width - paddingX : width / 2;
-  return { fontSize, lineHeight, paddingX, textWidth, lines, anchor, x, totalH: lines.length * lineHeight };
+  return { fontSize, lineHeight, paddingX, textWidth, lines, pieces, anchor, x, totalH: lines.length * lineHeight };
 }
 
 /** Text half of a full-spread page: text over the picture in a white box. */
@@ -130,7 +142,7 @@ export function spreadTextLayout(
   text: string, style: TextStyle, verticalAlign: VerticalAlign,
   width = PAGE_SIZE_PX, height = PAGE_SIZE_PX,
 ): TextLayout {
-  const { fontSize, lineHeight, paddingX, textWidth, lines, anchor, x, totalH } = storyTextBase(text, style, width, height);
+  const { fontSize, lineHeight, paddingX, textWidth, lines, pieces, anchor, x, totalH } = storyTextBase(text, style, width, height);
   // The box fits the text: widest line plus padding, whatever the line count.
   // Its edge sits 8% in from the top/bottom page edge.
   const padX = Math.round(width * 0.04);
@@ -143,7 +155,7 @@ export function spreadTextLayout(
     : style.alignment === "right" ? width - paddingX - textWidth - padX
     : Math.round(width / 2 - textWidth / 2) - padX;
   return {
-    lines, fontFamily: style.fontFamily, fontSize, lineHeight, startY: blockTop + fontSize, x, anchor,
+    lines, pieces, fontFamily: style.fontFamily, fontSize, lineHeight, startY: blockTop + fontSize, x, anchor,
     color: style.color, italic: !!style.italic,
     box: style.textBoxBg === "none" ? null : {
       x: boxX, y: blockTop - padY,
@@ -158,13 +170,13 @@ export function splitTextLayout(
   text: string, style: TextStyle, verticalAlign: VerticalAlign,
   width = PAGE_SIZE_PX, height = PAGE_SIZE_PX,
 ): TextLayout {
-  const { fontSize, lineHeight, lines, anchor, x, totalH } = storyTextBase(text, style, width, height);
+  const { fontSize, lineHeight, lines, pieces, anchor, x, totalH } = storyTextBase(text, style, width, height);
   const vMargin = Math.round(height * 0.06);
   const blockTop = verticalAlign === "top" ? vMargin
     : verticalAlign === "center" ? Math.round((height - totalH) / 2)
     : height - vMargin - totalH;
   return {
-    lines, fontFamily: style.fontFamily, fontSize, lineHeight, startY: blockTop + fontSize, x, anchor,
+    lines, pieces, fontFamily: style.fontFamily, fontSize, lineHeight, startY: blockTop + fontSize, x, anchor,
     color: style.color, italic: false, box: null,
   };
 }
@@ -177,7 +189,7 @@ function centeredLayout(
   const lineHeight = Math.round(fontSize * o.leading);
   const lines = wrapWords(text, Math.floor((width * 0.8) / (fontSize * o.charWidth)));
   return {
-    lines, fontFamily: coverLayout.fontFamily, fontSize, lineHeight,
+    lines, pieces: lines.map(() => null), fontFamily: coverLayout.fontFamily, fontSize, lineHeight,
     startY: (height - lines.length * lineHeight) / 2 + fontSize,
     x: width / 2, anchor: "middle", color: o.color, italic: o.italic, box: null,
   };
@@ -191,4 +203,43 @@ export function titlePageLayout(title: string, coverLayout: Pick<CoverLayout, "f
 export const DEDICATION_PAGE_BG = "#fffbeb";
 export function dedicationPageLayout(text: string, coverLayout: Pick<CoverLayout, "fontFamily">, width = PAGE_SIZE_PX, height = PAGE_SIZE_PX) {
   return centeredLayout(text, coverLayout, width, height, { size: 0.028, leading: 1.6, charWidth: 0.5, color: "#4b5563", italic: true });
+}
+
+// ── Formatted pieces ──────────────────────────────────────────────────────────
+
+const SLANT_DEG = 10;
+
+export type PieceDrawing = {
+  text: string;
+  /** Exact width to space the letters to, so pieces meet without gaps. */
+  length: number;
+  transform: string;
+  /** Use the font's own bold cut; when it has none, the outline thickens the letters instead. */
+  bold: boolean;
+  outline: number;
+  underline: { x: number; y: number; width: number; height: number } | null;
+};
+
+/** Everything needed to draw one line's pieces; y is the line's baseline. */
+export function drawPieces(layout: TextLayout, pieces: TextPiece[], y: number, hasBoldCut: boolean): PieceDrawing[] {
+  const last = pieces[pieces.length - 1];
+  const lineWidth = last.x + last.width;
+  const left = layout.x - (layout.anchor === "middle" ? lineWidth / 2 : layout.anchor === "end" ? lineWidth : 0);
+  const round = (n: number) => Math.round(n * 100) / 100;
+  return pieces.map((piece) => {
+    const lead = piece.text.length - piece.text.trimStart().length;
+    const x = left + piece.x + textWidthEm(" ".repeat(lead), layout.fontFamily, piece.bold) * layout.fontSize;
+    const text = piece.text.trim();
+    return {
+      text,
+      length: round(textWidthEm(text, layout.fontFamily, piece.bold) * layout.fontSize),
+      // Few story fonts have an italic, so italics are always the regular letters slanted.
+      transform: `translate(${round(x)} ${y})${piece.italic ? ` skewX(-${SLANT_DEG})` : ""}`,
+      bold: piece.bold,
+      outline: piece.bold && !hasBoldCut ? round(layout.fontSize * 0.035) : 0,
+      underline: piece.underline ? {
+        x: round(left + piece.x), y: round(y + layout.fontSize * 0.12), width: round(piece.width), height: round(layout.fontSize * 0.055),
+      } : null,
+    };
+  });
 }

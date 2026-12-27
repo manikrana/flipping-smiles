@@ -1,8 +1,9 @@
 import {
   PAGE_SIZE_PX, TEXT_BOX_FILL, TITLE_PAGE_BG, DEDICATION_PAGE_BG,
-  spreadTextLayout, splitTextLayout, titlePageLayout, dedicationPageLayout,
+  spreadTextLayout, splitTextLayout, titlePageLayout, dedicationPageLayout, drawPieces,
   type TextLayout, type VerticalAlign,
 } from "@/lib/printText";
+import { boldCut } from "@/lib/fontWidths";
 import { DEFAULT_COVER_LAYOUT, type CoverLayout, type TextStyle } from "@/lib/supabase/types";
 
 // Draws page text in the browser from the same numbers print uses
@@ -31,9 +32,24 @@ function PrintTextLayer({ layout }: { layout: TextLayout }) {
         // neutralizeBrokenLigatures in lib/composite.ts).
         style={{ fontFamily: layout.fontFamily, fontWeight: 400, fontSynthesis: "none", fontVariantLigatures: "none", letterSpacing: "normal" }}
       >
-        {lines.map((line, i) => (
-          <text key={i} x={layout.x} y={Math.round(layout.startY + i * layout.lineHeight)}>{line}</text>
-        ))}
+        {lines.map((line, i) => {
+          const y = Math.round(layout.startY + i * layout.lineHeight);
+          const pieces = layout.pieces[i];
+          if (!pieces) return <text key={i} x={layout.x} y={y}>{line}</text>;
+          const hasBoldCut = !!boldCut(layout.fontFamily);
+          return drawPieces(layout, pieces, y, hasBoldCut).map((p, j) => (
+            <g key={`${i}-${j}`}>
+              <text
+                textAnchor="start" transform={p.transform} textLength={p.length}
+                stroke={p.outline ? layout.color : undefined} strokeWidth={p.outline || undefined}
+                style={p.bold && hasBoldCut ? { fontWeight: 700 } : undefined}
+              >
+                {p.text}
+              </text>
+              {p.underline && <rect {...p.underline} />}
+            </g>
+          ));
+        })}
       </g>
     </svg>
   );

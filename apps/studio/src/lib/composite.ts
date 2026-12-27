@@ -1,4 +1,5 @@
 import sharp from "sharp";
+import { stripRichText } from "@kitabee/core";
 import { writeFileSync, mkdirSync, existsSync } from "fs";
 import { join } from "path";
 import { getGoogleFontName } from "@/lib/fonts";
@@ -172,7 +173,8 @@ export async function compositeTextOntoImage(
   if (!res.ok) throw new Error(`Failed to fetch image: ${imageUrl}`);
   const imageBuffer = Buffer.from(await res.arrayBuffer());
   const { width = 1344, height = 1008 } = await sharp(imageBuffer).metadata();
-  const svg = buildSvgOverlay(width, height, text, style, verticalAlign);
+  // This older one-bar layout has no bold/italic/underline: draw the plain words.
+  const svg = buildSvgOverlay(width, height, stripRichText(text), style, verticalAlign);
   console.log(`[composite] svg snippet: ${svg.slice(0, 200)}`);
 
   // Use resvg-js with fontFiles — Sharp's librsvg ignores @font-face data URIs

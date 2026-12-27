@@ -13,7 +13,7 @@ Replace every gendered pronoun with the correct token:
 Rules:
 - Only replace pronouns that refer to the main hero/protagonist (the personalised child character).
 - Do NOT replace pronouns referring to other named characters (e.g. "the dragon flapped his wings" — leave that "his" alone unless the dragon is the hero).
-- Do NOT change anything else: punctuation, capitalisation, sentence structure, {{hero_name}}, or any other existing tokens.
+- Do NOT change anything else: punctuation, capitalisation, sentence structure, {{hero_name}}, formatting marks (**, * and __), or any other existing tokens.
 - Return only the updated story text, nothing else — no explanation, no markdown.
 
 Story text to tokenize:

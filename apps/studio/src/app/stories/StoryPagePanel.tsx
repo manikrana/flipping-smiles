@@ -8,6 +8,7 @@ import { togglePageCharacter } from "./page_cast/actions";
 import { TokenizeText } from "@/components/TokenizeText";
 import { compositePageText } from "./backgrounds/text/actions";
 import { EnhancePrompt } from "@/components/EnhancePrompt";
+import { formatSelection, type FormatMark } from "@/lib/formatSelection";
 import { PrintSpreadText, PrintSplitText } from "@/components/PrintText";
 import { sampleHeroName, personalizeSample } from "@/lib/samplePersonalization";
 import { patternToCss } from "@/lib/patterns";
@@ -88,6 +89,19 @@ export function StoryPagePanel({
   const [error, setError] = useState<string | null>(null);
 
   const [text, setText] = useState(page.text);
+  const [savedText, setSavedText] = useState(page.text);
+  const [textSaving, setTextSaving] = useState(false);
+  const [textSaveError, setTextSaveError] = useState(false);
+  const textRef = useRef<HTMLTextAreaElement>(null);
+  const textDirty = text !== savedText;
+
+  // Typing isn't saved until the box loses focus: warn before the tab closes on it.
+  useEffect(() => {
+    if (!textDirty) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [textDirty]);
   const [scenePrompt, setScenePrompt] = useState(page.scene_prompt);
   const scenePromptGirl = page.scene_prompt_girl;
   const [continuityRefPageId, setContinuityRefPageId] = useState<string | null>(page.continuity_reference_page_id);
@@ -205,6 +219,8 @@ When I give you a scene idea, output the scene prompt in the correct format.`;
   async function savePrompts() {
     const payload = { text, scene_prompt: scenePrompt, scene_prompt_girl: scenePromptGirl || null, continuity_reference_page_id: continuityRefPageId };
     await savePageContent(page.id, payload);
+    setSavedText(text);
+    setTextSaveError(false);
     onUpdate(payload);
   }
 
@@ -221,13 +237,46 @@ When I give you a scene idea, output the scene prompt in the correct format.`;
     }
   }
 
-  function handleTextBlur() {
+  function handleScenePromptBlur() {
     startTransition(async () => {
       try { await savePrompts(); } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     });
   }
 
-  const handleScenePromptBlur = handleTextBlur;
+  async function handleSaveText() {
+    if (!textDirty && !textSaveError) return;
+    setTextSaving(true);
+    try {
+      await savePrompts();
+    } catch (e) {
+      setTextSaveError(true);
+      setError(`The page text wasn't saved. ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setTextSaving(false);
+    }
+  }
+
+  function applyFormat(mark: FormatMark) {
+    const el = textRef.current;
+    if (!el) return;
+    el.focus();
+    const change = formatSelection(text, { start: el.selectionStart, end: el.selectionEnd }, mark);
+    if (!change) return;
+    el.setSelectionRange(change.replace.start, change.replace.end);
+    // insertText keeps the browser's own undo (Cmd/Ctrl+Z) working.
+    if (!document.execCommand("insertText", false, change.insert)) {
+      setText(text.slice(0, change.replace.start) + change.insert + text.slice(change.replace.end));
+    }
+    requestAnimationFrame(() => el.setSelectionRange(change.select.start, change.select.end));
+  }
+
+  function handleTextKeyDown(e: React.KeyboardEvent) {
+    if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
+    const key = e.key.toLowerCase();
+    if (key === "s") { e.preventDefault(); void handleSaveText(); return; }
+    const mark = canFormat ? ({ b: "**", i: "*", u: "__" } as const)[key] : undefined;
+    if (mark) { e.preventDefault(); applyFormat(mark); }
+  }
 
   async function handleSavePrompts() {
     setPromptSaving(true);
@@ -350,6 +399,7 @@ When I give you a scene idea, output the scene prompt in the correct format.`;
     lineHeight: 1.6,
   };
   const printedText = personalizeSample(text, sampleHeroName(story), "boy");
+  const canFormat = layoutType !== "overlay_bottom"; // that layout prints plain text only
   const textHalf: React.CSSProperties = {
     left: layoutType === "spread_right" || layoutType === "spread_right_clean" ? 0 : "50%",
     width: "50%",
@@ -475,18 +525,57 @@ When I give you a scene idea, output the scene prompt in the correct format.`;
             <TokenizeText currentValue={text} onApply={(v) => setText(v)} />
           )}
         </div>
+        {canFormat && (
+          <div className="flex items-center gap-1" role="toolbar" aria-label="Text formatting">
+            {([
+              ["**", "B", "Bold", "font-bold"],
+              ["*", "I", "Italic", "italic font-serif"],
+              ["__", "U", "Underline", "underline"],
+            ] as const).map(([mark, letter, name, style]) => (
+              <button
+                key={mark}
+                type="button"
+                // Keep the words selected (and don't trigger the save-on-blur).
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => applyFormat(mark)}
+                title={`${name} the selected words`}
+                aria-label={name}
+                className={`w-8 h-8 rounded-lg border border-gray-300 text-sm text-gray-700 hover:bg-gray-50 transition-colors ${style}`}
+              >
+                {letter}
+              </button>
+            ))}
+            <span className="text-xs text-gray-400 ml-2">Select words, then click. The preview below shows the result.</span>
+          </div>
+        )}
         <textarea
+          ref={textRef}
           value={text}
           onChange={(e) => setText(e.target.value)}
-          onBlur={handleTextBlur}
+          onBlur={handleSaveText}
+          onKeyDown={handleTextKeyDown}
           rows={6}
           className="w-full border border-gray-300 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
           placeholder={`Once upon a time, {{hero_name}} discovered…`}
         />
         <p className="text-xs text-gray-400">
           Use <code className="bg-gray-100 px-1 rounded">{"{{hero_name}}"}</code> where the child's name appears.
-          Auto-saved on blur.
         </p>
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={handleSaveText}
+            disabled={textSaving || (!textDirty && !textSaveError)}
+            className="text-sm font-semibold px-4 py-2 rounded-lg bg-brand-500 hover:bg-brand-600 text-white disabled:opacity-50 disabled:hover:bg-brand-500 transition-colors"
+          >
+            {textSaving ? "Saving…" : "Save text"}
+          </button>
+          <span role="status" className={`text-xs ${textSaveError ? "text-red-600" : textDirty ? "text-amber-600" : "text-green-600"}`}>
+            {textSaving ? "" : textSaveError ? "Not saved. Try again." : textDirty ? "Unsaved changes" : "Saved ✓"}
+          </span>
+          <span className="text-xs text-gray-400 ml-auto">Also saves when you click away</span>
+        </div>
 
         {/* Vertical alignment */}
         <div>
@@ -498,7 +587,7 @@ When I give you a scene idea, output the scene prompt in the correct format.`;
                 onClick={() => {
                   setVerticalAlign(v);
                   startTransition(async () => {
-                    try { await setPageVerticalAlign(story.id, page.id, v); }
+                    try { await setPageVerticalAlign(story.id, page.id, v); onUpdate({ vertical_align: v }); }
                     catch (e) { setError(e instanceof Error ? e.message : String(e)); }
                   });
                 }}

@@ -1,6 +1,6 @@
 "use server";
 
-import { confirmSceneStretch, PRESERVE_SCENE_GEOMETRY, SCENE_STRETCH_CHECK, spreadAspectRatioIssue, sourcePhotoHairPrompt, type SourcePhotoBun } from "@kitabee/core";
+import { confirmSceneStretch, PRESERVE_SCENE_GEOMETRY, SCENE_STRETCH_CHECK, spreadAspectRatioIssue, sourcePhotoHairPrompt, type SourcePhotoBun, parseRichLine, toRichRuns, wrapRichLine, type RichChar } from "@kitabee/core";
 
 import { personalizeText } from "@/lib/personalize";
 import { createServerClient } from "@/lib/supabase/server";
@@ -1026,9 +1026,9 @@ export async function generatePreviewPage(orderId: string, pageNumber: number, r
 // once per PDF export, not per render). Mirrors apps/studio's
 // lib/composite.ts fetchFontPath, adapted to return bytes instead of a file
 // path since pdf-lib/fontkit embeds directly from a buffer.
-async function fetchGoogleFontBytes(cssFamily: string): Promise<Uint8Array | null> {
+async function fetchGoogleFontBytes(cssFamily: string, bold = false): Promise<Uint8Array | null> {
   const googleFontName = getGoogleFontName(cssFamily);
-  if (!googleFontName) return null;
+  if (!googleFontName || (bold && googleFontName.includes(":"))) return null;
   try {
     // googleFontName is one of FONT_OPTIONS' hardcoded values (e.g.
     // "Amatic+SC:wght@700"), already in the literal syntax Google's CSS2 API
@@ -1039,7 +1039,7 @@ async function fetchGoogleFontBytes(cssFamily: string): Promise<Uint8Array | nul
     // multi-word font (Amatic SC, Baloo 2, Playfair Display, EB Garamond)
     // falls back to Helvetica. Confirmed live against the real API.
     const cssRes = await fetch(
-      `https://fonts.googleapis.com/css2?family=${googleFontName}&display=swap`,
+      `https://fonts.googleapis.com/css2?family=${googleFontName}${bold ? ":wght@700" : ""}&display=swap`,
       { headers: { "User-Agent": "Mozilla/4.0 (compatible)" } } // old UA -> legacy TTF src, not WOFF2
     );
     const css = await cssRes.text();
@@ -1064,20 +1064,17 @@ function isSplitLayoutType(layoutType: LayoutType): boolean {
 // newlines. pdf-lib has no built-in text layout -- this mirrors the plain
 // greedy wrap used everywhere else text gets laid out server-side (e.g.
 // apps/studio's lib/layout.ts wrapWords), just measured with the real font.
-function wrapPdfText(text: string, font: import("pdf-lib").PDFFont, fontSize: number, maxWidth: number): string[] {
-  const lines: string[] = [];
-  for (const paragraph of text.split("\n")) {
-    const words = paragraph.split(/\s+/).filter(Boolean);
-    if (words.length === 0) { lines.push(""); continue; }
-    let current = words[0];
-    for (const word of words.slice(1)) {
-      const candidate = `${current} ${word}`;
-      if (font.widthOfTextAtSize(candidate, fontSize) <= maxWidth) current = candidate;
-      else { lines.push(current); current = word; }
-    }
-    lines.push(current);
-  }
-  return lines;
+type PdfFonts = { regular: import("pdf-lib").PDFFont; bold: import("pdf-lib").PDFFont | null };
+
+function pdfLineWidth(line: RichChar[], fonts: PdfFonts, fontSize: number): number {
+  return toRichRuns(line).reduce((w, r) => w + ((r.bold && fonts.bold) || fonts.regular).widthOfTextAtSize(r.text, fontSize), 0);
+}
+
+function wrapPdfText(text: string, fonts: PdfFonts, fontSize: number, maxWidth: number): RichChar[][] {
+  return text.split("\n").flatMap((paragraph) => {
+    const lines = wrapRichLine(parseRichLine(paragraph), (line) => pdfLineWidth(line, fonts, fontSize) <= maxWidth);
+    return lines.length ? lines : [[]];
+  });
 }
 
 // Draws text centered vertically within box, wrapped to box.width, aligned
@@ -1087,22 +1084,31 @@ function wrapPdfText(text: string, font: import("pdf-lib").PDFFont, fontSize: nu
 function drawWrappedPdfText(
   page: import("pdf-lib").PDFPage,
   text: string,
-  font: import("pdf-lib").PDFFont,
+  fonts: PdfFonts,
   fontSize: number,
   color: ReturnType<typeof import("pdf-lib").rgb>,
   box: { x: number; y: number; width: number; height: number },
   alignment: "left" | "center" | "right"
 ) {
   const lineHeight = fontSize * 1.35;
-  const lines = wrapPdfText(text, font, fontSize, box.width);
+  const lines = wrapPdfText(text, fonts, fontSize, box.width);
   const totalHeight = lines.length * lineHeight;
   let y = box.y + box.height / 2 + totalHeight / 2 - fontSize;
   for (const line of lines) {
-    const lineWidth = font.widthOfTextAtSize(line, fontSize);
-    const x = alignment === "left" ? box.x
+    const lineWidth = pdfLineWidth(line, fonts, fontSize);
+    let x = alignment === "left" ? box.x
       : alignment === "right" ? box.x + box.width - lineWidth
       : box.x + (box.width - lineWidth) / 2;
-    page.drawText(line, { x, y, size: fontSize, font, color });
+    for (const run of toRichRuns(line)) {
+      const font = (run.bold && fonts.bold) || fonts.regular;
+      const width = font.widthOfTextAtSize(run.text, fontSize);
+      const slant = run.italic ? { xSkew: { type: "degrees" as import("pdf-lib").RotationTypes.Degrees, angle: 0 }, ySkew: { type: "degrees" as import("pdf-lib").RotationTypes.Degrees, angle: 10 } } : {};
+      page.drawText(run.text, { x, y, size: fontSize, font, color, ...slant });
+      // No bold cut in this font: a second pass, a hair to the right.
+      if (run.bold && !fonts.bold) page.drawText(run.text, { x: x + fontSize * 0.03, y, size: fontSize, font, color, ...slant });
+      if (run.underline) page.drawRectangle({ x, y: y - fontSize * 0.17, width, height: fontSize * 0.055, color });
+      x += width;
+    }
     y -= lineHeight;
   }
 }
@@ -1171,6 +1177,11 @@ export async function exportPreviewPdf(orderId: string): Promise<string> {
   const font = fontBytes
     ? await pdf.embedFont(fontBytes, { features: { liga: false, calt: false, clig: false, dlig: false, rlig: false, ccmp: false } })
     : await pdf.embedFont(StandardFonts.Helvetica);
+  const boldBytes = Object.values(textByNum).some((t) => parseRichLine(t.replace(/\n/g, " ")).some((c) => c.bold))
+    ? await fetchGoogleFontBytes(textStyle.fontFamily, true) : null;
+  const boldFont = !boldBytes ? null
+    : await pdf.embedFont(boldBytes, { features: { liga: false, calt: false, clig: false, dlig: false, rlig: false, ccmp: false } }).catch(() => null);
+  const fonts: PdfFonts = { regular: font, bold: boldFont };
   const textColor = hexToPdfColor(textStyle.color, rgb);
 
   const spread = isSpreadLayoutType(layoutType);
@@ -1197,7 +1208,7 @@ export async function exportPreviewPdf(orderId: string): Promise<string> {
       const fontSize = pageHeight * (textStyle.fontSizePct / 100);
       spread.drawImage(image, { x: imageX, y: 0, width: pageWidth, height: pageHeight });
       spread.drawRectangle({ x: textX, y: 0, width: pageWidth, height: pageHeight, color: panelBgPdfColor(textPanelBg, rgb) });
-      drawWrappedPdfText(spread, text, font, fontSize, textColor,
+      drawWrappedPdfText(spread, text, fonts, fontSize, textColor,
         { x: textX + pageWidth * 0.1, y: pageHeight * 0.1, width: pageWidth * 0.8, height: pageHeight * 0.8 },
         textStyle.alignment);
     } else {
@@ -1215,7 +1226,7 @@ export async function exportPreviewPdf(orderId: string): Promise<string> {
         if (textStyle.textBoxBg !== "none") {
           pdfPage.drawRectangle({ x: halfX + pad * 0.5, y: pageHeight * 0.15, width: pageWidth / 2 - pad, height: pageHeight * 0.7, color: rgb(1, 1, 1), opacity: 0.55 });
         }
-        drawWrappedPdfText(pdfPage, text, font, fontSize, textColor,
+        drawWrappedPdfText(pdfPage, text, fonts, fontSize, textColor,
           { x: halfX + pad, y: pageHeight * 0.15, width: pageWidth / 2 - pad * 2, height: pageHeight * 0.7 },
           textStyle.alignment);
       } else {
@@ -1227,7 +1238,7 @@ export async function exportPreviewPdf(orderId: string): Promise<string> {
         const [br, bg, bb] = [textStyle.bgColor.slice(1, 3), textStyle.bgColor.slice(3, 5), textStyle.bgColor.slice(5, 7)].map((h) => parseInt(h, 16) / 255);
         pdfPage.drawRectangle({ x: 0, y: bandBottom, width: pageWidth, height: bandHeight, color: rgb(br, bg, bb), opacity: textStyle.bgOpacity });
         const vPad = bandHeight * 0.06;
-        drawWrappedPdfText(pdfPage, text, font, fontSize, textColor,
+        drawWrappedPdfText(pdfPage, text, fonts, fontSize, textColor,
           { x: pageWidth * 0.03, y: bandBottom + vPad, width: pageWidth * 0.94, height: bandHeight - vPad * 2 },
           textStyle.alignment);
       }

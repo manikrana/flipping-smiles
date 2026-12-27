@@ -6,6 +6,7 @@ import { panelBgStyle } from "@/lib/textPanelBg";
 import { computeCoverZones, coverPanelStyle } from "@/lib/coverZones";
 import { sampleHeroName, personalizeSample } from "@/lib/samplePersonalization";
 import { PrintSpreadText, PrintSplitText, PrintTitlePage, PrintDedicationPage } from "@/components/PrintText";
+import { stripRichText } from "@kitabee/core";
 import { SpineBand } from "@/components/SpineBand";
 import { SpreadHalfImage } from "@/components/SpreadHalfImage";
 import { getCoverPreviewData, type CoverPreviewData } from "./book/actions";
@@ -259,7 +260,7 @@ function PageRenderer({
           style={{ height: "25%", containerType: "size", paddingInline: "3cqw", ...panelBgStyle(panelBg) }}>
           <p className="whitespace-pre-wrap"
             style={{ fontFamily: textStyle.fontFamily, fontSize: `${textStyle.fontSizePct}cqh`, color: textStyle.color, textAlign: textStyle.alignment, width: "100%" }}>
-            {personalize(pg.page.text)}
+            {stripRichText(personalize(pg.page.text))}
           </p>
         </div>
       </div>

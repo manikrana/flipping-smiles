@@ -151,3 +151,13 @@ export const GOOGLE_FONTS_URL =
     .map((f) => f.googleFont!)
     .join("&family=") +
   "&display=swap";
+
+/** Bold cuts for **bold** words in story text. Kept apart from GOOGLE_FONTS_URL: one font
+ *  without a 700 weight (Patrick Hand, Architects Daughter, Pacifico) fails the whole request. */
+const NO_BOLD_CUT = ["Patrick Hand", "Architects Daughter", "Pacifico"];
+export const GOOGLE_BOLD_FONTS_URL =
+  "https://fonts.googleapis.com/css2?family=" +
+  FONT_OPTIONS.filter((f) => f.googleFont && !f.googleFont.includes(":") && !NO_BOLD_CUT.includes(f.googleFont.replace(/\+/g, " ")))
+    .map((f) => `${f.googleFont!}:wght@700`)
+    .join("&family=") +
+  "&display=swap";

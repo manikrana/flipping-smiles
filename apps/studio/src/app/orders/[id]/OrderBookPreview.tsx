@@ -3,9 +3,9 @@
 import { useState, useTransition, useEffect } from "react";
 import { countStoryBlankPages } from "@/lib/blankPages";
 import { acceptPageAnyway, getPrintExpressQuote, sendToPrint } from "./actions";
-import { formatOrderDeliveryEstimate } from "@kitabee/core";
+import { formatOrderDeliveryEstimate, stripRichText } from "@kitabee/core";
 import { regenerateOrderCover, generateOrderPdf, generateSinglePage, regenerateEntireBook, reverifyPageIdentity } from "../generate/actions";
-import { GOOGLE_FONTS_URL } from "@/lib/fonts";
+import { GOOGLE_FONTS_URL, GOOGLE_BOLD_FONTS_URL } from "@/lib/fonts";
 import { panelBgStyle } from "@/lib/textPanelBg";
 import { computeCoverZones, coverPanelStyle } from "@/lib/coverZones";
 import { PrintSpreadText, PrintSplitText, PrintTitlePage, PrintDedicationPage } from "@/components/PrintText";
@@ -346,7 +346,7 @@ function PageContent({
                 lineHeight: 1.55,
                 width: "100%",
               }}>
-                {sub(pg.storyPage.text, heroName, gender)}
+                {stripRichText(sub(pg.storyPage.text, heroName, gender))}
               </p>
             </div>
           </div>
@@ -428,6 +428,10 @@ export function OrderBookPreview({ orderId, heroName, gender, orderStatus, stand
     link.rel = "stylesheet";
     link.href = GOOGLE_FONTS_URL;
     document.head.appendChild(link);
+    const bold = link.cloneNode() as HTMLLinkElement;
+    bold.id = "kitabee-google-fonts-bold";
+    bold.href = GOOGLE_BOLD_FONTS_URL;
+    document.head.appendChild(bold);
   }, []);
 
   const layout = story.cover_layout ?? DEFAULT_COVER_LAYOUT;
@@ -748,7 +752,7 @@ export function OrderBookPreview({ orderId, heroName, gender, orderStatus, stand
                 Page {activePg.storyPage.page_number}
               </p>
               <p className="text-xs text-gray-600 italic leading-relaxed">
-                "{sub(activePg.storyPage.text, heroName, gender)}"
+                "{stripRichText(sub(activePg.storyPage.text, heroName, gender))}"
               </p>
               {activePg.orderPage && (
                 <div className={`text-xs font-medium px-2 py-1 rounded-lg inline-block ${

@@ -8,7 +8,7 @@ const nextConfig: NextConfig = {
   // source-relative path -- standalone output only bundles files its tracer
   // can detect are needed, so this guarantees the binary asset survives.
   outputFileTracingIncludes: {
-    "/**": ["./src/lib/color-profiles/**"],
+    "/**": ["./src/lib/color-profiles/**", "./src/lib/bold-fonts/**"],
   },
   images: {
     remotePatterns: [

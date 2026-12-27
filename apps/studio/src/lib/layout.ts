@@ -1,3 +1,5 @@
+import { existsSync } from "fs";
+import { join } from "path";
 import sharp from "sharp";
 import { frontCoverTextSvg, frontCoverTitleGlow } from "@kitabee/core";
 import type { CoverLayout, TextStyle, TextPanelBg } from "@/lib/supabase/types";
@@ -7,8 +9,9 @@ import { resolveFontPath, neutralizeBrokenLigatures } from "@/lib/composite";
 import { getFeaturedBookTitleLayout } from "@/lib/featuredBookTitle";
 import {
   PRINT_DPI, PAGE_SIZE_PX, TEXT_BOX_FILL, TITLE_PAGE_BG, DEDICATION_PAGE_BG, wrapWords,
-  spreadTextLayout, splitTextLayout, titlePageLayout, dedicationPageLayout, type TextLayout,
+  spreadTextLayout, splitTextLayout, titlePageLayout, dedicationPageLayout, drawPieces, type TextLayout,
 } from "@/lib/printText";
+import { boldCut } from "@/lib/fontWidths";
 
 export { PRINT_DPI, PAGE_SIZE_PX };
 
@@ -103,8 +106,34 @@ function svgText(
   ).join("\n");
 }
 
-function layoutText(l: TextLayout): string {
-  return svgText(l.lines, l.x, l.startY, l.lineHeight, l.fontFamily, l.fontSize, l.color, l.anchor, l.italic);
+// Bold cut for a page that has bold words. Kept beside the ICC profile rules in
+// lib/pdf.ts: traced into the standalone build by next.config.ts.
+function boldFontPath(layout: TextLayout): string | null {
+  const cut = boldCut(layout.fontFamily);
+  if (!cut || !layout.pieces.some((line) => line?.some((p) => p.bold))) return null;
+  const file = `${cut.replace(/ /g, "-")}.ttf`;
+  const path = [join(__dirname, "bold-fonts", file), join(process.cwd(), "src", "lib", "bold-fonts", file)].find(existsSync);
+  if (!path) console.error(`[layout] bold font missing, thickening the regular letters instead: ${file}`);
+  return path ?? null;
+}
+
+function layoutText(l: TextLayout, boldPath: string | null = null): string {
+  if (l.pieces.every((line) => !line)) {
+    return svgText(l.lines, l.x, l.startY, l.lineHeight, l.fontFamily, l.fontSize, l.color, l.anchor, l.italic);
+  }
+  return l.lines.map((line, i) => {
+    const pieces = l.pieces[i];
+    const y = Math.round(l.startY + i * l.lineHeight);
+    if (!pieces) return svgText([line], l.x, y, l.lineHeight, l.fontFamily, l.fontSize, l.color, l.anchor, l.italic);
+    return drawPieces(l, pieces, y, !!boldPath).map((p) => {
+      const family = p.bold && boldPath ? `FS Bold ${boldCut(l.fontFamily)}` : l.fontFamily;
+      const outline = p.outline ? ` stroke="${l.color}" stroke-width="${p.outline}"` : "";
+      const underline = p.underline
+        ? `<rect x="${p.underline.x}" y="${p.underline.y}" width="${p.underline.width}" height="${p.underline.height}" fill="${l.color}"/>` : "";
+      return `<text transform="${p.transform}" font-family="${escapeXml(family)}" font-size="${l.fontSize}" fill="${l.color}"${outline} textLength="${p.length}">` +
+        `${escapeXml(neutralizeBrokenLigatures(p.text))}</text>${underline}`;
+    }).join("\n");
+  }).join("\n");
 }
 
 const SHADOW_FILTER = `<filter id="shadow" x="-5%" y="-5%" width="110%" height="110%">
@@ -581,6 +610,9 @@ export async function renderTextSplitPage(
   verticalAlign: "top" | "center" | "bottom" = "bottom",
 ): Promise<RenderedPage> {
   const fontPath = await resolveFontPath(textStyle.fontFamily);
+  const layout = splitTextLayout(text, textStyle, verticalAlign, width, height);
+  const boldPath = boldFontPath(layout);
+
   let bgElement: string;
   if (textPanelBg.type === "none") {
     bgElement = `<rect width="${width}" height="${height}" fill="#ffffff"/>`;
@@ -613,10 +645,10 @@ export async function renderTextSplitPage(
   const svg = `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">
   ${bgElement}
-  ${layoutText(splitTextLayout(text, textStyle, verticalAlign, width, height))}
+  ${layoutText(layout, boldPath)}
 </svg>`;
 
-  const buffer = await svgToJpeg(svg, fontPath);
+  const buffer = await svgToJpeg(svg, boldPath ? [fontPath, boldPath] : fontPath);
   return { buffer, width, height };
 }
 
@@ -717,13 +749,14 @@ export async function renderSpreadTextPage(
   const fontPath = await resolveFontPath(textStyle.fontFamily);
   const layout = spreadTextLayout(text, textStyle, verticalAlign, width, height);
   const { box } = layout;
+  const boldPath = boldFontPath(layout);
   const textSvg = `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">
   ${box ? `<rect x="${box.x}" y="${box.y}" width="${box.width}" height="${box.height}" rx="${box.radius}" ry="${box.radius}" fill="${TEXT_BOX_FILL}"/>` : ""}
-  ${layoutText(layout)}
+  ${layoutText(layout, boldPath)}
 </svg>`;
 
-  const textPng = await svgToPng(textSvg, fontPath);
+  const textPng = await svgToPng(textSvg, boldPath ? [fontPath, boldPath] : fontPath);
 
   const buffer = await sharp(bleedBuf)
     .composite([{ input: textPng, blend: "over" }])

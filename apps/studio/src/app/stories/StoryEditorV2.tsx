@@ -23,7 +23,7 @@ import type {
   TextPanelBg,
 } from "@/lib/supabase/types";
 import { DEFAULT_TEXT_STYLE, DEFAULT_TEXT_PANEL_BG } from "@/lib/supabase/types";
-import { GOOGLE_FONTS_URL } from "@/lib/fonts";
+import { GOOGLE_FONTS_URL, GOOGLE_BOLD_FONTS_URL } from "@/lib/fonts";
 
 interface Props {
   story: StoryRow;
@@ -272,6 +272,7 @@ export function StoryEditorV2({
       {/* Google Fonts — always in DOM so custom fonts render regardless of active tab */}
       {/* eslint-disable-next-line @next/next/no-page-custom-font */}
       <link rel="stylesheet" href={GOOGLE_FONTS_URL} />
+      <link rel="stylesheet" href={GOOGLE_BOLD_FONTS_URL} />
 
       {/* ── Top tab bar ──────────────────────────────────── */}
       <div className="flex items-center border-b border-gray-200 bg-white px-2 shrink-0">
@@ -431,7 +432,11 @@ export function StoryEditorV2({
         <div className="flex-1 overflow-hidden min-h-0">
           <PreviewPanel
             story={initialStory}
-            pages={initialPages}
+            // Text and box position as just edited in the Pages tab, not as first loaded.
+            pages={initialPages.map((p) => {
+              const edited = pages.find((e) => e.id === p.id);
+              return edited ? { ...p, text: edited.text, vertical_align: edited.vertical_align } : p;
+            })}
             textStyle={textStyle}
             panelBg={panelBg}
             layoutType={layoutType}
