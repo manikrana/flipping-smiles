@@ -526,7 +526,7 @@ When I give you a scene idea, output the scene prompt in the correct format.`;
           )}
         </div>
         {canFormat && (
-          <div className="flex items-center gap-1" role="toolbar" aria-label="Text formatting">
+          <div className="flex flex-wrap items-center gap-1" role="toolbar" aria-label="Text formatting">
             {([
               ["**", "B", "Bold", "font-bold"],
               ["*", "I", "Italic", "italic font-serif"],
@@ -540,12 +540,12 @@ When I give you a scene idea, output the scene prompt in the correct format.`;
                 onClick={() => applyFormat(mark)}
                 title={`${name} the selected words`}
                 aria-label={name}
-                className={`w-8 h-8 rounded-lg border border-gray-300 text-sm text-gray-700 hover:bg-gray-50 transition-colors ${style}`}
+                className={`shrink-0 w-8 h-8 rounded-lg border border-gray-300 text-sm text-gray-700 hover:bg-gray-50 transition-colors ${style}`}
               >
                 {letter}
               </button>
             ))}
-            <span className="text-xs text-gray-400 ml-2">Select words, then click. The preview below shows the result.</span>
+            <span className="text-xs text-gray-400 sm:ml-2">Select words, then click. The preview below shows the result.</span>
           </div>
         )}
         <textarea
@@ -561,20 +561,20 @@ When I give you a scene idea, output the scene prompt in the correct format.`;
         <p className="text-xs text-gray-400">
           Use <code className="bg-gray-100 px-1 rounded">{"{{hero_name}}"}</code> where the child's name appears.
         </p>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <button
             type="button"
             onMouseDown={(e) => e.preventDefault()}
             onClick={handleSaveText}
             disabled={textSaving || (!textDirty && !textSaveError)}
-            className="text-sm font-semibold px-4 py-2 rounded-lg bg-brand-500 hover:bg-brand-600 text-white disabled:opacity-50 disabled:hover:bg-brand-500 transition-colors"
+            className="shrink-0 text-sm font-semibold px-4 py-2 rounded-lg bg-brand-500 hover:bg-brand-600 text-white disabled:opacity-50 disabled:hover:bg-brand-500 transition-colors"
           >
             {textSaving ? "Saving…" : "Save text"}
           </button>
           <span role="status" className={`text-xs ${textSaveError ? "text-red-600" : textDirty ? "text-amber-600" : "text-green-600"}`}>
             {textSaving ? "" : textSaveError ? "Not saved. Try again." : textDirty ? "Unsaved changes" : "Saved ✓"}
           </span>
-          <span className="text-xs text-gray-400 ml-auto">Also saves when you click away</span>
+          <span className="text-xs text-gray-400 sm:ml-auto">Also saves when you click away</span>
         </div>
 
         {/* Vertical alignment */}
