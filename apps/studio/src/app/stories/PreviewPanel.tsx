@@ -112,6 +112,20 @@ function buildSpreads(story: StoryRow, pages: StoryPageRow[], layoutType: Props[
   return spreads;
 }
 
+// C = covers, roman numerals for front matter, story page numbers, End.
+function spreadNavLabels(spreads: Spread[]): { label: string; title: string }[] {
+  const roman = ["i", "ii", "iii", "iv", "v", "vi"];
+  let front = 0;
+  return spreads.map(({ left, right }, i) => {
+    if (i === 0) return { label: "C", title: "Covers" };
+    const pages = [left, right];
+    const nums = [...new Set(pages.flatMap((pg) => ("page" in pg ? [pg.page.page_number] : [])))];
+    if (nums.length) return { label: nums.join("·"), title: `Page ${nums.join(" · ")}` };
+    if (pages.some((pg) => pg.kind === "end" || pg.kind === "back-endpaper")) return { label: "End", title: "End of the book" };
+    return { label: roman[front++] ?? "·", title: pages.some((pg) => pg.kind === "title") ? "Dedication · Title page" : "Endpaper · Brand page" };
+  });
+}
+
 // ── Page renderer ─────────────────────────────────────────────────────────────
 
 function PageRenderer({
@@ -290,6 +304,7 @@ function PageRenderer({
 
 export function PreviewPanel({ story, pages, textStyle, panelBg, layoutType }: Props) {
   const spreads = buildSpreads(story, pages, layoutType);
+  const nav = spreadNavLabels(spreads);
   const [index, setIndex] = useState(0);
   const [gender, setGender] = useState<"boy" | "girl">("boy");
 
@@ -399,14 +414,20 @@ export function PreviewPanel({ story, pages, textStyle, panelBg, layoutType }: P
         </div>
       </div>
 
-      {/* Dot nav */}
-      <div className="flex items-center justify-center gap-1.5 pb-5 shrink-0">
+      {/* Page nav -- same labels as the order preview (OrderBookPreview) */}
+      <div className="flex flex-wrap items-center justify-center gap-1 px-4 pb-5 shrink-0">
         {spreads.map((_, i) => (
           <button
             key={i}
             onClick={() => setIndex(i)}
-            className={`rounded-full transition-all ${i === index ? "w-5 h-2 bg-white" : "w-2 h-2 bg-white/30 hover:bg-white/50"}`}
-          />
+            title={nav[i].title}
+            aria-current={i === index ? "page" : undefined}
+            className={`min-w-7 h-7 px-1.5 rounded-md text-xs font-semibold tabular-nums transition-colors border ${
+              i === index ? "bg-white text-gray-900 border-white" : "bg-white/10 text-gray-300 border-white/10 hover:bg-white/20 hover:text-white"
+            }`}
+          >
+            {nav[i].label}
+          </button>
         ))}
       </div>
     </div>
