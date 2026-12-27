@@ -1,9 +1,9 @@
 import { Fragment } from "react";
-import { parseRichLine, toRichRuns } from "@kitabee/core";
+import { parseRichLine, storyBoldWeight, toRichRuns } from "@kitabee/core";
 
 // Story text with its **bold**, *italic* and __underline__ marks applied.
 // Newlines are kept as text: render inside whitespace-pre-wrap.
-export function RichText({ text }: { text: string }) {
+export function RichText({ text, fontFamily }: { text: string; fontFamily: string }) {
   return text.split("\n").map((line, i) => (
     <Fragment key={i}>
       {i > 0 && "\n"}
@@ -12,7 +12,7 @@ export function RichText({ text }: { text: string }) {
           <span
             key={j}
             style={{
-              fontWeight: run.bold ? 700 : undefined,
+              fontWeight: run.bold ? storyBoldWeight(fontFamily) : undefined,
               fontStyle: run.italic ? "italic" : undefined,
               textDecoration: run.underline ? "underline" : undefined,
             }}

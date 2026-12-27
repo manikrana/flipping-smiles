@@ -3,6 +3,7 @@ import {
   spreadTextLayout, splitTextLayout, titlePageLayout, dedicationPageLayout, drawPieces,
   type TextLayout, type VerticalAlign,
 } from "@/lib/printText";
+import { storyBoldWeight } from "@kitabee/core";
 import { boldCut } from "@/lib/fontWidths";
 import { DEFAULT_COVER_LAYOUT, type CoverLayout, type TextStyle } from "@/lib/supabase/types";
 
@@ -42,7 +43,7 @@ function PrintTextLayer({ layout }: { layout: TextLayout }) {
               <text
                 textAnchor="start" transform={p.transform} textLength={p.length}
                 stroke={p.outline ? layout.color : undefined} strokeWidth={p.outline || undefined}
-                style={p.bold && hasBoldCut ? { fontWeight: 700 } : undefined}
+                style={p.bold && hasBoldCut ? { fontWeight: storyBoldWeight(layout.fontFamily) } : undefined}
               >
                 {p.text}
               </text>

@@ -143,13 +143,13 @@ function PreviewContent({
             <>
               <div className="w-1/2 h-full"><TrackedImage context="order_page_preview" orderId={orderId} src={imageUrl} alt={`Preview ${index + 1}`} className="w-full h-full object-cover" /></div>
               <div className="w-1/2 h-full flex items-center justify-center px-[3%] text-center" style={{ containerType: "size", ...panelBgStyle(textPanelBg, textBgUrl) }}>
-                <p className="whitespace-pre-wrap leading-relaxed" style={textParagraphStyle}><RichText text={text} /></p>
+                <p className="whitespace-pre-wrap leading-relaxed" style={textParagraphStyle}><RichText text={text} fontFamily={textStyle.fontFamily} /></p>
               </div>
             </>
           ) : (
             <>
               <div className="w-1/2 h-full flex items-center justify-center px-[3%] text-center" style={{ containerType: "size", ...panelBgStyle(textPanelBg, textBgUrl) }}>
-                <p className="whitespace-pre-wrap leading-relaxed" style={textParagraphStyle}><RichText text={text} /></p>
+                <p className="whitespace-pre-wrap leading-relaxed" style={textParagraphStyle}><RichText text={text} fontFamily={textStyle.fontFamily} /></p>
               </div>
               <div className="w-1/2 h-full"><TrackedImage context="order_page_preview" orderId={orderId} src={imageUrl} alt={`Preview ${index + 1}`} className="w-full h-full object-cover" /></div>
             </>
@@ -185,7 +185,7 @@ function PreviewContent({
                 ...(textStyle.textBoxBg !== "none" ? { backgroundColor: "rgba(255,255,255,0.55)", backdropFilter: "blur(6px)", WebkitBackdropFilter: "blur(6px)" } : {}),
               }}
             >
-              <RichText text={text} />
+              <RichText text={text} fontFamily={textStyle.fontFamily} />
             </p>
           </div>
         </>
@@ -202,7 +202,7 @@ function PreviewContent({
             style={{ height: "25%", ...(verticalAlign === "top" ? { top: "4%" } : verticalAlign === "center" ? { top: "37.5%" } : { bottom: "4%" }), backgroundColor: `rgba(${hexToRgb(textStyle.bgColor)}, ${textStyle.bgOpacity})`, containerType: "size" }}
           >
             <div className="w-full h-full flex items-center justify-center" style={{ paddingLeft: "3%", paddingRight: "3%", paddingTop: "6cqh", paddingBottom: "6cqh", boxSizing: "border-box" }}>
-              <p className="whitespace-pre-wrap leading-relaxed" style={textParagraphStyle}><RichText text={text} /></p>
+              <p className="whitespace-pre-wrap leading-relaxed" style={textParagraphStyle}><RichText text={text} fontFamily={textStyle.fontFamily} /></p>
             </div>
           </div>
         </>

@@ -1,6 +1,6 @@
 "use server";
 
-import { confirmSceneStretch, PRESERVE_SCENE_GEOMETRY, SCENE_STRETCH_CHECK, spreadAspectRatioIssue, sourcePhotoHairPrompt, type SourcePhotoBun, parseRichLine, toRichRuns, wrapRichLine, type RichChar } from "@kitabee/core";
+import { confirmSceneStretch, PRESERVE_SCENE_GEOMETRY, SCENE_STRETCH_CHECK, spreadAspectRatioIssue, sourcePhotoHairPrompt, type SourcePhotoBun, parseRichLine, storyBoldWeight, toRichRuns, wrapRichLine, type RichChar } from "@kitabee/core";
 
 import { personalizeText } from "@/lib/personalize";
 import { createServerClient } from "@/lib/supabase/server";
@@ -1039,7 +1039,7 @@ async function fetchGoogleFontBytes(cssFamily: string, bold = false): Promise<Ui
     // multi-word font (Amatic SC, Baloo 2, Playfair Display, EB Garamond)
     // falls back to Helvetica. Confirmed live against the real API.
     const cssRes = await fetch(
-      `https://fonts.googleapis.com/css2?family=${googleFontName}${bold ? ":wght@700" : ""}&display=swap`,
+      `https://fonts.googleapis.com/css2?family=${googleFontName}${bold ? `:wght@${storyBoldWeight(cssFamily)}` : ""}&display=swap`,
       { headers: { "User-Agent": "Mozilla/4.0 (compatible)" } } // old UA -> legacy TTF src, not WOFF2
     );
     const css = await cssRes.text();

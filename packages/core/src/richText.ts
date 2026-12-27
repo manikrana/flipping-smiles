@@ -10,6 +10,16 @@ export type RichRun = RichStyle & { text: string };
 const MARKS = { "**": "bold", "*": "italic", "__": "underline" } as const;
 type Mark = keyof typeof MARKS;
 
+/**
+ * The font weight used for **bold** words. Fredoka's own bold (700) is so thick
+ * that letters close up at story size, so it uses medium. Changing a weight here
+ * also needs that cut's file and widths in apps/studio (lib/bold-fonts,
+ * BOLD_WIDTHS in lib/fontWidths.ts).
+ */
+export function storyBoldWeight(cssFamily: string): number {
+  return /^['"]?fredoka['"]?\s*(,|$)/i.test(cssFamily.trim()) ? 500 : 700;
+}
+
 /** One line of text (no newlines) as styled characters, marks removed. */
 export function parseRichLine(line: string): RichChar[] {
   const tokens = line.split(/(\*\*|\*|__)/);

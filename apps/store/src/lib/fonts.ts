@@ -1,3 +1,5 @@
+import { storyBoldWeight } from "@kitabee/core";
+
 // Mirrors apps/studio/src/lib/fonts.ts exactly -- the storefront needs the
 // same cssFamily -> Google Font name mapping for two things: loading the
 // actual font file in the browser (GOOGLE_FONTS_URL, linked in app/layout.tsx
@@ -143,11 +145,11 @@ export const GOOGLE_FONTS_URL =
   "&display=swap";
 
 /** Bold cuts for **bold** words in story text. Kept apart from GOOGLE_FONTS_URL: one font
- *  without a 700 weight (Patrick Hand, Architects Daughter, Pacifico) fails the whole request. */
+ *  without that weight (Patrick Hand, Architects Daughter, Pacifico) fails the whole request. */
 const NO_BOLD_CUT = ["Patrick Hand", "Architects Daughter", "Pacifico"];
 export const GOOGLE_BOLD_FONTS_URL =
   "https://fonts.googleapis.com/css2?family=" +
   FONT_OPTIONS.filter((f) => f.googleFont && !f.googleFont.includes(":") && !NO_BOLD_CUT.includes(f.googleFont.replace(/\+/g, " ")))
-    .map((f) => `${f.googleFont!}:wght@700`)
+    .map((f) => `${f.googleFont!}:wght@${storyBoldWeight(f.cssFamily)}`)
     .join("&family=") +
   "&display=swap";
