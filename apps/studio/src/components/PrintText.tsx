@@ -1,0 +1,68 @@
+import {
+  PAGE_SIZE_PX, TEXT_BOX_FILL, TITLE_PAGE_BG, DEDICATION_PAGE_BG,
+  spreadTextLayout, splitTextLayout, titlePageLayout, dedicationPageLayout,
+  type TextLayout, type VerticalAlign,
+} from "@/lib/printText";
+import { DEFAULT_COVER_LAYOUT, type CoverLayout, type TextStyle } from "@/lib/supabase/types";
+
+// Draws page text in the browser from the same numbers print uses
+// (lib/printText.ts). Each overlay fills its nearest positioned parent, which
+// must be exactly one page (not the whole spread), and scales with it.
+
+function PrintTextLayer({ layout }: { layout: TextLayout }) {
+  const { lines, box } = layout;
+  return (
+    <svg
+      className="pointer-events-none absolute inset-0 h-full w-full"
+      viewBox={`0 0 ${PAGE_SIZE_PX} ${PAGE_SIZE_PX}`}
+      preserveAspectRatio="none"
+      role="img"
+      aria-label={lines.join(" ")}
+    >
+      {box && <rect x={box.x} y={box.y} width={box.width} height={box.height} rx={box.radius} ry={box.radius} fill={TEXT_BOX_FILL} />}
+      <g
+        fill={layout.color}
+        textAnchor={layout.anchor}
+        fontSize={layout.fontSize}
+        fontStyle={layout.italic ? "italic" : "normal"}
+        // Print has only the real font file: with no italic cut it prints
+        // upright, so the browser must not fake a slant or a bold here.
+        // Ligatures are off because print breaks them up (see
+        // neutralizeBrokenLigatures in lib/composite.ts).
+        style={{ fontFamily: layout.fontFamily, fontWeight: 400, fontSynthesis: "none", fontVariantLigatures: "none", letterSpacing: "normal" }}
+      >
+        {lines.map((line, i) => (
+          <text key={i} x={layout.x} y={Math.round(layout.startY + i * layout.lineHeight)}>{line}</text>
+        ))}
+      </g>
+    </svg>
+  );
+}
+
+export function PrintSpreadText({ text, textStyle, verticalAlign }: {
+  text: string; textStyle: TextStyle; verticalAlign: VerticalAlign | null | undefined;
+}) {
+  return <PrintTextLayer layout={spreadTextLayout(text, textStyle, verticalAlign ?? "bottom")} />;
+}
+
+export function PrintSplitText({ text, textStyle, verticalAlign }: {
+  text: string; textStyle: TextStyle; verticalAlign: VerticalAlign | null | undefined;
+}) {
+  return <PrintTextLayer layout={splitTextLayout(text, textStyle, verticalAlign ?? "bottom")} />;
+}
+
+export function PrintTitlePage({ title, coverLayout }: { title: string; coverLayout: CoverLayout | null }) {
+  return (
+    <div className="relative h-full w-full" style={{ backgroundColor: TITLE_PAGE_BG }}>
+      <PrintTextLayer layout={titlePageLayout(title, coverLayout ?? DEFAULT_COVER_LAYOUT)} />
+    </div>
+  );
+}
+
+export function PrintDedicationPage({ text, coverLayout }: { text: string; coverLayout: CoverLayout | null }) {
+  return (
+    <div className="relative h-full w-full" style={{ backgroundColor: DEDICATION_PAGE_BG }}>
+      <PrintTextLayer layout={dedicationPageLayout(text, coverLayout ?? DEFAULT_COVER_LAYOUT)} />
+    </div>
+  );
+}

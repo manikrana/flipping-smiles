@@ -8,6 +8,8 @@ import { togglePageCharacter } from "./page_cast/actions";
 import { TokenizeText } from "@/components/TokenizeText";
 import { compositePageText } from "./backgrounds/text/actions";
 import { EnhancePrompt } from "@/components/EnhancePrompt";
+import { PrintSpreadText, PrintSplitText } from "@/components/PrintText";
+import { sampleHeroName, personalizeSample } from "@/lib/samplePersonalization";
 import { patternToCss } from "@/lib/patterns";
 import type { TextStyle, TextPanelBg, StoryRow, CastCharacterRow } from "@/lib/supabase/types";
 
@@ -338,12 +340,19 @@ When I give you a scene idea, output the scene prompt in the correct format.`;
   }
 
   // ── Live layout preview ──────────────────────────────────────────────────
+  // Page text is drawn by components/PrintText.tsx from the same numbers the
+  // printed PDF uses, so the thumbnail and the expanded view match the book.
   const textStyleCss: React.CSSProperties = {
     fontFamily: textStyle.fontFamily,
     fontSize: `${textStyle.fontSizePct * 2.8}px`,
     color: textStyle.color,
     textAlign: textStyle.alignment,
     lineHeight: 1.6,
+  };
+  const printedText = personalizeSample(text, sampleHeroName(story), "boy");
+  const textHalf: React.CSSProperties = {
+    left: layoutType === "spread_right" || layoutType === "spread_right_clean" ? 0 : "50%",
+    width: "50%",
   };
 
   const isSpread = layoutType === "spread_left" || layoutType === "spread_right" || layoutType === "spread_left_clean" || layoutType === "spread_right_clean";
@@ -365,39 +374,12 @@ When I give you a scene idea, output the scene prompt in the correct format.`;
 
       {isSpread ? (
         /* spread_left / spread_right — show full 2:1 thumbnail with text overlay */
-        <div className="relative bg-gray-100 rounded-xl overflow-hidden" style={{ aspectRatio: "2/1", containerType: "size" }}>
+        <div className="relative bg-gray-100 rounded-xl overflow-hidden" style={{ aspectRatio: "2/1" }}>
           {previewImageUrl ? (
             <>
               <img src={previewImageUrl} alt="" className="w-full h-full object-cover" />
-              {/* Text overlaid on text half — frosted pill behind text only */}
-              <div
-                className="absolute flex justify-center px-3 text-center"
-                style={{
-                  left:  (layoutType === "spread_right" || layoutType === "spread_right_clean") ? 0 : "50%",
-                  right: (layoutType === "spread_right" || layoutType === "spread_right_clean") ? "50%" : 0,
-                  ...(verticalAlign === "top"
-                    ? { top: "8%", bottom: "auto", alignItems: "flex-start" }
-                    : verticalAlign === "center"
-                    ? { top: 0, bottom: 0, alignItems: "center" }
-                    : { top: "auto", bottom: "8%", alignItems: "flex-end" }),
-                }}
-              >
-                <p
-                  className="whitespace-pre-wrap leading-relaxed"
-                  style={{
-                    padding: "2.5cqh 3cqh",
-                    borderRadius: "2.5cqh",
-                    ...textStyleCss,
-                    fontSize: `${textStyle.fontSizePct}cqh`,
-                    ...(textStyle.textBoxBg !== "none" ? {
-                      backgroundColor: "rgba(255,255,255,0.55)",
-                      backdropFilter: "blur(6px)",
-                      WebkitBackdropFilter: "blur(6px)",
-                    } : {}),
-                  }}
-                >
-                  {text || <span className="text-gray-300 italic" style={{ fontSize: `${textStyle.fontSizePct * 1.4}cqh` }}>Story text appears here…</span>}
-                </p>
+              <div className="absolute inset-y-0" style={textHalf}>
+                <PrintSpreadText text={printedText || "Story text appears here…"} textStyle={textStyle} verticalAlign={verticalAlign} />
               </div>
               {/* Seam indicator */}
               <div className="absolute inset-y-0 left-1/2 w-px bg-white/30" />
@@ -421,12 +403,10 @@ When I give you a scene idea, output the scene prompt in the correct format.`;
           </div>
           {/* Text panel half — square */}
           <div
-            className="flex items-center justify-center p-5"
+            className="relative"
             style={{ aspectRatio: "1/1", order: layoutType === "split_image_right" ? 1 : 2, ...bgToCss(panelBg, textBgUrl) }}
           >
-            <p style={textStyleCss} className="w-full whitespace-pre-wrap">
-              {text || <span className="text-gray-300 italic text-xs">Story text appears here…</span>}
-            </p>
+            <PrintSplitText text={printedText || "Story text appears here…"} textStyle={textStyle} verticalAlign={verticalAlign} />
           </div>
         </div>
       ) : (
@@ -936,7 +916,8 @@ When I give you a scene idea, output the scene prompt in the correct format.`;
             {compositing && <span className="w-3 h-3 border-2 border-gray-400/50 border-t-gray-600 rounded-full animate-spin" />}
             {compositing ? "Compositing…" : textImageUrl ? "Regenerate composite" : "Save composite"}
           </button>
-          {textImageUrl && (
+          {/* A spread's saved composite is a checklist item only; it never prints and looks nothing like the page. */}
+          {textImageUrl && !isSpread && (
             <button onClick={() => setLightboxUrl(textImageUrl)} className="text-xs text-gray-400 hover:text-gray-600">
               View saved ↗
             </button>
@@ -954,38 +935,12 @@ When I give you a scene idea, output the scene prompt in the correct format.`;
           {isSpread && lightboxUrl === previewImageUrl ? (
             <div
               className="relative rounded-lg shadow-2xl overflow-hidden"
-              style={{ aspectRatio: "2/1", maxWidth: "90vw", maxHeight: "90vh", width: "90vw" }}
+              style={{ aspectRatio: "2/1", width: "min(90vw, 180vh)" }}
               onClick={(e) => e.stopPropagation()}
             >
               <img src={lightboxUrl} alt="Preview" className="w-full h-full object-cover" />
-              <div
-                className="absolute flex justify-center px-3 text-center"
-                style={{
-                  left:  (layoutType === "spread_right" || layoutType === "spread_right_clean") ? 0 : "50%",
-                  right: (layoutType === "spread_right" || layoutType === "spread_right_clean") ? "50%" : 0,
-                  ...(verticalAlign === "top"
-                    ? { top: "8%", bottom: "auto", alignItems: "flex-start" }
-                    : verticalAlign === "center"
-                    ? { top: 0, bottom: 0, alignItems: "center" }
-                    : { top: "auto", bottom: "8%", alignItems: "flex-end" }),
-                }}
-              >
-                <p
-                  className="whitespace-pre-wrap leading-relaxed"
-                  style={{
-                    padding: "2.5cqh 3cqh",
-                    borderRadius: "2.5cqh",
-                    ...textStyleCss,
-                    fontSize: `${textStyle.fontSizePct * 0.45}vh`,
-                    ...(textStyle.textBoxBg !== "none" ? {
-                      backgroundColor: "rgba(255,255,255,0.55)",
-                      backdropFilter: "blur(6px)",
-                      WebkitBackdropFilter: "blur(6px)",
-                    } : {}),
-                  }}
-                >
-                  {text}
-                </p>
+              <div className="absolute inset-y-0" style={textHalf}>
+                <PrintSpreadText text={printedText} textStyle={textStyle} verticalAlign={verticalAlign} />
               </div>
             </div>
           ) : (

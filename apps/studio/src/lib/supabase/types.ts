@@ -44,6 +44,8 @@ type StoryRow_ = {
   text_style: TextStyle | null;
   status: "draft" | "ready";
   dedication_text: string | null;
+  // Stand-in child name for the storefront and Studio previews.
+  sample_hero_name?: string | null;
   end_page_text: string;
   end_page_prompt: string | null;
   end_page_image_url: string | null;

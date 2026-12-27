@@ -1,4 +1,4 @@
-import { FeaturedBooksRow, type FeaturedBook } from "./FeaturedBooksRow";
+import { FeaturedBooksRow, featuredThumbCqh, type FeaturedBook } from "./FeaturedBooksRow";
 
 // Shared by every "show the real back cover" preview surface (CoverEditor,
 // PreviewPanel, OrderBookPreview) so the back-cover ad content (leading
@@ -34,17 +34,37 @@ export type BackCoverOverlayProps = {
   qrPlaceholder?: boolean;
 };
 
+// Every size below is renderCoverSpread's own fraction of the back panel's
+// height (its px = back.height * n%), so keep the two in step.
+const CARD_RADIUS = "1.26cqh";
+
+function Pill({ text, sizeCqh, fontFamily }: { text: string; sizeCqh: number; fontFamily: string }) {
+  return (
+    <span
+      className="whitespace-nowrap text-center"
+      style={{
+        fontFamily, fontSize: `${sizeCqh}cqh`, lineHeight: 1.2, color: "#1c1c1e",
+        backgroundColor: "rgba(255,255,255,0.85)", borderRadius: CARD_RADIUS,
+        // Print estimates the pill width from the letter count.
+        boxSizing: "border-box", width: `${text.length * 0.52 + 1.8}em`, padding: "0.5em 0",
+      }}
+    >
+      {text}
+    </span>
+  );
+}
+
 function QrTile({ url, label, fontFamily, placeholder }: { url: string; label: string; fontFamily: string; placeholder?: boolean }) {
   return (
-    <div className="bg-white rounded-lg overflow-hidden flex flex-col items-center" style={{ width: "14cqh" }}>
-      <div className="w-full flex items-center justify-center p-[6%]" style={{ aspectRatio: "1/1" }}>
+    <div className="bg-white overflow-hidden flex flex-col items-center" style={{ width: "18.6cqh", borderRadius: CARD_RADIUS }}>
+      <div className="flex items-center justify-center" style={{ width: "18.6cqh", height: "18.6cqh", padding: "1.8cqh" }}>
         {placeholder ? (
           <span className="text-gray-400 font-mono" style={{ fontSize: "3.2cqh" }}>QR</span>
         ) : (
           <img src={url} alt={`${label} QR code`} className="w-full h-full" />
         )}
       </div>
-      <span className="w-full text-center pb-[8%]" style={{ fontFamily, fontSize: "3cqh", color: "#1c1c1e" }}>
+      <span className="w-full text-center" style={{ fontFamily, fontSize: "2.4cqh", lineHeight: 1.8, color: "#1c1c1e" }}>
         {label}
       </span>
     </div>
@@ -60,21 +80,16 @@ export function BackCoverOverlay({ featuredBooks, websiteQrUrl, instagramQrUrl, 
     <>
       {hasTopGroup && (
         <div
-          className="absolute top-[22%] left-1/2 flex flex-col items-center gap-[1.5cqh]"
-          style={{ transform: "translateX(-50%)", maxWidth: "92%" }}
+          className="absolute top-[22%] left-1/2 flex flex-col items-center"
+          style={{ transform: "translateX(-50%)", gap: "2cqh", width: "max-content" }}
         >
-          {leadingText && (
-            <span
-              className="rounded-lg px-[1.4cqh] py-[0.5cqh] whitespace-nowrap"
-              style={{ fontFamily, fontSize: "4.2cqh", color: "#1c1c1e", backgroundColor: "rgba(255,255,255,0.85)" }}
-            >
-              {leadingText}
-            </span>
-          )}
+          {leadingText && <Pill text={leadingText} sizeCqh={3.2} fontFamily={fontFamily} />}
           {featuredBooks.length > 0 && (
             <div
-              className="rounded-xl flex flex-col items-center px-3 py-3"
-              style={{ backgroundColor: "rgba(255,255,255,0.55)", backdropFilter: "blur(6px)", WebkitBackdropFilter: "blur(6px)" }}
+              style={{
+                padding: `4.5cqh ${0.3 * featuredThumbCqh(featuredBooks.length)}cqh`, borderRadius: "2.5cqh",
+                backgroundColor: "rgba(255,255,255,0.55)", backdropFilter: "blur(6px)", WebkitBackdropFilter: "blur(6px)",
+              }}
             >
               <FeaturedBooksRow books={featuredBooks} fontFamily={fontFamily} />
             </div>
@@ -82,20 +97,19 @@ export function BackCoverOverlay({ featuredBooks, websiteQrUrl, instagramQrUrl, 
         </div>
       )}
 
-      {(hasQr || companyName) && (
-        <div className="absolute left-[6%] right-[6%] bottom-[6%] flex items-end justify-between gap-2">
-          {instagramQrUrl ? <QrTile url={instagramQrUrl} label="Follow us" fontFamily={fontFamily} placeholder={qrPlaceholder} /> : <span />}
-          {companyName ? (
-            <span
-              className="rounded-lg px-[1.4cqh] py-[0.4cqh] whitespace-nowrap"
-              style={{ fontFamily, fontSize: "3.6cqh", color: "#1c1c1e", backgroundColor: "rgba(255,255,255,0.85)" }}
-            >
-              {companyName}
-            </span>
-          ) : (
-            <span />
-          )}
-          {websiteQrUrl ? <QrTile url={websiteQrUrl} label="Website" fontFamily={fontFamily} placeholder={qrPlaceholder} /> : <span />}
+      {instagramQrUrl && (
+        <div className="absolute" style={{ left: "8cqw", bottom: "8cqw" }}>
+          <QrTile url={instagramQrUrl} label="Follow us" fontFamily={fontFamily} placeholder={qrPlaceholder} />
+        </div>
+      )}
+      {companyName && (
+        <div className="absolute flex justify-center inset-x-0" style={{ bottom: "8cqw" }}>
+          <Pill text={companyName} sizeCqh={2.6} fontFamily={fontFamily} />
+        </div>
+      )}
+      {websiteQrUrl && (
+        <div className="absolute" style={{ right: "8cqw", bottom: "8cqw" }}>
+          <QrTile url={websiteQrUrl} label="Website" fontFamily={fontFamily} placeholder={qrPlaceholder} />
         </div>
       )}
     </>

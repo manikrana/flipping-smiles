@@ -17,12 +17,17 @@ export type FeaturedBook = { title: string; coverUrl: string | null };
 // also keeps the panel short enough to never collide with the QR footer
 // beneath it (see BackCoverOverlay.tsx).
 const MAX_THUMB_CQH = 20;
-const GAP_CQH = 4;
+const GAP_CQH = 5; // print: a quarter of the largest thumbnail
+
+// Same fit rule as print: the row may take up to 90% of the panel.
+export function featuredThumbCqh(count: number): number {
+  const n = Math.min(count, 4);
+  return Math.min(MAX_THUMB_CQH, (90 - GAP_CQH * (n - 1)) / n);
+}
 
 export function FeaturedBooksRow({ books, fontFamily }: { books: FeaturedBook[]; fontFamily: string }) {
   const shown = books.slice(0, 4);
-  const n = shown.length;
-  const thumbCqh = Math.min(MAX_THUMB_CQH, (92 - GAP_CQH * (n - 1)) / n);
+  const thumbCqh = featuredThumbCqh(shown.length);
 
   return (
     <div className="flex justify-center items-start" style={{ gap: `${GAP_CQH}cqh` }}>

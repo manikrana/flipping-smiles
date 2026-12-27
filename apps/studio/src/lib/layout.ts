@@ -5,16 +5,14 @@ import type { GelatoCoverDimensions } from "@/lib/gelato";
 import { patternToSvgDefs } from "@/lib/patterns";
 import { resolveFontPath, neutralizeBrokenLigatures } from "@/lib/composite";
 import { getFeaturedBookTitleLayout } from "@/lib/featuredBookTitle";
+import {
+  PRINT_DPI, PAGE_SIZE_PX, TEXT_BOX_FILL, TITLE_PAGE_BG, DEDICATION_PAGE_BG, wrapWords,
+  spreadTextLayout, splitTextLayout, titlePageLayout, dedicationPageLayout, type TextLayout,
+} from "@/lib/printText";
+
+export { PRINT_DPI, PAGE_SIZE_PX };
 
 export type RenderedPage = { buffer: Buffer; width: number; height: number };
-
-// Gelato productUid photobooks-hardcover_pf_200x200-mm-8x8-inch_... (apps/studio/src/lib/gelato.ts)
-// Verified against Gelato's own downloaded print template for this exact productUid:
-// 200mm trim, 3mm bleed/side -> 206mm content page, at 300 DPI (Gelato's recommended resolution).
-export const PRINT_DPI = 300;
-const PAGE_TRIM_MM = 200;
-const PAGE_BLEED_MM = 3;
-export const PAGE_SIZE_PX = Math.round(((PAGE_TRIM_MM + PAGE_BLEED_MM * 2) / 25.4) * PRINT_DPI); // 2433
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -23,47 +21,6 @@ function escapeXml(s: string) {
     .replace(/&/g, "&amp;").replace(/</g, "&lt;")
     .replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
 }
-
-function wrapParagraph(paragraph: string, charsPerLine: number): string[] {
-  const words = paragraph.split(/[ \t]+/);
-  const lines: string[] = [];
-  let current = "";
-  for (const word of words) {
-    if (!word) continue;
-    const candidate = current ? `${current} ${word}` : word;
-    if (candidate.length <= charsPerLine) {
-      current = candidate;
-    } else {
-      if (current) lines.push(current);
-      current = word;
-    }
-  }
-  if (current) lines.push(current);
-  return lines;
-}
-
-// Respects explicit newlines (each \n starts a new line, \n\n adds a blank
-// spacer line between paragraphs) before word-wrapping each paragraph --
-// mirrors composite.ts's wrapLines exactly. The previous version
-// (`text.split(/\s+/)`) collapsed ALL whitespace including newlines, so any
-// deliberate paragraph break an author put in a page's text was silently
-// destroyed in the actual printed PDF for every layout that renders through
-// this file (spread/split/title/dedication) -- a real content bug, not just
-// a preview-vs-PDF cosmetic mismatch.
-function wrapWords(text: string, charsPerLine: number): string[] {
-  const paragraphs = text.split(/\n/);
-  const result: string[] = [];
-  for (const para of paragraphs) {
-    const trimmed = para.trim();
-    if (!trimmed) {
-      result.push("");
-    } else {
-      result.push(...wrapParagraph(trimmed, charsPerLine));
-    }
-  }
-  return result;
-}
-
 
 async function fetchBuffer(url: string): Promise<Buffer> {
   const res = await fetch(url);
@@ -144,6 +101,10 @@ function svgText(
     `font-family="${escapeXml(fontFamily)}" font-size="${fontSize}" ` +
     `fill="${color}" text-anchor="${anchor}" ${style} ${shadowFilter}>${escapeXml(neutralizeBrokenLigatures(line))}</text>`
   ).join("\n");
+}
+
+function layoutText(l: TextLayout): string {
+  return svgText(l.lines, l.x, l.startY, l.lineHeight, l.fontFamily, l.fontSize, l.color, l.anchor, l.italic);
 }
 
 const SHADOW_FILTER = `<filter id="shadow" x="-5%" y="-5%" width="110%" height="110%">
@@ -547,17 +508,10 @@ export async function renderTitlePage(
   height: number
 ): Promise<RenderedPage> {
   const fontPath = await resolveFontPath(coverLayout.fontFamily);
-  const fontSize = Math.round(height * 0.07);
-  const lineHeight = Math.round(fontSize * 1.3);
-  const charsPerLine = Math.floor((width * 0.8) / (fontSize * 0.58));
-  const lines = wrapWords(title, charsPerLine);
-  const totalH = lines.length * lineHeight;
-  const startY = (height - totalH) / 2 + fontSize;
-
   const svg = `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">
-  <rect width="${width}" height="${height}" fill="#ffffff"/>
-  ${svgText(lines, width / 2, startY, lineHeight, coverLayout.fontFamily, fontSize, "#1c1c1e", "middle")}
+  <rect width="${width}" height="${height}" fill="${TITLE_PAGE_BG}"/>
+  ${layoutText(titlePageLayout(title, coverLayout, width, height))}
 </svg>`;
 
   const buffer = await svgToJpeg(svg, fontPath);
@@ -575,17 +529,10 @@ export async function renderDedicationPage(
   height: number
 ): Promise<RenderedPage> {
   const fontPath = await resolveFontPath(coverLayout.fontFamily);
-  const fontSize = Math.round(height * 0.028);
-  const lineHeight = Math.round(fontSize * 1.6);
-  const charsPerLine = Math.floor((width * 0.8) / (fontSize * 0.50));
-  const lines = wrapWords(text, charsPerLine);
-  const totalH = lines.length * lineHeight;
-  const startY = (height - totalH) / 2 + fontSize;
-
   const svg = `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">
-  <rect width="${width}" height="${height}" fill="#fffbeb"/>
-  ${svgText(lines, width / 2, startY, lineHeight, coverLayout.fontFamily, fontSize, "#4b5563", "middle", true)}
+  <rect width="${width}" height="${height}" fill="${DEDICATION_PAGE_BG}"/>
+  ${layoutText(dedicationPageLayout(text, coverLayout, width, height))}
 </svg>`;
 
   const buffer = await svgToJpeg(svg, fontPath);
@@ -634,20 +581,6 @@ export async function renderTextSplitPage(
   verticalAlign: "top" | "center" | "bottom" = "bottom",
 ): Promise<RenderedPage> {
   const fontPath = await resolveFontPath(textStyle.fontFamily);
-  const fontSize = Math.round(height * (textStyle.fontSizePct / 100));
-  const lineHeight = Math.round(fontSize * 1.55);
-  const paddingX = Math.round(width * 0.1);
-  const availableWidth = width - paddingX * 2;
-  const charsPerLine = Math.floor(availableWidth / (fontSize * 0.58));
-  const lines = wrapWords(text, charsPerLine);
-  const totalH = lines.length * lineHeight;
-  // Same verticalAlign fix as renderSpreadTextPage -- see its comment.
-  const vMargin = Math.round(height * 0.06);
-  const blockTop = verticalAlign === "top" ? vMargin
-    : verticalAlign === "center" ? Math.round((height - totalH) / 2)
-    : height - vMargin - totalH;
-  const startY = blockTop + fontSize;
-
   let bgElement: string;
   if (textPanelBg.type === "none") {
     bgElement = `<rect width="${width}" height="${height}" fill="#ffffff"/>`;
@@ -677,13 +610,10 @@ export async function renderTextSplitPage(
     bgElement = `<rect width="${width}" height="${height}" fill="#ffffff"/>`;
   }
 
-  const textAnchor = textStyle.alignment === "left" ? "start" : textStyle.alignment === "right" ? "end" : "middle";
-  const textX = textStyle.alignment === "left" ? paddingX : textStyle.alignment === "right" ? width - paddingX : width / 2;
-
   const svg = `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">
   ${bgElement}
-  ${svgText(lines, textX, startY, lineHeight, textStyle.fontFamily, fontSize, textStyle.color, textAnchor)}
+  ${layoutText(splitTextLayout(text, textStyle, verticalAlign, width, height))}
 </svg>`;
 
   const buffer = await svgToJpeg(svg, fontPath);
@@ -785,44 +715,12 @@ export async function renderSpreadTextPage(
 
   // Now overlay text
   const fontPath = await resolveFontPath(textStyle.fontFamily);
-  const fontSize = Math.round(height * (textStyle.fontSizePct / 100));
-  const lineHeight = Math.round(fontSize * 1.55);
-  const paddingX = Math.round(width * 0.1);
-  const availableWidth = width - paddingX * 2;
-  const charsPerLine = Math.floor(availableWidth / (fontSize * 0.58));
-  const lines = wrapWords(text, charsPerLine);
-  const totalH = lines.length * lineHeight;
-  // Block anchored per verticalAlign, mirroring buildSvgOverlay's panelTop
-  // pattern -- this function previously always centered regardless of the
-  // page's own vertical_align setting, so the admin's top/center/bottom
-  // choice never had any effect on the actual printed PDF for spread layouts.
-  // Frosted box edge sits 8% in from the top/bottom page edge -- the same
-  // rule as the store and studio previews (it used to be the TEXT that sat 6%
-  // in, leaving the box only ~3% from the edge, so print and previews differed).
-  const pillPadX = Math.round(width * 0.04);
-  const pillPadY = Math.round(height * 0.03);
-  const boxInset = Math.round(height * 0.08);
-  const blockTop = verticalAlign === "top" ? boxInset + pillPadY
-    : verticalAlign === "center" ? Math.round((height - totalH) / 2)
-    : height - boxInset - pillPadY - totalH;
-  const startY = blockTop + fontSize;
-  const textAnchor = textStyle.alignment === "left" ? "start" : textStyle.alignment === "right" ? "end" : "middle";
-  const textX = textStyle.alignment === "left" ? paddingX : textStyle.alignment === "right" ? width - paddingX : width / 2;
-
-  // Frosted pill background behind the text block
-  const pillX = textStyle.alignment === "left" ? paddingX - pillPadX
-    : textStyle.alignment === "right" ? width - paddingX - Math.round(availableWidth * 0.9) - pillPadX
-    : Math.round(width / 2 - availableWidth / 2) - pillPadX;
-  const pillW = availableWidth + pillPadX * 2;
-  const pillH = totalH + pillPadY * 2;
-  const pillY = blockTop - pillPadY;
-  const pillR = Math.round(width * 0.025);
-
-  const showPill = textStyle.textBoxBg !== "none";
+  const layout = spreadTextLayout(text, textStyle, verticalAlign, width, height);
+  const { box } = layout;
   const textSvg = `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">
-  ${showPill ? `<rect x="${pillX}" y="${pillY}" width="${pillW}" height="${pillH}" rx="${pillR}" ry="${pillR}" fill="rgba(255,255,255,0.55)"/>` : ""}
-  ${svgText(lines, textX, startY, lineHeight, textStyle.fontFamily, fontSize, textStyle.color, textAnchor, textStyle.italic)}
+  ${box ? `<rect x="${box.x}" y="${box.y}" width="${box.width}" height="${box.height}" rx="${box.radius}" ry="${box.radius}" fill="${TEXT_BOX_FILL}"/>` : ""}
+  ${layoutText(layout)}
 </svg>`;
 
   const textPng = await svgToPng(textSvg, fontPath);

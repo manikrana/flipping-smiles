@@ -1,8 +1,12 @@
 "use client";
 
-import { useState, useEffect, useCallback, type CSSProperties } from "react";
+import { useState, useEffect, useCallback } from "react";
+import { countStoryBlankPages } from "@/lib/blankPages";
 import { panelBgStyle } from "@/lib/textPanelBg";
-import { computeCoverZones } from "@/lib/coverZones";
+import { computeCoverZones, coverPanelStyle } from "@/lib/coverZones";
+import { sampleHeroName, personalizeSample } from "@/lib/samplePersonalization";
+import { PrintSpreadText, PrintSplitText, PrintTitlePage, PrintDedicationPage } from "@/components/PrintText";
+import { SpineBand } from "@/components/SpineBand";
 import { SpreadHalfImage } from "@/components/SpreadHalfImage";
 import { getCoverPreviewData, type CoverPreviewData } from "./book/actions";
 import { BackCoverOverlay } from "./BackCoverOverlay";
@@ -11,42 +15,8 @@ import { DEFAULT_COVER_LAYOUT, type StoryRow, type StoryPageRow, type TextStyle,
 
 const FALLBACK_SPREAD_ASPECT = "2 / 1"; // used until the live Gelato cover geometry loads
 
-// Full placeholder personalization for this preview -- "Hero" is the
-// existing stand-in name convention used elsewhere in this file (no real
-// order/customer exists yet at story-editing time), but the story-text/
-// story-overlay/story-spread-text cases previously did zero substitution at
-// all, showing raw {{hero_name}}/{{hero_his}} etc. verbatim. That defeated
-// the whole point of this panel's Boy/Girl toggle for any page whose text
-// uses a pronoun placeholder -- toggling gender should visibly change
-// "his"/"her" here, matching what the real order-time personalization
-// (orders/generate/actions.ts's personalizeText) does for a real order.
-// Maps a page's vertical_align to the flex-row cross-axis property that
-// actually controls vertical position (alignItems, not justifyContent) --
-// mirrors renderSpreadTextPage/renderTextSplitPage's blockTop logic so the
-// preview matches what the real PDF now does for each setting.
-// No saved value means bottom (the DB column default, and what the store and
-// PDF use); this used to fall back to centre, so the editor disagreed.
-function alignItemsFor(v: "top" | "center" | "bottom" | null | undefined): "flex-start" | "center" | "flex-end" {
-  return v === "top" ? "flex-start" : v === "center" ? "center" : "flex-end";
-}
-// Gap between the text box and the top/bottom page edge: 8% for the frosted
-// box on spreads, 6% for split text pages (matching the PDF renderers).
-function blockInset(v: "top" | "center" | "bottom" | null | undefined, pct: number): CSSProperties {
-  return v === "center" ? {} : { paddingBlock: `${pct}cqh` };
-}
-
-function personalizeForPreview(text: string, gender: "boy" | "girl"): string {
-  const he = gender === "girl" ? "she" : "he";
-  const him = gender === "girl" ? "her" : "him";
-  const his = gender === "girl" ? "her" : "his";
-  const himself = gender === "girl" ? "herself" : "himself";
-  return text
-    .replace(/{{hero_name}}/g, "Hero")
-    .replace(/{{hero_he}}/g, he)
-    .replace(/{{hero_him}}/g, him)
-    .replace(/{{hero_his}}/g, his)
-    .replace(/{{hero_himself}}/g, himself);
-}
+// All page text here is drawn by components/PrintText.tsx, from the same
+// numbers the printed PDF uses (lib/printText.ts) -- don't lay it out in CSS.
 
 interface Props {
   story: StoryRow;
@@ -122,6 +92,9 @@ function buildSpreads(story: StoryRow, pages: StoryPageRow[], layoutType: Props[
     }
   }
 
+  // Blank pages print adds to reach a page count Gelato accepts.
+  for (let i = countStoryBlankPages(story, pages, layoutType); i > 0; i--) interior.push({ kind: "blank" });
+
   if (story.end_page_image_url) {
     interior.push({ kind: "end" });
   }
@@ -151,15 +124,11 @@ function PageRenderer({
   gender: "boy" | "girl";
   coverPreviewData: CoverPreviewData | null;
 }) {
-  // Title/dedication page text always renders with these fixed styles in
-  // the real PDF (renderTitlePage/renderDedicationPage in lib/layout.ts) --
-  // story.title_page_text_style / dedication_text_style are stored but never
-  // read by the print pipeline, so this preview intentionally ignores them
-  // too rather than showing a look that won't print.
-  const printFontFamily = story.cover_layout?.fontFamily ?? "Dancing Script, cursive";
+  const printFontFamily = (story.cover_layout ?? DEFAULT_COVER_LAYOUT).fontFamily;
+  const personalize = (text: string) => personalizeSample(text, sampleHeroName(story), gender);
 
   if (pg.kind === "blank") {
-    return <div className="w-full h-full bg-gray-100" />;
+    return <div className="w-full h-full bg-white" />;
   }
 
   if (pg.kind === "front-cover") {
@@ -175,20 +144,22 @@ function PageRenderer({
     // composited here to mirror what renderCoverSpread bakes in at print time.
     const layout = { ...DEFAULT_COVER_LAYOUT, ...(story.cover_layout ?? {}) };
     return (
-      <div className="w-full h-full relative overflow-hidden" style={{ containerType: "size" }}>
+      <div className="w-full h-full relative overflow-hidden">
         <img src={url} alt="Cover" className="w-full h-full object-cover" style={{ objectPosition: "right center" }} />
-        <FrontCoverOverlay
-          title={story.title}
-          subtitle={personalizeForPreview(layout.subtitle, gender)}
-          companyName={coverPreviewData?.backCover.companyName ?? null}
-          titlePosition={layout.titlePosition}
-          titleColor={layout.titleColor}
-          subtitleColor={layout.subtitleColor}
-          titleSize={layout.titleSize}
-          subtitleSize={layout.subtitleSize}
-          overlayOpacity={layout.overlayOpacity}
-          fontFamily={layout.fontFamily}
-        />
+        <div style={coverPanelStyle(coverPreviewData?.dims, "front")}>
+          <FrontCoverOverlay
+            title={personalize(story.title)}
+            subtitle={personalize(layout.subtitle)}
+            companyName={coverPreviewData?.backCover.companyName ?? null}
+            titlePosition={layout.titlePosition}
+            titleColor={layout.titleColor}
+            subtitleColor={layout.subtitleColor}
+            titleSize={layout.titleSize}
+            subtitleSize={layout.subtitleSize}
+            overlayOpacity={layout.overlayOpacity}
+            fontFamily={layout.fontFamily}
+          />
+        </div>
       </div>
     );
   }
@@ -211,27 +182,14 @@ function PageRenderer({
       : <div className="w-full h-full bg-white" />;
   }
 
+  // Fixed styles, as in print: title_page_text_style / dedication_text_style
+  // are stored but never read by the print pipeline.
   if (pg.kind === "title") {
-    return (
-      <div className="w-full h-full bg-white flex items-center justify-center px-8 text-center" style={{ containerType: "size" }}>
-        <p style={{ fontFamily: printFontFamily, fontSize: "7cqh", color: "#1c1c1e", lineHeight: 1.3, textAlign: "center" }}>
-          {story.title}
-        </p>
-      </div>
-    );
+    return <PrintTitlePage title={personalize(story.title)} coverLayout={story.cover_layout} />;
   }
 
   if (pg.kind === "dedication") {
-    return (
-      <div className="w-full h-full flex items-center justify-center px-8 text-center" style={{ containerType: "size", backgroundColor: "#fffbeb" }}>
-        <p
-          className="whitespace-pre-wrap leading-relaxed italic"
-          style={{ fontFamily: printFontFamily, fontSize: "2.8cqh", color: "#4b5563", textAlign: "center" }}
-        >
-          {personalizeForPreview(story.dedication_text ?? "", gender)}
-        </p>
-      </div>
-    );
+    return <PrintDedicationPage text={personalize(story.dedication_text ?? "")} coverLayout={story.cover_layout} />;
   }
 
   if (pg.kind === "story-image") {
@@ -251,49 +209,18 @@ function PageRenderer({
     const spreadUrl = gender === "girl" ? (pg.page.image_url_girl ?? pg.page.image_url) : pg.page.image_url;
     if (!spreadUrl) return <div className="w-full h-full bg-gray-100 flex items-center justify-center text-gray-300 text-sm">No spread</div>;
     const textHalf = pg.sceneDir === "left" ? "right" : "left";
-    const showPill = textStyle.textBoxBg !== "none";
     return (
-      <div className="w-full h-full relative" style={{ containerType: "size" }}>
+      <div className="w-full h-full relative">
         <SpreadHalfImage src={spreadUrl} alt={`Page ${pg.page.page_number} text`} half={textHalf} />
-        {/* Box may reach 6% from each side, where renderSpreadTextPage draws its pill (text at 10% + 4% pill padding). Was 10cqw: the box sat narrower than print. (Old note: paddingX 10% of
-            width) exactly -- a fixed Tailwind px-8 here made the preview's
-            margins look nothing like the actual print output, which scales
-            proportionally with the page's real ~2433px resolution. */}
-        <div className="absolute inset-0 flex justify-center text-center" style={{ paddingInline: "6cqw", alignItems: alignItemsFor(pg.page.vertical_align), ...blockInset(pg.page.vertical_align, 8) }}>
-          <p
-            className="whitespace-pre-wrap leading-relaxed"
-            style={{
-              // Padding and corners scale with the image (cqh), like the font, so the
-              // box keeps the same proportions on small preview cards and full size.
-              padding: "2.5cqh 3cqh",
-              borderRadius: "2.5cqh",
-              fontFamily: textStyle.fontFamily,
-              fontSize: `${textStyle.fontSizePct}cqh`,
-              color: textStyle.color,
-              fontStyle: textStyle.italic ? "italic" : "normal",
-              textAlign: textStyle.alignment,
-              ...(showPill ? {
-                backgroundColor: "rgba(255,255,255,0.55)",
-                backdropFilter: "blur(6px)",
-                WebkitBackdropFilter: "blur(6px)",
-              } : {}),
-            }}
-          >
-            {personalizeForPreview(pg.page.text, gender)}
-          </p>
-        </div>
+        <PrintSpreadText text={personalize(pg.page.text)} textStyle={textStyle} verticalAlign={pg.page.vertical_align} />
       </div>
     );
   }
 
   if (pg.kind === "story-text") {
-    // paddingInline matches renderTextSplitPage's real paddingX (10% of width).
     return (
-      <div className="w-full h-full flex justify-center text-center" style={{ containerType: "size", paddingInline: "10cqw", alignItems: alignItemsFor(pg.page.vertical_align), ...blockInset(pg.page.vertical_align, 6), ...panelBgStyle(panelBg, pg.page.text_bg_url) }}>
-        <p className="whitespace-pre-wrap leading-relaxed"
-          style={{ fontFamily: textStyle.fontFamily, fontSize: `${textStyle.fontSizePct}cqh`, color: textStyle.color, fontStyle: textStyle.italic ? "italic" : "normal", textAlign: textStyle.alignment }}>
-          {personalizeForPreview(pg.page.text, gender)}
-        </p>
+      <div className="w-full h-full relative" style={panelBgStyle(panelBg, pg.page.text_bg_url)}>
+        <PrintSplitText text={personalize(pg.page.text)} textStyle={textStyle} verticalAlign={pg.page.vertical_align} />
       </div>
     );
   }
@@ -318,7 +245,7 @@ function PageRenderer({
           style={{ height: "25%", containerType: "size", paddingInline: "3cqw", ...panelBgStyle(panelBg) }}>
           <p className="whitespace-pre-wrap"
             style={{ fontFamily: textStyle.fontFamily, fontSize: `${textStyle.fontSizePct}cqh`, color: textStyle.color, textAlign: textStyle.alignment, width: "100%" }}>
-            {personalizeForPreview(pg.page.text, gender)}
+            {personalize(pg.page.text)}
           </p>
         </div>
       </div>
@@ -338,17 +265,19 @@ function PageRenderer({
       return <div className="w-full h-full bg-gray-900" />;
     }
     return (
-      <div className="w-full h-full relative" style={{ containerType: "size" }}>
+      <div className="w-full h-full relative">
         <img src={url} alt="Back cover" className="w-full h-full object-cover" style={{ objectPosition: "left center" }} />
         {bc && (
-          <BackCoverOverlay
-            featuredBooks={bc.featuredBooks}
-            websiteQrUrl={bc.websiteQrDataUrl}
-            instagramQrUrl={bc.instagramQrDataUrl}
-            companyName={bc.companyName}
-            leadingText={bc.leadingText}
-            fontFamily={printFontFamily}
-          />
+          <div style={coverPanelStyle(coverPreviewData?.dims, "back")}>
+            <BackCoverOverlay
+              featuredBooks={bc.featuredBooks}
+              websiteQrUrl={bc.websiteQrDataUrl}
+              instagramQrUrl={bc.instagramQrDataUrl}
+              companyName={bc.companyName}
+              leadingText={bc.leadingText}
+              fontFamily={printFontFamily}
+            />
+          </div>
         )}
       </div>
     );
@@ -438,10 +367,13 @@ export function PreviewPanel({ story, pages, textStyle, panelBg, layoutType }: P
               </div>
 
               {/* Spine */}
-              {isCoverSpread && zones ? (
-                <div
-                  className="absolute top-0 bottom-0 bg-gray-800 pointer-events-none"
-                  style={{ left: `${zones.spineLeftPct}%`, width: `${zones.spineWidthPct}%` }}
+              {isCoverSpread ? (
+                <SpineBand
+                  coverUrl={gender === "girl" ? (story.cover_image_url_girl ?? story.cover_image_url) : story.cover_image_url}
+                  dims={coverPreviewData?.dims}
+                  title={personalizeSample(story.title, sampleHeroName(story), gender)}
+                  subtitle={personalizeSample((story.cover_layout ?? DEFAULT_COVER_LAYOUT).subtitle, sampleHeroName(story), gender)}
+                  fontFamily={(story.cover_layout ?? DEFAULT_COVER_LAYOUT).fontFamily}
                 />
               ) : (
                 <div className={`shrink-0 ${index === 0 || index === spreads.length - 1 ? "w-0" : "w-px bg-gray-400/40"}`}

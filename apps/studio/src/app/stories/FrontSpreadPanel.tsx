@@ -2,20 +2,10 @@
 
 import { useState, useTransition } from "react";
 import { saveBookPages, saveFrontSpreadPageStyles } from "./book/actions";
-import type { StoryRow, TextStyle, TextPanelBg } from "@/lib/supabase/types";
+import type { StoryRow, TextStyle } from "@/lib/supabase/types";
 import { FONT_OPTIONS } from "@/lib/fonts";
-import { patternToCss } from "@/lib/patterns";
-
-function panelBgCss(bg: TextPanelBg | null): React.CSSProperties {
-  if (!bg || bg.type === "none" || bg.type === "scene_bleed") return {};
-  if (bg.type === "solid") return { backgroundColor: bg.color };
-  if (bg.type === "gradient") {
-    const dir = bg.direction === "to-bottom" ? "to bottom" : bg.direction === "to-right" ? "to right" : "to bottom right";
-    return { background: `linear-gradient(${dir}, ${bg.from}, ${bg.to})` };
-  }
-  if (bg.type === "pattern") return patternToCss(bg.patternId, bg.color, bg.bgColor) as React.CSSProperties;
-  return {};
-}
+import { PrintDedicationPage, PrintTitlePage } from "@/components/PrintText";
+import { sampleHeroName, personalizeSample } from "@/lib/samplePersonalization";
 
 interface Props {
   story: StoryRow;
@@ -119,6 +109,7 @@ function StylePicker({
 
 export function FrontSpreadPanel({ story }: Props) {
   const [, startTransition] = useTransition();
+  const heroName = sampleHeroName(story);
   const [dedicationText, setDedicationText] = useState(story.dedication_text ?? "");
   const [dedicationStyle, setDedicationStyle] = useState<TextStyle>(
     story.dedication_text_style ?? DEFAULT_DEDICATION_STYLE
@@ -163,42 +154,16 @@ export function FrontSpreadPanel({ story }: Props) {
 
       {/* Page order preview — dedication prints first, title second (buildPageList in lib/pdf.ts) */}
       <div className="flex rounded-xl overflow-hidden border border-gray-300 shadow-md" style={{ aspectRatio: "2/1" }}>
-        {/* First — Dedication */}
-        <div className="flex-1 bg-amber-50 flex flex-col items-center justify-center px-8 text-center border-r border-gray-300" style={{ containerType: "size" }}>
-          {dedicationText ? (
-            <p
-              className="whitespace-pre-wrap leading-relaxed"
-              style={{
-                fontFamily: dedicationStyle.fontFamily,
-                fontSize: `${dedicationStyle.fontSizePct * 0.6}cqh`,
-                color: dedicationStyle.color,
-                textAlign: dedicationStyle.alignment,
-                fontStyle: dedicationStyle.italic ? "italic" : "normal",
-              }}
-            >
-              {dedicationText.replace(/{{hero_name}}/g, "Hero")}
-            </p>
-          ) : (
-            <p className="text-gray-300 italic text-xs">Dedication text will appear here…</p>
-          )}
+        <div className="flex-1 border-r border-gray-300">
+          <PrintDedicationPage text={personalizeSample(dedicationText, heroName, "boy")} coverLayout={story.cover_layout} />
         </div>
-        {/* Second — Title page (uses Print tab text panel background) */}
-        <div className="flex-1 flex flex-col items-center justify-center px-8 text-center" style={{ containerType: "size", ...panelBgCss(story.text_panel_bg) }}>
-          <p
-            style={{
-              fontFamily: titleStyle.fontFamily,
-              fontSize: `${titleStyle.fontSizePct * 0.9}cqh`,
-              color: titleStyle.color,
-              textAlign: titleStyle.alignment,
-              fontStyle: titleStyle.italic ? "italic" : "normal",
-              fontWeight: 600,
-              lineHeight: 1.3,
-            }}
-          >
-            {story.title}
-          </p>
+        <div className="flex-1">
+          <PrintTitlePage title={personalizeSample(story.title, heroName, "boy")} coverLayout={story.cover_layout} />
         </div>
       </div>
+      <p className="text-xs text-gray-400 -mt-3">
+        Shown as it prints: the cover font at a fixed size and color. The style settings below are saved but the printed book doesn&apos;t use them.
+      </p>
 
       {/* Two-column style pickers */}
       <div className="grid grid-cols-2 gap-4">

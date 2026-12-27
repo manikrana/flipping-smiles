@@ -1,11 +1,13 @@
 "use client";
 
 import { useState, useTransition, useEffect } from "react";
-import { setCoverImage, saveCoverLayout, setCoverHeroCharacters, generateCoverSpread, generateCoverSwapTemplate, getCoverPreviewData, getCoverAgeVariantUrls, generateAgeVariantsForCover, getSpineAppearance, type CoverPreviewData } from "./book/actions";
+import { setCoverImage, saveCoverLayout, setCoverHeroCharacters, generateCoverSpread, generateCoverSwapTemplate, getCoverPreviewData, getCoverAgeVariantUrls, generateAgeVariantsForCover, type CoverPreviewData } from "./book/actions";
 import { getBrandSettings } from "@/app/settings/actions";
-import { computeCoverZones } from "@/lib/coverZones";
+import { computeCoverZones, coverPanelStyle } from "@/lib/coverZones";
 import { BackCoverOverlay } from "./BackCoverOverlay";
 import { FrontCoverOverlay } from "./FrontCoverOverlay";
+import { SpineBand } from "@/components/SpineBand";
+import { sampleHeroName, personalizeSample } from "@/lib/samplePersonalization";
 import { buildCoverPrompt, TITLE_POSITIONS } from "@/lib/coverPrompt";
 import { FONT_OPTIONS, FONT_CATEGORIES, GOOGLE_FONTS_URL } from "@/lib/fonts";
 import { DEFAULT_COVER_LAYOUT, type CoverLayout, type StoryRow, type StoryPageRow, type BrandSettingsRow, type CastCharacterRow } from "@/lib/supabase/types";
@@ -45,7 +47,6 @@ export function CoverEditor({ story, approvedPages, allCharacters }: Props) {
   const [brandSettings, setBrandSettings] = useState<BrandSettingsRow | null>(null);
   const [coverAgeVariantUrls, setCoverAgeVariantUrls] = useState<Record<"1-4" | "5-8" | "9-12", string | null>>({ "1-4": null, "5-8": null, "9-12": null });
   const [generatingCoverAgeVariants, setGeneratingCoverAgeVariants] = useState(false);
-  const [spineAppearance, setSpineAppearance] = useState<{ spineColor: string; spineTextColor: string } | null>(null);
 
   useEffect(() => {
     if (document.getElementById("kitabee-google-fonts")) return;
@@ -93,20 +94,9 @@ export function CoverEditor({ story, approvedPages, allCharacters }: Props) {
     }
   }
 
+  const sample = (text: string) => personalizeSample(text, sampleHeroName(story), "boy");
   const zones = previewData?.dims ? computeCoverZones(previewData.dims) : null;
   const activeCoverUrl = coverPreviewGender === "girl" ? (coverUrlGirl || coverUrl) : coverUrl;
-
-  // Real sampled spine color + contrast-matched text color, same geometry
-  // renderCoverSpread uses at print time -- replaces the flat gray
-  // placeholder bar with what the spine will actually look like.
-  useEffect(() => {
-    if (!activeCoverUrl || !previewData?.dims) { setSpineAppearance(null); return; }
-    let cancelled = false;
-    getSpineAppearance(activeCoverUrl, previewData.dims)
-      .then((result) => { if (!cancelled) setSpineAppearance(result); })
-      .catch(() => { if (!cancelled) setSpineAppearance(null); });
-    return () => { cancelled = true; };
-  }, [activeCoverUrl, previewData?.dims]);
 
   function set<K extends keyof CoverLayout>(key: K, value: CoverLayout[K]) {
     setLayout((prev) => ({ ...prev, [key]: value }));
@@ -253,42 +243,19 @@ export function CoverEditor({ story, approvedPages, allCharacters }: Props) {
                 style={{ aspectRatio: zones?.aspectRatio ?? FALLBACK_ASPECT_RATIO, containerType: "size" }}
               >
                 {/* Back cover half */}
-                <div className="flex-1 relative overflow-hidden" style={{ containerType: "size" }}>
+                <div className="flex-1 relative overflow-hidden">
                   <img src={activeCoverUrl} alt="Back cover" className="w-full h-full object-cover" style={{ objectPosition: "left center" }} />
                   {previewData && (
-                    <BackCoverOverlay
-                      featuredBooks={previewData.backCover.featuredBooks}
-                      websiteQrUrl={previewData.backCover.websiteQrDataUrl}
-                      instagramQrUrl={previewData.backCover.instagramQrDataUrl}
-                      companyName={previewData.backCover.companyName}
-                      leadingText={backLeadingText || brandSettings?.back_cover_leading_text || null}
-                      fontFamily={layout.fontFamily}
-                    />
-                  )}
-                </div>
-
-                {/* Spine */}
-                <div
-                  className="shrink-0 flex items-center justify-center overflow-hidden"
-                  style={{
-                    width: zones ? `${zones.spineWidthPct}%` : "2%",
-                    backgroundColor: spineAppearance?.spineColor ?? "#1f2937",
-                    containerType: "inline-size",
-                  }}
-                >
-                  {spineAppearance && (
-                    <span
-                      className="whitespace-nowrap"
-                      style={{
-                        writingMode: "vertical-rl",
-                        color: spineAppearance.spineTextColor,
-                        fontFamily: layout.fontFamily,
-                        fontSize: "50cqw",
-                        fontWeight: 600,
-                      }}
-                    >
-                      {story.title}{layout.subtitle ? `: ${layout.subtitle}` : ""}
-                    </span>
+                    <div style={coverPanelStyle(previewData.dims, "back")}>
+                      <BackCoverOverlay
+                        featuredBooks={previewData.backCover.featuredBooks}
+                        websiteQrUrl={previewData.backCover.websiteQrDataUrl}
+                        instagramQrUrl={previewData.backCover.instagramQrDataUrl}
+                        companyName={previewData.backCover.companyName}
+                        leadingText={backLeadingText || brandSettings?.back_cover_leading_text || null}
+                        fontFamily={layout.fontFamily}
+                      />
+                    </div>
                   )}
                 </div>
 
@@ -297,19 +264,22 @@ export function CoverEditor({ story, approvedPages, allCharacters }: Props) {
                     what renderCoverSpread bakes in at print time. */}
                 <div className="flex-1 relative overflow-hidden">
                   <img src={activeCoverUrl} alt="Front cover" className="w-full h-full object-cover" style={{ objectPosition: "right center" }} />
-                  <FrontCoverOverlay
-                    title={story.title}
-                    subtitle={layout.subtitle}
-                    companyName={previewData?.backCover.companyName ?? null}
-                    titlePosition={layout.titlePosition}
-                    titleColor={layout.titleColor}
-                    subtitleColor={layout.subtitleColor}
-                    titleSize={layout.titleSize}
-                    subtitleSize={layout.subtitleSize}
-                    overlayOpacity={layout.overlayOpacity}
-                    fontFamily={layout.fontFamily}
-                  />
+                  <div style={coverPanelStyle(previewData?.dims, "front")}>
+                    <FrontCoverOverlay
+                      title={sample(story.title)}
+                      subtitle={sample(layout.subtitle)}
+                      companyName={previewData?.backCover.companyName ?? null}
+                      titlePosition={layout.titlePosition}
+                      titleColor={layout.titleColor}
+                      subtitleColor={layout.subtitleColor}
+                      titleSize={layout.titleSize}
+                      subtitleSize={layout.subtitleSize}
+                      overlayOpacity={layout.overlayOpacity}
+                      fontFamily={layout.fontFamily}
+                    />
+                  </div>
                 </div>
+                <SpineBand coverUrl={activeCoverUrl} dims={previewData?.dims} title={sample(story.title)} subtitle={sample(layout.subtitle)} fontFamily={layout.fontFamily} />
               </div>
             );
           })()}

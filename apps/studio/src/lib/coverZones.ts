@@ -18,3 +18,22 @@ export function computeCoverZones(dims: GelatoCoverDimensions) {
     spineWidthPct: (dims.spineSize.width / totalWidth) * 100,
   };
 }
+
+// Where the printed front/back cover panel sits inside its HALF of a wraparound
+// preview (left half = back, right half = front). renderCoverSpread places all
+// cover text against these panels, not against the whole half, which also holds
+// the edges that fold around the board. Without live geometry, fills the half.
+export function coverPanelStyle(dims: GelatoCoverDimensions | null | undefined, side: "front" | "back") {
+  const base = { position: "absolute", containerType: "size" } as const;
+  if (!dims) return { ...base, inset: 0 };
+  const { width: totalW, height: totalH } = dims.wraparoundInsideSize;
+  const panel = side === "front" ? dims.contentFrontSize : dims.contentBackSize;
+  const half = totalW / 2;
+  return {
+    ...base,
+    left: `${((panel.left - (side === "front" ? half : 0)) / half) * 100}%`,
+    top: `${(panel.top / totalH) * 100}%`,
+    width: `${(panel.width / half) * 100}%`,
+    height: `${(panel.height / totalH) * 100}%`,
+  };
+}

@@ -1,14 +1,17 @@
 "use client";
 
-import { useState, useTransition, useEffect, type CSSProperties } from "react";
+import { useState, useTransition, useEffect } from "react";
+import { countStoryBlankPages } from "@/lib/blankPages";
 import { acceptPageAnyway, getPrintExpressQuote, sendToPrint } from "./actions";
 import { formatOrderDeliveryEstimate } from "@kitabee/core";
 import { regenerateOrderCover, generateOrderPdf, generateSinglePage, regenerateEntireBook, reverifyPageIdentity } from "../generate/actions";
 import { GOOGLE_FONTS_URL } from "@/lib/fonts";
 import { panelBgStyle } from "@/lib/textPanelBg";
-import { computeCoverZones } from "@/lib/coverZones";
+import { computeCoverZones, coverPanelStyle } from "@/lib/coverZones";
+import { PrintSpreadText, PrintSplitText, PrintTitlePage, PrintDedicationPage } from "@/components/PrintText";
 import { SpreadHalfImage } from "@/components/SpreadHalfImage";
-import { getSpineAppearance, type CoverPreviewData } from "../../stories/book/actions";
+import { SpineBand } from "@/components/SpineBand";
+import type { CoverPreviewData } from "../../stories/book/actions";
 import { BackCoverOverlay } from "../../stories/BackCoverOverlay";
 import { FrontCoverOverlay } from "../../stories/FrontCoverOverlay";
 import {
@@ -46,6 +49,7 @@ type SpreadPage =
   | ({ kind: "story-text" } & StoryPageEntry)
   | ({ kind: "story-spread-scene"; sceneDir: "left" | "right" } & StoryPageEntry)
   | ({ kind: "story-spread-text"; sceneDir: "left" | "right" } & StoryPageEntry)
+  | { kind: "blank" }
   | { kind: "end" };
 
 const STORY_KINDS = new Set(["story-overlay", "story-image", "story-text", "story-spread-scene", "story-spread-text"]);
@@ -60,16 +64,6 @@ type Spread = { left: SpreadPage; right: SpreadPage | null; exterior?: boolean }
 // hero_name swap, leaving {{hero_his}}/{{hero_he}}/etc. placeholders shown
 // raw and unresolved whenever a page's identity-fill retries were exhausted
 // (the "Unverified identity" case), confirmed on a real order.
-// Text-box position, shared rule (store preview, studio previews, PDF): the
-// page's saved vertical_align, defaulting to bottom like the DB column; the
-// box sits 8% in from the top/bottom edge. This preview ignored the setting
-// and always centred, so it disagreed with the store and the printed book.
-function textBoxPlacement(v: "top" | "center" | "bottom" | null | undefined): CSSProperties {
-  return v === "top" ? { alignItems: "flex-start", paddingBlock: "8cqh" }
-    : v === "center" ? { alignItems: "center" }
-    : { alignItems: "flex-end", paddingBlock: "8cqh" };
-}
-
 function sub(text: string, heroName: string, gender: "boy" | "girl"): string {
   const he = gender === "girl" ? "she" : "he";
   const him = gender === "girl" ? "her" : "him";
@@ -117,6 +111,8 @@ function buildSpreads(story: StoryRow, storyPages: StoryPageRow[], orderPages: O
     { kind: "dedication" },
     { kind: "title" },
     ...storyPageEntries,
+    // Blank pages print adds to reach a page count Gelato accepts.
+    ...Array.from({ length: countStoryBlankPages(story, storyPages, layoutType) }, (): SpreadPage => ({ kind: "blank" })),
     ...(story.end_page_image_url ? [{ kind: "end" } as SpreadPage] : []),
     { kind: "endpaper", position: "back" },
   ];
@@ -147,6 +143,7 @@ function pageLabel(p: SpreadPage): string {
     case "story-text":
     case "story-spread-text":
       return `Page ${p.storyPage.page_number} (text)`;
+    case "blank": return "Blank Page";
     case "end": return "End Page";
   }
 }
@@ -201,18 +198,20 @@ function PageContent({
     return (
       <div className="w-full h-full relative overflow-hidden" style={{ containerType: "size" }}>
         <img src={coverUrl} alt="Front cover" className="w-full h-full object-cover" style={{ objectPosition: "right center" }} />
-        <FrontCoverOverlay
-          title={sub(story.title, heroName, gender)}
-          subtitle={sub(layout.subtitle, heroName, gender)}
-          companyName={coverPreviewData?.backCover.companyName ?? null}
-          titlePosition={layout.titlePosition}
-          titleColor={layout.titleColor}
-          subtitleColor={layout.subtitleColor}
-          titleSize={layout.titleSize}
-          subtitleSize={layout.subtitleSize}
-          overlayOpacity={layout.overlayOpacity}
-          fontFamily={layout.fontFamily}
-        />
+        <div style={coverPanelStyle(coverPreviewData?.dims, "front")}>
+          <FrontCoverOverlay
+            title={sub(story.title, heroName, gender)}
+            subtitle={sub(layout.subtitle, heroName, gender)}
+            companyName={coverPreviewData?.backCover.companyName ?? null}
+            titlePosition={layout.titlePosition}
+            titleColor={layout.titleColor}
+            subtitleColor={layout.subtitleColor}
+            titleSize={layout.titleSize}
+            subtitleSize={layout.subtitleSize}
+            overlayOpacity={layout.overlayOpacity}
+            fontFamily={layout.fontFamily}
+          />
+        </div>
       </div>
     );
   }
@@ -226,17 +225,19 @@ function PageContent({
       <div className="w-full h-full relative" style={{ containerType: "size" }}>
         <img src={coverUrl} alt="Back cover" className="w-full h-full object-cover" style={{ objectPosition: "left center" }} />
         {bc && (
-          <BackCoverOverlay
-            featuredBooks={bc.featuredBooks.map((book) => ({
-              ...book,
-              title: sub(book.title, heroName, gender),
-            }))}
-            websiteQrUrl={bc.websiteQrDataUrl}
-            instagramQrUrl={bc.instagramQrDataUrl}
-            companyName={bc.companyName}
-            leadingText={bc.leadingText}
-            fontFamily={layout.fontFamily}
-          />
+          <div style={coverPanelStyle(coverPreviewData?.dims, "back")}>
+            <BackCoverOverlay
+              featuredBooks={bc.featuredBooks.map((book) => ({
+                ...book,
+                title: sub(book.title, heroName, gender),
+              }))}
+              websiteQrUrl={bc.websiteQrDataUrl}
+              instagramQrUrl={bc.instagramQrDataUrl}
+              companyName={bc.companyName}
+              leadingText={bc.leadingText}
+              fontFamily={layout.fontFamily}
+            />
+          </div>
         )}
       </div>
     );
@@ -253,27 +254,15 @@ function PageContent({
   }
 
   if (pg.kind === "title") {
-    return (
-      <div className="w-full h-full bg-white flex flex-col items-center justify-center px-6 text-center" style={{ containerType: "size" }}>
-        <p style={{ fontFamily: layout.fontFamily, fontSize: "7cqh", color: "#1c1c1e", lineHeight: 1.3 }}>
-          {sub(story.title, heroName, gender)}
-        </p>
-      </div>
-    );
+    return <PrintTitlePage title={sub(story.title, heroName, gender)} coverLayout={layout} />;
   }
 
   if (pg.kind === "dedication") {
-    return (
-      <div className="w-full h-full bg-amber-50 flex flex-col items-center justify-center px-8 text-center" style={{ containerType: "size" }}>
-        {story.dedication_text ? (
-          <p className="whitespace-pre-wrap leading-relaxed italic text-gray-600" style={{ fontSize: "2.8cqh" }}>
-            {sub(story.dedication_text, heroName, gender)}
-          </p>
-        ) : (
-          <p className="text-xs text-gray-300 italic">No dedication set</p>
-        )}
-      </div>
-    );
+    return <PrintDedicationPage text={sub(story.dedication_text ?? "", heroName, gender)} coverLayout={layout} />;
+  }
+
+  if (pg.kind === "blank") {
+    return <div className="w-full h-full bg-white" />;
   }
 
   if (pg.kind === "story-image") {
@@ -289,22 +278,8 @@ function PageContent({
 
   if (pg.kind === "story-text") {
     return (
-      <div
-        className="w-full h-full flex justify-center text-center"
-        style={{ containerType: "size", paddingInline: "10cqw", ...textBoxPlacement(pg.storyPage.vertical_align), ...(pg.storyPage.vertical_align === "center" ? {} : { paddingBlock: "6cqh" }), ...panelBgStyle(panelBg, pg.storyPage.text_bg_url) }}
-      >
-        <p
-          className="whitespace-pre-wrap leading-relaxed"
-          style={{
-            fontFamily: textStyle.fontFamily,
-            fontSize: `${textStyle.fontSizePct}cqh`,
-            color: textStyle.color,
-            fontStyle: textStyle.italic ? "italic" : "normal",
-            textAlign: textStyle.alignment,
-          }}
-        >
-          {sub(pg.storyPage.text, heroName, gender)}
-        </p>
+      <div className="w-full h-full relative" style={panelBgStyle(panelBg, pg.storyPage.text_bg_url)}>
+        <PrintSplitText text={sub(pg.storyPage.text, heroName, gender)} textStyle={textStyle} verticalAlign={pg.storyPage.vertical_align} />
       </div>
     );
   }
@@ -324,33 +299,10 @@ function PageContent({
     const displayUrl = pg.orderPage?.image_url ?? pg.storyPage.image_url;
     if (!displayUrl) return <GeneratingPlaceholder />;
     const textHalf = pg.sceneDir === "left" ? "right" : "left";
-    const showPill = textStyle.textBoxBg !== "none";
     return (
       <div className="w-full h-full relative" style={{ containerType: "size" }}>
         <SpreadHalfImage src={displayUrl} alt={`Page ${pg.storyPage.page_number} text`} half={textHalf} />
-        <div className="absolute inset-0 flex justify-center text-center" style={{ paddingInline: "6cqw", ...textBoxPlacement(pg.storyPage.vertical_align) }}>
-          <p
-            className="whitespace-pre-wrap leading-relaxed"
-            style={{
-              // Padding and corners scale with the image (cqh), like the font, so the
-              // box keeps the same proportions on small preview cards and full size.
-              padding: "2.5cqh 3cqh",
-              borderRadius: "2.5cqh",
-              fontFamily: textStyle.fontFamily,
-              fontSize: `${textStyle.fontSizePct}cqh`,
-              color: textStyle.color,
-              fontStyle: textStyle.italic ? "italic" : "normal",
-              textAlign: textStyle.alignment,
-              ...(showPill ? {
-                backgroundColor: "rgba(255,255,255,0.55)",
-                backdropFilter: "blur(6px)",
-                WebkitBackdropFilter: "blur(6px)",
-              } : {}),
-            }}
-          >
-            {sub(pg.storyPage.text, heroName, gender)}
-          </p>
-        </div>
+        <PrintSpreadText text={sub(pg.storyPage.text, heroName, gender)} textStyle={textStyle} verticalAlign={pg.storyPage.vertical_align} />
         {pg.orderPage?.generation_status === "failed" && <FailedOverlay />}
       </div>
     );
@@ -468,7 +420,6 @@ export function OrderBookPreview({ orderId, heroName, gender, orderStatus, stand
   const [reverifyingPage, setReverifyingPage] = useState<number | null>(null);
   const [acceptingPage, setAcceptingPage] = useState<number | null>(null);
   const [reverifyResult, setReverifyResult] = useState<{ page: number; verified: boolean; reason: string } | null>(null);
-  const [spineAppearance, setSpineAppearance] = useState<{ spineColor: string; spineTextColor: string } | null>(null);
 
   useEffect(() => {
     if (document.getElementById("kitabee-google-fonts")) return;
@@ -485,18 +436,6 @@ export function OrderBookPreview({ orderId, heroName, gender, orderStatus, stand
   const spreads = buildSpreads(story, storyPages, orderPages);
   const currentSpread = spreads[spreadIndex];
   const zones = coverPreviewData?.dims ? computeCoverZones(coverPreviewData.dims) : null;
-
-  // Real sampled spine color + contrast-matched text color, same geometry
-  // renderCoverSpread uses at print time -- replaces the flat gray
-  // placeholder bar with what the spine will actually look like.
-  useEffect(() => {
-    if (!coverUrl || !coverPreviewData?.dims) { setSpineAppearance(null); return; }
-    let cancelled = false;
-    getSpineAppearance(coverUrl, coverPreviewData.dims)
-      .then((result) => { if (!cancelled) setSpineAppearance(result); })
-      .catch(() => { if (!cancelled) setSpineAppearance(null); });
-    return () => { cancelled = true; };
-  }, [coverUrl, coverPreviewData?.dims]);
 
   function pgKey(pg: SpreadPage): string {
     if (isStoryPage(pg)) return `${pg.kind}-${pg.storyPage.id}`;
@@ -723,34 +662,14 @@ export function OrderBookPreview({ orderId, heroName, gender, orderStatus, stand
                 coverPreviewData={coverPreviewData}
                 onClick={() => currentSpread.left && setActiveKey(pgKey(currentSpread.left))}
               />
-              {currentSpread.exterior && zones ? (
-                <div
-                  className="absolute top-0 bottom-0 pointer-events-none flex items-center justify-center overflow-hidden"
-                  style={{
-                    left: `${zones.spineLeftPct}%`,
-                    width: `${zones.spineWidthPct}%`,
-                    backgroundColor: spineAppearance?.spineColor ?? "#1f2937",
-                    containerType: "inline-size",
-                  }}
-                >
-                  {spineAppearance && (
-                    <span
-                      className="whitespace-nowrap"
-                      style={{
-                        writingMode: "vertical-rl",
-                        color: spineAppearance.spineTextColor,
-                        fontFamily: layout.fontFamily,
-                        fontSize: "50cqw",
-                        fontWeight: 600,
-                      }}
-                    >
-                      {sub(story.title, heroName, gender)}{layout.subtitle ? `: ${sub(layout.subtitle, heroName, gender)}` : ""}
-                    </span>
-                  )}
-                </div>
+              {currentSpread.exterior ? (
+                <SpineBand
+                  coverUrl={coverUrl} dims={coverPreviewData?.dims}
+                  title={sub(story.title, heroName, gender)} subtitle={sub(layout.subtitle, heroName, gender)}
+                  fontFamily={layout.fontFamily}
+                />
               ) : (
-                <div className={`shrink-0 ${currentSpread.exterior ? "w-2 bg-gray-800" : "w-px bg-gray-300"}`}
-                  style={currentSpread.exterior ? undefined : { boxShadow: "0 0 8px rgba(0,0,0,0.12)" }} />
+                <div className="shrink-0 w-px bg-gray-300" style={{ boxShadow: "0 0 8px rgba(0,0,0,0.12)" }} />
               )}
               <SpreadPageCard
                 pg={currentSpread.right}
