@@ -1,4 +1,5 @@
 import type { CoverLayout, TextStyle } from "@/lib/supabase/types";
+import { textWidthEm } from "@/lib/fontWidths";
 
 // The one place that decides where story text sits on a page: line breaks,
 // text size, line spacing, box position and box size.
@@ -73,17 +74,55 @@ export function wrapWords(text: string, charsPerLine: number): string[] {
   return result;
 }
 
+function wrapToWidth(words: string[], fits: (line: string) => boolean): string[] {
+  const lines: string[] = [];
+  let current = "";
+  for (const word of words) {
+    const candidate = current ? `${current} ${word}` : word;
+    if (!current || fits(candidate)) current = candidate;
+    else { lines.push(current); current = word; }
+  }
+  if (current) lines.push(current);
+  return lines;
+}
+
+// Story text: as few lines as the page width allows (that keeps the box
+// short), then each paragraph is evened out across those lines, so the box is
+// no wider than it needs to be and no single word is left on its own line.
+// Explicit newlines are kept, as in wrapWords.
+function wrapStoryText(text: string, fontFamily: string, maxEm: number): { lines: string[]; widestEm: number } {
+  const measure = (line: string) => textWidthEm(line, fontFamily);
+  const lines: string[] = [];
+  for (const para of text.split(/\n/)) {
+    const words = para.trim().split(/\s+/).filter(Boolean);
+    if (words.length === 0) { lines.push(""); continue; }
+    let best = wrapToWidth(words, (line) => measure(line) <= maxEm);
+    const count = best.length;
+    let low = 0;
+    let high = maxEm;
+    for (let i = 0; count > 1 && i < 16; i++) {
+      const mid = (low + high) / 2;
+      const attempt = wrapToWidth(words, (line) => measure(line) <= mid);
+      if (attempt.length <= count && attempt.every((line) => measure(line) <= maxEm)) { best = attempt; high = mid; }
+      else low = mid;
+    }
+    lines.push(...best);
+  }
+  return { lines, widestEm: Math.max(0, ...lines.map(measure)) };
+}
+
 // ── Page layouts ──────────────────────────────────────────────────────────────
 
 function storyTextBase(text: string, style: TextStyle, width: number, height: number) {
   const fontSize = Math.round(height * (style.fontSizePct / 100));
   const lineHeight = Math.round(fontSize * 1.55);
-  const paddingX = Math.round(width * 0.1);
+  const paddingX = Math.round(width * 0.09); // text may use 82% of the page, so the widest box stops 5% from each side
   const availableWidth = width - paddingX * 2;
-  const lines = wrapWords(text, Math.floor(availableWidth / (fontSize * 0.58)));
+  const { lines, widestEm } = wrapStoryText(text, style.fontFamily, availableWidth / fontSize);
+  const textWidth = Math.min(availableWidth, Math.ceil(widestEm * fontSize));
   const anchor: Anchor = style.alignment === "left" ? "start" : style.alignment === "right" ? "end" : "middle";
   const x = style.alignment === "left" ? paddingX : style.alignment === "right" ? width - paddingX : width / 2;
-  return { fontSize, lineHeight, paddingX, availableWidth, lines, anchor, x, totalH: lines.length * lineHeight };
+  return { fontSize, lineHeight, paddingX, textWidth, lines, anchor, x, totalH: lines.length * lineHeight };
 }
 
 /** Text half of a full-spread page: text over the picture in a white box. */
@@ -91,8 +130,9 @@ export function spreadTextLayout(
   text: string, style: TextStyle, verticalAlign: VerticalAlign,
   width = PAGE_SIZE_PX, height = PAGE_SIZE_PX,
 ): TextLayout {
-  const { fontSize, lineHeight, paddingX, availableWidth, lines, anchor, x, totalH } = storyTextBase(text, style, width, height);
-  // The box edge sits 8% in from the top/bottom page edge.
+  const { fontSize, lineHeight, paddingX, textWidth, lines, anchor, x, totalH } = storyTextBase(text, style, width, height);
+  // The box fits the text: widest line plus padding, whatever the line count.
+  // Its edge sits 8% in from the top/bottom page edge.
   const padX = Math.round(width * 0.04);
   const padY = Math.round(height * 0.03);
   const boxInset = Math.round(height * 0.08);
@@ -100,14 +140,14 @@ export function spreadTextLayout(
     : verticalAlign === "center" ? Math.round((height - totalH) / 2)
     : height - boxInset - padY - totalH;
   const boxX = style.alignment === "left" ? paddingX - padX
-    : style.alignment === "right" ? width - paddingX - Math.round(availableWidth * 0.9) - padX
-    : Math.round(width / 2 - availableWidth / 2) - padX;
+    : style.alignment === "right" ? width - paddingX - textWidth - padX
+    : Math.round(width / 2 - textWidth / 2) - padX;
   return {
     lines, fontFamily: style.fontFamily, fontSize, lineHeight, startY: blockTop + fontSize, x, anchor,
     color: style.color, italic: !!style.italic,
     box: style.textBoxBg === "none" ? null : {
       x: boxX, y: blockTop - padY,
-      width: availableWidth + padX * 2, height: totalH + padY * 2,
+      width: textWidth + padX * 2, height: totalH + padY * 2,
       radius: Math.round(width * 0.025),
     },
   };
