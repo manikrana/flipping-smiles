@@ -360,8 +360,8 @@ export function PreviewPanel({ story, pages, textStyle, panelBg, layoutType }: P
       </div>
 
       {/* Book spread */}
-      <div className="flex-1 flex items-center justify-center p-8 min-h-0">
-        <div className="flex items-center gap-4 w-full max-w-5xl">
+      <div className="flex-1 px-4 sm:px-8 py-5 min-h-0">
+        <div className="flex items-center justify-center gap-4 w-full h-full" style={{ containerType: "size" }}>
           {/* Prev arrow */}
           <button
             onClick={prev}
@@ -373,8 +373,10 @@ export function PreviewPanel({ story, pages, textStyle, panelBg, layoutType }: P
 
           {/* Spread */}
           <div
-            className="flex-1 rounded-lg overflow-hidden shadow-2xl relative"
-            style={{ aspectRatio: spreadAspect }}
+            className="shrink-0 rounded-lg overflow-hidden shadow-2xl relative"
+            // As wide as fits between the arrows (7rem with gaps) AND within the
+            // height left over, so the spread never covers the bars around it.
+            style={{ aspectRatio: spreadAspect, width: `min(100cqw - 7rem, 100cqh * (${spreadAspect}), 80rem)` }}
           >
             <div className="w-full h-full flex">
               {/* Left page */}
