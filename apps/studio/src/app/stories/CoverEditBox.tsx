@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { editCover, listCoverVersions, restoreCoverVersion, type CoverVersion } from "./book/coverEditActions";
+import { useEffect, useRef, useState } from "react";
+import { editCover, finishCoverUpload, listCoverVersions, restoreCoverVersion, startCoverUpload, type CoverVersion } from "./book/coverEditActions";
 
 interface Props {
   storyId: string;
@@ -17,8 +17,9 @@ interface Props {
 // Boy / Girl switch above the preview.
 export function CoverEditBox({ storyId, gender, coverUrl, disabled, onBusyChange, onCoverChange }: Props) {
   const [changes, setChanges] = useState("");
-  const [busy, setBusy] = useState<"edit" | "restore" | null>(null);
+  const [busy, setBusy] = useState<"edit" | "restore" | "upload" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
   const [versions, setVersions] = useState<CoverVersion[]>([]);
 
   useEffect(() => {
@@ -30,7 +31,7 @@ export function CoverEditBox({ storyId, gender, coverUrl, disabled, onBusyChange
     return () => { cancelled = true; };
   }, [storyId, gender, coverUrl]);
 
-  async function run(kind: "edit" | "restore", action: () => Promise<string>) {
+  async function run(kind: "edit" | "restore" | "upload", action: () => Promise<string>) {
     setBusy(kind);
     onBusyChange(true);
     setError(null);
@@ -43,6 +44,13 @@ export function CoverEditBox({ storyId, gender, coverUrl, disabled, onBusyChange
       setBusy(null);
       onBusyChange(false);
     }
+  }
+
+  async function upload(file: File) {
+    const { path, uploadUrl } = await startCoverUpload(storyId);
+    const res = await fetch(uploadUrl, { method: "PUT", headers: { "Content-Type": file.type || "application/octet-stream" }, body: file });
+    if (!res.ok) throw new Error("The upload didn't go through. Please try again.");
+    return finishCoverUpload(storyId, gender, path);
   }
 
   const locked = disabled || busy !== null;
@@ -76,6 +84,30 @@ export function CoverEditBox({ storyId, gender, coverUrl, disabled, onBusyChange
       ) : (
         <p className="text-xs text-gray-500">There is no {gender} cover to edit yet. Generate one below.</p>
       )}
+      <div>
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          className="hidden"
+          aria-label="Cover picture to upload"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = "";
+            if (file) run("upload", () => upload(file));
+          }}
+        />
+        <button
+          type="button"
+          onClick={() => fileRef.current?.click()}
+          disabled={locked}
+          className="w-full text-sm bg-gray-100 hover:bg-gray-200 text-gray-700 font-semibold px-3 py-2 rounded-lg disabled:opacity-60 transition-colors flex items-center justify-center gap-1.5"
+        >
+          {busy === "upload" && <span className="w-3 h-3 border-2 border-gray-400 border-t-transparent rounded-full animate-spin" />}
+          {busy === "upload" ? "Uploading…" : "⬆ Upload a cover"}
+        </button>
+        <p className="text-xs text-gray-400 mt-1">One wide picture, back and front together, without the title. Best at 4800 x 2550.</p>
+      </div>
       {error && <p className="text-xs text-red-600">{error}</p>}
       {versions.length > 0 && (
         <div>

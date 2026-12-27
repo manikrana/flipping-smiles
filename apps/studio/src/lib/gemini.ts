@@ -61,6 +61,11 @@ export function getGemini(): GoogleGenerativeAI {
 
 // Image generation and verification for Studio.
 export const NANO_BANANA_2_MODEL = "gemini-3.1-flash-image";
+
+// Cover art settings, shared by generate, edit and the blank order template.
+// Without imageSize the model returns ~1K (1376x768), which is stretched more
+// than 3x to fill the 4800x2550 cover and prints soft. 4K covers it natively.
+export const COVER_IMAGE_CONFIG = { aspectRatio: "16:9", imageSize: "4K" } as const;
 // Google's current recommended default text model.
 export const GEMINI_TEXT_MODEL = "gemini-3.1-flash";
 

@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createServerClient } from "@/lib/supabase/server";
 import { resolveStoragePath, signAsset, signAssets } from "@/lib/supabase/assets";
-import { getGemini, NANO_BANANA_2_MODEL, extractImageBuffer } from "@/lib/gemini";
+import { getGemini, NANO_BANANA_2_MODEL, COVER_IMAGE_CONFIG, extractImageBuffer } from "@/lib/gemini";
 import { logGeminiCall } from "@/lib/geminiLog";
 
 // Change part of an existing display cover, and go back to an earlier one.
@@ -58,6 +58,58 @@ export async function restoreCoverVersion(storyId: string, gender: Gender, path:
   return url;
 }
 
+// Uploads go straight from the browser to storage: a print-size picture is far
+// over the 1MB limit for data sent through a server action.
+export async function startCoverUpload(storyId: string): Promise<{ path: string; uploadUrl: string }> {
+  const supabase = createServerClient();
+  const path = `story-covers/${storyId}/upload-${Date.now()}`;
+  const { data, error } = await supabase.storage.from("assets").createSignedUploadUrl(path);
+  if (error || !data) throw new Error(`Couldn't start the upload: ${error?.message}`);
+  return { path, uploadUrl: data.signedUrl };
+}
+
+export async function finishCoverUpload(storyId: string, gender: Gender, uploadPath: string): Promise<string> {
+  const supabase = createServerClient();
+  if (!uploadPath.startsWith(`story-covers/${storyId}/upload-`)) throw new Error("That upload doesn't belong to this book");
+  try {
+    const { data, error } = await supabase.storage.from("assets").download(uploadPath);
+    if (error || !data) throw new Error("The upload didn't arrive. Please try again.");
+    const sharp = (await import("sharp")).default;
+    const input = Buffer.from(await data.arrayBuffer());
+    let width = 0;
+    let height = 0;
+    try {
+      ({ width = 0, height = 0 } = await sharp(input).metadata());
+    } catch { /* not a picture: caught by the size check below */ }
+    if (!width || !height) throw new Error("That file isn't a picture. Use a JPG or PNG.");
+    const ratio = width / height;
+    if (ratio < 1.7 || ratio > 2) {
+      throw new Error(`This picture is ${width} x ${height}. A cover is one wide picture (back and front together), about 1.88 times as wide as it is tall.`);
+    }
+    const cover = await sharp(input)
+      .resize(COVER_WIDTH, COVER_HEIGHT, { fit: "fill", kernel: "lanczos3" })
+      .flatten({ background: "#ffffff" })
+      .jpeg({ quality: 92 })
+      .toBuffer();
+    return await storeCover(supabase, storyId, gender, cover);
+  } finally {
+    await supabase.storage.from("assets").remove([uploadPath]);
+  }
+}
+
+// Saves a finished cover as a new file and makes it the one in use.
+async function storeCover(supabase: ReturnType<typeof createServerClient>, storyId: string, gender: Gender, cover: Buffer): Promise<string> {
+  const path = `story-covers/${storyId}/cover-${gender}-${Date.now()}.jpg`;
+  const { error: uploadError } = await supabase.storage
+    .from("assets")
+    .upload(path, cover, { contentType: "image/jpeg", upsert: false });
+  if (uploadError) throw new Error(`Upload failed: ${uploadError.message}`);
+  const { error } = await supabase.from("stories").update(coverUpdate(gender, path)).eq("id", storyId);
+  if (error) throw new Error(error.message);
+  revalidatePath(`/stories/${storyId}`);
+  return signAsset(supabase, path);
+}
+
 export async function editCover(storyId: string, gender: Gender, instructions: string): Promise<string> {
   const supabase = createServerClient();
   const changes = instructions.trim();
@@ -78,7 +130,7 @@ export async function editCover(storyId: string, gender: Gender, instructions: s
 
   const model = getGemini().getGenerativeModel({
     model: NANO_BANANA_2_MODEL,
-    generationConfig: { responseModalities: ["IMAGE", "TEXT"], imageConfig: { aspectRatio: "16:9" } } as never,
+    generationConfig: { responseModalities: ["IMAGE", "TEXT"], imageConfig: COVER_IMAGE_CONFIG } as never,
   });
   const result = await model.generateContent([
     { inlineData: { data: base.toString("base64"), mimeType: "image/jpeg" } },
@@ -94,15 +146,6 @@ export async function editCover(storyId: string, gender: Gender, instructions: s
     .jpeg({ quality: 92 })
     .toBuffer();
 
-  const storagePath = `story-covers/${storyId}/cover-${gender}-${Date.now()}.jpg`;
-  const { error: uploadError } = await supabase.storage
-    .from("assets")
-    .upload(storagePath, finalBuffer, { contentType: "image/jpeg", upsert: false });
-  if (uploadError) throw new Error(`Upload failed: ${uploadError.message}`);
   await logGeminiCall(supabase, { callType: "template_cover_display", storyId });
-
-  const { error } = await supabase.from("stories").update(coverUpdate(gender, storagePath)).eq("id", storyId);
-  if (error) throw new Error(error.message);
-  revalidatePath(`/stories/${storyId}`);
-  return signAsset(supabase, storagePath);
+  return storeCover(supabase, storyId, gender, finalBuffer);
 }

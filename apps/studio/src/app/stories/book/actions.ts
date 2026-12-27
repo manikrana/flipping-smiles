@@ -3,7 +3,7 @@
 import { createServerClient } from "@/lib/supabase/server";
 import { signAsset, signAssets, resolveStoragePath } from "@/lib/supabase/assets";
 import { revalidatePath } from "next/cache";
-import { getGemini, NANO_BANANA_2_MODEL, extractImageBuffer, urlToInlineData } from "@/lib/gemini";
+import { getGemini, NANO_BANANA_2_MODEL, COVER_IMAGE_CONFIG, extractImageBuffer, urlToInlineData } from "@/lib/gemini";
 import { getCoverDimensions, GELATO_MIN_PAGES, GELATO_MAX_PAGES } from "@/lib/gelato";
 import type { GelatoCoverDimensions } from "@/lib/gelato";
 import type { CoverLayout, TextStyle } from "@/lib/supabase/types";
@@ -229,7 +229,7 @@ export async function generateCoverSpread(
   // Gemini-supported ratio to the true ~1.88:1 print canvas.
   const model = getGemini().getGenerativeModel({
     model: NANO_BANANA_2_MODEL,
-    generationConfig: { responseModalities: ["IMAGE", "TEXT"], imageConfig: { aspectRatio: "16:9" } } as never,
+    generationConfig: { responseModalities: ["IMAGE", "TEXT"], imageConfig: COVER_IMAGE_CONFIG } as never,
   });
 
   const parts: Parameters<typeof model.generateContent>[0] = [];
@@ -347,7 +347,7 @@ export async function generateCoverSwapTemplate(
   // generateCoverSpread above and coverPrompt.ts's top-of-file comment.
   const model = getGemini().getGenerativeModel({
     model: NANO_BANANA_2_MODEL,
-    generationConfig: { responseModalities: ["IMAGE", "TEXT"], imageConfig: { aspectRatio: "16:9" } } as never,
+    generationConfig: { responseModalities: ["IMAGE", "TEXT"], imageConfig: COVER_IMAGE_CONFIG } as never,
   });
 
   const parts: Parameters<typeof model.generateContent>[0] = [];

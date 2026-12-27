@@ -47,9 +47,9 @@ export const GEMINI_CALL_COST_USD: Record<string, number> = {
   // 4K output (2520 image tokens at $60/M). Store preview fill-ins stay at 1K.
   order_fillin_page: 0.15,
   order_fillin_cover: 0.15,
+  template_cover_base: 0.15,
+  template_cover_display: 0.15,
   template_page_base: 0.09,
-  template_cover_base: 0.09,
-  template_cover_display: 0.09,
   template_age_band_resize: 0.07,
   character_source_hair_judge: 0.0004,
   character_cartoon: 0.07,
