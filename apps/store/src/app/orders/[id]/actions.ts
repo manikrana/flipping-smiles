@@ -1,6 +1,6 @@
 "use server";
 
-import { confirmSceneStretch, PRESERVE_SCENE_GEOMETRY, SCENE_STRETCH_CHECK, spreadAspectRatioIssue, sourcePhotoHairPrompt, type SourcePhotoBun, parseRichLine, storyBoldWeight, toRichRuns, wrapRichLine, type RichChar } from "@kitabee/core";
+import { confirmSceneStretch, heroShadowInstruction, PRESERVE_SCENE_GEOMETRY, SCENE_STRETCH_CHECK, spreadAspectRatioIssue, sourcePhotoHairPrompt, type SourcePhotoBun, parseRichLine, storyBoldWeight, toRichRuns, wrapRichLine, type RichChar } from "@kitabee/core";
 
 import { personalizeText } from "@/lib/personalize";
 import { createServerClient } from "@/lib/supabase/server";
@@ -102,6 +102,8 @@ async function fillInHeroIdentity(
   headSheetUrl?: string | null,
   photoBun?: SourcePhotoBun,
   geometryFeedback?: string,
+  // Null for every book except those listed in heroShadow.ts (packages/core).
+  shadowInstruction?: string | null,
 ): Promise<Buffer> {
   const model = getGemini().getGenerativeModel({
     model: NANO_BANANA_2_MODEL,
@@ -172,6 +174,7 @@ async function fillInHeroIdentity(
 
   const hairRule = sourcePhotoHairPrompt(photoBun);
   if (hairRule) parts.push(hairRule);
+  if (shadowInstruction) parts.push(shadowInstruction);
   const result = await model.generateContent(parts);
   return extractImageBuffer(result.response);
 }
@@ -476,9 +479,10 @@ async function generateScene(
     geometryFeedback = reason;
     console.warn(`[order-scene] attempt ${attempt}/${MAX_SWAP_ATTEMPTS} failed geometry check: ${reason}`);
   }
+  const shadowInstruction = heroShadowInstruction({ storyId: logCtx?.storyId, kind: "page", scenePrompt: sceneContext });
   const candidates: { buffer: Buffer; structuralFail: boolean }[] = [];
   for (let attempt = 1; attempt <= MAX_SWAP_ATTEMPTS; attempt++) {
-    const buffer = await fillInHeroIdentity(characterImageUrl, cartoonHeadshotUrl, approvedSceneUrl, heroGender, sceneContext, usingCostumedSheet, headSheetUrl, photoBun, geometryFeedback);
+    const buffer = await fillInHeroIdentity(characterImageUrl, cartoonHeadshotUrl, approvedSceneUrl, heroGender, sceneContext, usingCostumedSheet, headSheetUrl, photoBun, geometryFeedback, shadowInstruction);
     if (logCtx) await logGeminiCall(supabase, { callType: "order_fillin_page", storyId: logCtx.storyId, pageId: logCtx.pageId, orderId: logCtx.orderId });
     if (textZoneSceneDir) {
       const issue = spreadAspectRatioIssue(await sharp(buffer).metadata());

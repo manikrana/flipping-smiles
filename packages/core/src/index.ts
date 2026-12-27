@@ -8,3 +8,4 @@ export { frontCoverTextSvg, frontCoverTitleGlow } from "./frontCoverText";
 export * from "./sourcePhotoHair";
 export * from "./sceneGeometry";
 export * from "./richText";
+export * from "./heroShadow";

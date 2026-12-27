@@ -1,6 +1,6 @@
 "use server";
 
-import { confirmSceneStretch, PRESERVE_SCENE_GEOMETRY, SCENE_STRETCH_CHECK, spreadAspectRatioIssue, sourcePhotoHairPrompt, type SourcePhotoBun } from "@kitabee/core";
+import { confirmSceneStretch, heroShadowInstruction, PRESERVE_SCENE_GEOMETRY, SCENE_STRETCH_CHECK, spreadAspectRatioIssue, sourcePhotoHairPrompt, type SourcePhotoBun } from "@kitabee/core";
 
 import { createServerClient } from "@/lib/supabase/server";
 import { signAsset, signAssets, resolveStoragePath } from "@/lib/supabase/assets";
@@ -148,6 +148,8 @@ async function fillInHeroIdentity(
   hairContext?: Buffer | null,
   photoBun?: SourcePhotoBun,
   geometryFeedback?: string,
+  // Null for every book except those listed in heroShadow.ts (packages/core).
+  shadowInstruction?: string | null,
 ): Promise<Buffer> {
   const model = getGemini().getGenerativeModel({
     model: NANO_BANANA_2_MODEL,
@@ -219,6 +221,7 @@ async function fillInHeroIdentity(
       : "") +
     `\n\nPerform a strict-likeness fill-in of the blank silhouette only. Preserve every other pixel of the scene image exactly.`
   );
+  if (shadowInstruction) parts.push(shadowInstruction);
 
   const result = await model.generateContent(parts);
   return extractImageBuffer(result.response);
@@ -657,11 +660,13 @@ async function generateOrderScene(
     geometryFeedback = reason;
     await record(attempt, "scene geometry", "retry", reason, buffer);
   }
+  const shadowInstruction = logCtx
+    ? heroShadowInstruction({ storyId: logCtx.storyId, kind: logCtx.kind, scenePrompt: sceneContext }) : null;
   const candidates: { buffer: Buffer; structuralFail: boolean; attempt: number }[] = [];
   for (let attempt = 1; attempt <= MAX_SWAP_ATTEMPTS; attempt++) {
     let buffer: Buffer;
     try {
-      buffer = await fillInHeroIdentity(characterSheetUrl, approvedSceneUrl, heroGender, textSwap, sceneContext, usingCostumedSheet, groundTruthPortraitUrl, headSheetUrl, selectedHead, selection?.hairContext, photoBun, geometryFeedback);
+      buffer = await fillInHeroIdentity(characterSheetUrl, approvedSceneUrl, heroGender, textSwap, sceneContext, usingCostumedSheet, groundTruthPortraitUrl, headSheetUrl, selectedHead, selection?.hairContext, photoBun, geometryFeedback, shadowInstruction);
     } catch (error) {
       await record(attempt, "scene", "error", "Scene generation did not return an image.");
       if (!qualityEnabled || (attempt === MAX_SWAP_ATTEMPTS && !candidates.length) ||
