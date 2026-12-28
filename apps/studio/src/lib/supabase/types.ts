@@ -558,6 +558,13 @@ export type Database = {
         };
         Returns: boolean;
       };
+      replace_worker_preview_artwork: {
+        Args: {
+          p_order_id: string; p_job_id: string; p_attempt: number; p_page_id: string;
+          p_expected_url: string; p_image_url: string; p_verified: boolean; p_quality: string | null;
+        };
+        Returns: boolean;
+      };
       select_order_page_attempt: {
         Args: {
           p_order_id: string; p_attempt_id: string; p_page_id: string; p_expected_image: string | null;

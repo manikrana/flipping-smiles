@@ -17,6 +17,16 @@ export { PRINT_DPI, PAGE_SIZE_PX };
 
 export type RenderedPage = { buffer: Buffer; width: number; height: number };
 
+// Judge the source before resizing it into the 300-DPI PDF. A native 4K
+// spread can be shorter than two 300-DPI pages depending on its aspect ratio.
+const MIN_SOURCE_PAGE_PX = Math.ceil(PAGE_SIZE_PX * 200 / PRINT_DPI);
+
+export async function hasPrintResolution(buffer: Buffer, spread = false) {
+  const image = await sharp(buffer).metadata();
+  return (image.width ?? 0) >= MIN_SOURCE_PAGE_PX * (spread ? 2 : 1)
+    && (image.height ?? 0) >= MIN_SOURCE_PAGE_PX;
+}
+
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 function escapeXml(s: string) {
@@ -209,7 +219,8 @@ export async function renderCoverSpread(
   title: string,
   layout: CoverLayout,
   backCover: BackCoverContent,
-  dims: GelatoCoverDimensions
+  dims: GelatoCoverDimensions,
+  verifyResolution = false,
 ): Promise<RenderedPage> {
   const width = mmToPx(dims.wraparoundInsideSize.width);
   const height = mmToPx(dims.wraparoundInsideSize.height);
@@ -227,6 +238,9 @@ export async function renderCoverSpread(
   };
 
   const buf = await fetchBuffer(imageUrl);
+  if (verifyResolution && !await hasPrintResolution(buf, true)) {
+    throw new Error("The cover artwork is too small for print. Generate the cover again before exporting.");
+  }
   const resized = await sharp(buf).resize(width, height, { fit: "cover", position: "centre" }).toBuffer();
 
   const fontPath = await resolveFontPath(layout.fontFamily);
@@ -571,15 +585,8 @@ export async function renderDedicationPage(
 // ── Overlay page (overlay_bottom) ─────────────────────────────────────────────
 // Embeds the pre-composited text_image_url at native dimensions — no crop, no resize.
 
-export async function renderOverlayPage(imageUrl: string): Promise<RenderedPage> {
-  const buf = await fetchBuffer(imageUrl);
-  const width = PAGE_SIZE_PX;
-  const height = PAGE_SIZE_PX;
-  const jpeg = await sharp(buf)
-    .resize(width, height, { fit: "cover", position: "centre" })
-    .jpeg({ quality: 92 })
-    .toBuffer();
-  return { buffer: jpeg, width, height };
+export async function renderOverlayPage(imageUrl: string, storyPage?: number): Promise<RenderedPage> {
+  return renderImagePage(imageUrl, PAGE_SIZE_PX, PAGE_SIZE_PX, storyPage);
 }
 
 // ── Image page (split_horizontal) ─────────────────────────────────────────────
@@ -587,9 +594,13 @@ export async function renderOverlayPage(imageUrl: string): Promise<RenderedPage>
 export async function renderImagePage(
   imageUrl: string,
   width = PAGE_SIZE_PX,
-  height = PAGE_SIZE_PX
+  height = PAGE_SIZE_PX,
+  storyPage?: number,
 ): Promise<RenderedPage> {
   const buf = await fetchBuffer(imageUrl);
+  if (storyPage !== undefined && !await hasPrintResolution(buf)) {
+    throw new Error(`Story page ${storyPage} artwork is too small for print. Generate the page again before exporting.`);
+  }
   const jpeg = await sharp(buf)
     .resize(width, height, { fit: "cover", position: "centre" })
     .jpeg({ quality: 92 })
@@ -714,8 +725,12 @@ export async function renderSpreadScenePage(
   sceneDir: "left" | "right",
   width = PAGE_SIZE_PX,
   height = PAGE_SIZE_PX,
+  storyPage?: number,
 ): Promise<RenderedPage> {
   const buf = await fetchBuffer(spreadUrl);
+  if (storyPage !== undefined && !await hasPrintResolution(buf, true)) {
+    throw new Error(`Story page ${storyPage} artwork is too small for print. Generate the page again before exporting.`);
+  }
   const jpeg = await cropSpreadHalf(buf, sceneDir, width, height)
     .jpeg({ quality: 92 })
     .toBuffer();
