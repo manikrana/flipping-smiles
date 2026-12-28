@@ -39,7 +39,11 @@ export type TextLayout = {
   box: { x: number; y: number; width: number; height: number; radius: number } | null;
 };
 
-export const TEXT_BOX_FILL = "rgba(255,255,255,0.55)";
+// The box is frosted glass: the picture behind it is blurred, then tinted white,
+// so shapes and small details don't compete with the words.
+export const TEXT_BOX_FILL = "rgba(255,255,255,0.65)";
+/** Blur strength (standard deviation) as a share of the page height. */
+export const TEXT_BOX_BLUR = 0.0137;
 
 // ── Line breaking ─────────────────────────────────────────────────────────────
 
@@ -126,7 +130,7 @@ function toPieces(line: RichChar[], fontFamily: string, fontSize: number): TextP
 function storyTextBase(text: string, style: TextStyle, width: number, height: number) {
   const fontSize = Math.round(height * (style.fontSizePct / 100));
   const lineHeight = Math.round(fontSize * 1.55);
-  const paddingX = Math.round(width * 0.09); // text may use 82% of the page, so the widest box stops 5% from each side
+  const paddingX = Math.round(width * 0.075); // text may use 85% of the page: words stay 12mm inside the trimmed edge
   const availableWidth = width - paddingX * 2;
   const { lines: richLines, widestEm } = wrapStoryText(text, style.fontFamily, availableWidth / fontSize);
   const lines = richLines.map((line) => line.map((c) => c.char).join(""));
@@ -144,10 +148,10 @@ export function spreadTextLayout(
 ): TextLayout {
   const { fontSize, lineHeight, paddingX, textWidth, lines, pieces, anchor, x, totalH } = storyTextBase(text, style, width, height);
   // The box fits the text: widest line plus padding, whatever the line count.
-  // Its edge sits 8% in from the top/bottom page edge.
-  const padX = Math.round(width * 0.04);
+  // Its edge sits 6% in from the top/bottom page edge, 9mm inside the trimmed edge.
+  const padX = Math.round(width * 0.03); // the widest box stops 4.5% from each side, 6mm inside the trimmed edge
   const padY = Math.round(height * 0.03);
-  const boxInset = Math.round(height * 0.08);
+  const boxInset = Math.round(height * 0.06);
   const blockTop = verticalAlign === "top" ? boxInset + padY
     : verticalAlign === "center" ? Math.round((height - totalH) / 2)
     : height - boxInset - padY - totalH;

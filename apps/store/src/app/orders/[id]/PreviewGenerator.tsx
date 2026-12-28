@@ -165,12 +165,12 @@ function PreviewContent({
             className="absolute flex justify-center px-[3%] text-center"
             style={{
               ...(spreadTextSide(layoutType) === "left" ? { left: 0, right: "50%" } : { left: "50%", right: 0 }),
-              // Mirrors the studio preview and print composite: top/bottom sit 8% in from the edge.
+              // Mirrors the studio preview and print composite: top/bottom sit 6% in from the edge.
               ...(verticalAlign === "top"
-                ? { top: "8%", bottom: "auto", alignItems: "flex-start" }
+                ? { top: "6%", bottom: "auto", alignItems: "flex-start" }
                 : verticalAlign === "center"
                 ? { top: 0, bottom: 0, alignItems: "center" }
-                : { top: "auto", bottom: "8%", alignItems: "flex-end" }),
+                : { top: "auto", bottom: "6%", alignItems: "flex-end" }),
             }}
           >
             <p
@@ -182,7 +182,7 @@ function PreviewContent({
                 // cards than in the full-size view. Values match the old look at full size.
                 padding: "2.5cqh 3cqh",
                 borderRadius: "2.5cqh",
-                ...(textStyle.textBoxBg !== "none" ? { backgroundColor: "rgba(255,255,255,0.55)", backdropFilter: "blur(6px)", WebkitBackdropFilter: "blur(6px)" } : {}),
+                ...(textStyle.textBoxBg !== "none" ? { backgroundColor: "rgba(255,255,255,0.65)", backdropFilter: "blur(6px)", WebkitBackdropFilter: "blur(6px)" } : {}),
               }}
             >
               <RichText text={text} fontFamily={textStyle.fontFamily} />

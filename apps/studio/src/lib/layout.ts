@@ -8,7 +8,7 @@ import { patternToSvgDefs } from "@/lib/patterns";
 import { resolveFontPath, neutralizeBrokenLigatures } from "@/lib/composite";
 import { getFeaturedBookTitleLayout } from "@/lib/featuredBookTitle";
 import {
-  PRINT_DPI, PAGE_SIZE_PX, TEXT_BOX_FILL, TITLE_PAGE_BG, DEDICATION_PAGE_BG, wrapWords,
+  PRINT_DPI, PAGE_SIZE_PX, TEXT_BOX_FILL, TEXT_BOX_BLUR, TITLE_PAGE_BG, DEDICATION_PAGE_BG, wrapWords,
   spreadTextLayout, splitTextLayout, titlePageLayout, dedicationPageLayout, drawPieces, type TextLayout,
 } from "@/lib/printText";
 import { boldCut } from "@/lib/fontWidths";
@@ -722,6 +722,32 @@ export async function renderSpreadScenePage(
   return { buffer: jpeg, width, height };
 }
 
+// The picture behind a text box, blurred and cut to the box's rounded shape.
+// Blurs a wider area first so the box's edges pick up what is just outside it,
+// as the browser's backdrop blur does in the studio preview.
+async function blurredBoxArea(page: Buffer, box: NonNullable<TextLayout["box"]>, width: number, height: number) {
+  const sigma = height * TEXT_BOX_BLUR;
+  const pad = Math.ceil(sigma * 3);
+  const left = Math.max(0, box.x - pad);
+  const top = Math.max(0, box.y - pad);
+  const areaWidth = Math.min(width, box.x + box.width + pad) - left;
+  const areaHeight = Math.min(height, box.y + box.height + pad) - top;
+  const blurred = await sharp(page)
+    .extract({ left, top, width: areaWidth, height: areaHeight })
+    .blur(sigma)
+    .toBuffer();
+  const mask = Buffer.from(
+    `<svg width="${box.width}" height="${box.height}"><rect width="100%" height="100%" rx="${box.radius}" fill="#fff"/></svg>`
+  );
+  const input = await sharp(blurred)
+    .extract({ left: box.x - left, top: box.y - top, width: box.width, height: box.height })
+    .ensureAlpha()
+    .composite([{ input: mask, blend: "dest-in" }])
+    .png()
+    .toBuffer();
+  return { input, left: box.x, top: box.y };
+}
+
 // ── Spread text page (spread_left / spread_right) ─────────────────────────────
 // Crops the bleed half, applies a scrim gradient for text legibility, then overlays text.
 
@@ -758,8 +784,9 @@ export async function renderSpreadTextPage(
 
   const textPng = await svgToPng(textSvg, boldPath ? [fontPath, boldPath] : fontPath);
 
+  const glass = box ? [await blurredBoxArea(bleedBuf, box, width, height)] : [];
   const buffer = await sharp(bleedBuf)
-    .composite([{ input: textPng, blend: "over" }])
+    .composite([...glass, { input: textPng, blend: "over" }])
     .jpeg({ quality: 92 })
     .toBuffer();
 
