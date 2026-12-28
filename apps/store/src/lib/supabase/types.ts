@@ -39,6 +39,7 @@ export type Database = {
           page_number: number;
           text: string;
           scene_prompt: string;
+          default_character_description: string | null;
           image_url: string | null;
           image_url_girl: string | null;
           hero_on_page: boolean;

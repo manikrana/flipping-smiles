@@ -1,6 +1,6 @@
 "use server";
 
-import { confirmSceneStretch, heroShadowInstruction, PRESERVE_SCENE_GEOMETRY, SCENE_STRETCH_CHECK, spreadAspectRatioIssue, sourcePhotoHairPrompt, type SourcePhotoBun } from "@kitabee/core";
+import { confirmSceneStretch, heroShadowInstruction, PRESERVE_SCENE_GEOMETRY, SCENE_STRETCH_CHECK, cleanPageOutfit, pageOutfitCoversHair, pageOutfitInstruction, pageOutfitJudgePrompt, pageOutfitPreserveException, PAGE_OUTFIT_REFERENCE_NOTE, spreadAspectRatioIssue, sourcePhotoHairPrompt, type SourcePhotoBun } from "@kitabee/core";
 
 import { createServerClient } from "@/lib/supabase/server";
 import { signAsset, signAssets, resolveStoragePath } from "@/lib/supabase/assets";
@@ -10,6 +10,7 @@ import { compositeTextOntoImage, resolveFontPath } from "@/lib/composite";
 import { getGemini, NANO_BANANA_2_MODEL, urlToInlineData, extractImageBuffer, generateCostumedSheetBuffer, generateCheckedHeadSheet, GeminiNoImageError } from "@/lib/gemini";
 import { refineHeroFace } from "@/lib/faceRefine";
 import { logGeminiCall } from "@/lib/geminiLog";
+import { createHash } from "node:crypto";
 import sharp from "sharp";
 import { generationQualityEnabled, selectHeadReference, judgeHair, inspectReferenceHair, describeReferenceHair, HAIR_CONSTRAINTS, type HairShape } from "@/lib/generationQuality";
 import { createGenerationHistory, pruneGenerationHistory } from "@/lib/generationHistory";
@@ -150,11 +151,15 @@ async function fillInHeroIdentity(
   geometryFeedback?: string,
   // Null for every book except those listed in heroShadow.ts (packages/core).
   shadowInstruction?: string | null,
+  // This page's own outfit, in words. Set only when the page has one; the
+  // caller then passes the neutral sheet and leaves usingCostumedSheet false.
+  pageOutfit?: string | null,
+  imageSize: "1K" | "4K" = FILL_IN_IMAGE_SIZE,
 ): Promise<Buffer> {
   const model = getGemini().getGenerativeModel({
     model: NANO_BANANA_2_MODEL,
     systemInstruction: buildFillInSystemPrompt(),
-    generationConfig: { responseModalities: ["IMAGE", "TEXT"], imageConfig: { imageSize: FILL_IN_IMAGE_SIZE } } as never,
+    generationConfig: { responseModalities: ["IMAGE", "TEXT"], imageConfig: { imageSize } } as never,
   });
 
   const parts: Parameters<typeof model.generateContent>[0] = [];
@@ -173,8 +178,8 @@ async function fillInHeroIdentity(
   // (measured on real orders), so telling the model to also copy the face
   // from it created two conflicting face references.
   parts.push(
-    selectedHead ? "BODY REFERENCE (above): use this for body proportions and wardrobe only." : headSheetUrl
-      ? `BODY & OUTFIT SHEET (4 full-body panels -- FRONT, LEFT, RIGHT, BACK). Use this sheet ONLY for body proportions and build, limb skin tone${usingCostumedSheet ? ", and the exact outfit (front, side and back). WARDROBE LOCK: this sheet is the SOLE authority for every garment, garment colour, pattern/graphic, bottom, shoe, and accessory. No later reference may alter or override its clothing" : ""}. DO NOT take the face or hair from this sheet: the faces on it are tiny and unreliable and can disagree with the child's real likeness. This child's face and hair come ONLY from the portrait and the head turnaround.`
+    selectedHead ? `BODY REFERENCE (above): use this for body proportions${pageOutfit ? ` only. ${PAGE_OUTFIT_REFERENCE_NOTE}` : " and wardrobe only."}` : headSheetUrl
+      ? `BODY & OUTFIT SHEET (4 full-body panels -- FRONT, LEFT, RIGHT, BACK). Use this sheet ONLY for body proportions and build, limb skin tone${usingCostumedSheet ? ", and the exact outfit (front, side and back). WARDROBE LOCK: this sheet is the SOLE authority for every garment, garment colour, pattern/graphic, bottom, shoe, and accessory. No later reference may alter or override its clothing" : ""}.${pageOutfit ? ` ${PAGE_OUTFIT_REFERENCE_NOTE}` : ""} DO NOT take the face or hair from this sheet: the faces on it are tiny and unreliable and can disagree with the child's real likeness. This child's face and hair come ONLY from the portrait and the head turnaround.`
       : (
     `IDENTITY REFERENCE SHEET (study all 4 panels — FRONT, LEFT, RIGHT, BACK — before rendering anything). ` +
       `This is a specific individual child, not a generic character archetype. Note precisely, from the sheet:\n` +
@@ -185,21 +190,21 @@ async function fillInHeroIdentity(
       `- Skin tone and undertone\n` +
       `- Any distinguishing features (ear shape, chin shape, cheek fullness)\n` +
       (usingCostumedSheet ? `- Exact clothing/outfit as shown in the sheet — this is the hero's defined costume for this book\n` : "") +
-      `You will reproduce THIS EXACT child's face, hair${usingCostumedSheet ? ", and outfit" : ""}, not a similar-looking or generic substitute.`
+      `You will reproduce THIS EXACT child's face, hair${usingCostumedSheet ? ", and outfit" : ""}, not a similar-looking or generic substitute.${pageOutfit ? ` ${PAGE_OUTFIT_REFERENCE_NOTE}` : ""}`
       )
   );
 
   if (groundTruthPortraitUrl && !selectedHead) {
     parts.push(await urlToInlineData(groundTruthPortraitUrl, "image/png"));
     parts.push(
-      `ORIGINAL PORTRAIT (above): generated earlier, before the sheet, and before any costume edit -- the single most faithful likeness reference for this child's actual face available. The sheet is derived from this portrait, but each edit hop has some chance of drifting slightly. If the sheet's face ever looks even slightly different from this portrait in shape, proportions, or features, TRUST THIS PORTRAIT over the sheet for the face specifically. ${usingCostumedSheet ? "ZERO WARDROBE AUTHORITY: ignore and do not copy any shirt, dress, graphic, colour, bottom, shoe, or accessory visible in this portrait. Those belong to the source photo, not this book. The BODY & OUTFIT SHEET is the sole wardrobe authority." : "Use the sheet for the side/back angles and pose."}`
+      `ORIGINAL PORTRAIT (above): generated earlier, before the sheet, and before any costume edit -- the single most faithful likeness reference for this child's actual face available. The sheet is derived from this portrait, but each edit hop has some chance of drifting slightly. If the sheet's face ever looks even slightly different from this portrait in shape, proportions, or features, TRUST THIS PORTRAIT over the sheet for the face specifically. ${usingCostumedSheet ? "ZERO WARDROBE AUTHORITY: ignore and do not copy any shirt, dress, graphic, colour, bottom, shoe, or accessory visible in this portrait. Those belong to the source photo, not this book. The BODY & OUTFIT SHEET is the sole wardrobe authority." : "Use the sheet for the side/back angles and pose."}${pageOutfit ? ` ${PAGE_OUTFIT_REFERENCE_NOTE}` : ""}`
     );
   }
 
   if (headSheetUrl && !selectedHead) {
     parts.push(await urlToInlineData(headSheetUrl, "image/png"));
     parts.push(
-      `HEAD TURNAROUND (above): six large views of this child's head -- FRONT, 3/4 LEFT, LEFT PROFILE, BACK, 3/4 RIGHT, RIGHT PROFILE. This is the best reference for how this exact face looks at each angle. Look at which way the blank silhouette's head is turned in the scene, find the closest view on this turnaround, and copy that view's face exactly: same face shape, jaw, cheeks, eyes, brows, nose, lips, ears, hairline and hair. Use it for angle-specific shape (profile nose/chin line, ear, hair at the sides and back); use the portrait for frontal likeness and the body sheet for body proportions and outfit.${usingCostumedSheet ? " ZERO WARDROBE AUTHORITY: ignore any clothing fragments visible at the neck or shoulders; never extend them into the scene." : ""}`
+      `HEAD TURNAROUND (above): six large views of this child's head -- FRONT, 3/4 LEFT, LEFT PROFILE, BACK, 3/4 RIGHT, RIGHT PROFILE. This is the best reference for how this exact face looks at each angle. Look at which way the blank silhouette's head is turned in the scene, find the closest view on this turnaround, and copy that view's face exactly: same face shape, jaw, cheeks, eyes, brows, nose, lips, ears, hairline and hair. Use it for angle-specific shape (profile nose/chin line, ear, hair at the sides and back); use the portrait for frontal likeness and the body sheet for body proportions and outfit.${usingCostumedSheet ? " ZERO WARDROBE AUTHORITY: ignore any clothing fragments visible at the neck or shoulders; never extend them into the scene." : ""}${pageOutfit ? ` ${PAGE_OUTFIT_REFERENCE_NOTE}` : ""}`
     );
   }
 
@@ -211,7 +216,7 @@ async function fillInHeroIdentity(
     `Every other character and element is already fully rendered and must be preserved exactly as-is — do not change background, lighting, composition, other characters, or anything outside the blank silhouette.\n\n` +
     `TASK: replace ONLY the blank silhouette with the exact child from ${selectedHead ? "the single head reference above" : headSheetUrl ? "the portrait and head turnaround above" : "the identity reference sheet above"} — same face shape, same hairstyle and hair colour, same eye shape/colour, same skin tone, same distinguishing features. This is a strict likeness match, not "a child who looks similar" — imagine the reference child's own parent looking at the result and immediately recognizing them, not just seeing "some kid". Keep the silhouette's existing pose, position, and scale exactly. ${usingCostumedSheet
       ? `WARDROBE LOCK: reproduce the complete outfit from the BODY & OUTFIT SHEET exactly. Match garment types, dominant colours, patterns/graphics, bottoms, shoes, and accessories. Never use, blend with, or borrow clothing from the ORIGINAL PORTRAIT or HEAD TURNAROUND. Before finalizing, compare the rendered outfit against the body sheet item by item and correct every mismatch.`
-      : `Add simple clothing consistent with the rest of the scene and appropriate for a ${heroGender}, since the silhouette has none.`} ${selectedHead ? HAIR_CONSTRAINTS : headSheetUrl ? "Before finalizing, mentally re-check the rendered face against the closest view on the head turnaround (and the portrait) for proportions, and the hairstyle's actual 3D shape and volume at this angle." : "Before finalizing, mentally re-check the rendered face against the FRONT panel of the reference sheet for proportions, and against the LEFT/RIGHT panels for the hairstyle's actual 3D shape and volume."}` +
+      : pageOutfit ? pageOutfitInstruction(pageOutfit) : `Add simple clothing consistent with the rest of the scene and appropriate for a ${heroGender}, since the silhouette has none.`} ${selectedHead ? HAIR_CONSTRAINTS : headSheetUrl ? "Before finalizing, mentally re-check the rendered face against the closest view on the head turnaround (and the portrait) for proportions, and the hairstyle's actual 3D shape and volume at this angle." : "Before finalizing, mentally re-check the rendered face against the FRONT panel of the reference sheet for proportions, and against the LEFT/RIGHT panels for the hairstyle's actual 3D shape and volume."}` +
     (sceneContext
       ? `\n\nSCENE MOMENT (guides the hero's facial expression and body energy ONLY — never let this override the identity likeness rules above): "${sceneContext}"\n` +
         `Give the hero a facial expression and posture that authentically fits this specific moment — the kind of genuine reaction a real child would have (e.g. wonder, delight, curiosity, surprise, calm focus) — while keeping the exact face shape, features, and likeness from the identity reference sheet, and the silhouette's existing pose, position, and scale.`
@@ -219,7 +224,7 @@ async function fillInHeroIdentity(
     (textSwap
       ? `\n\nAlso replace one piece of rendered text, and ONLY this text — keep the exact same font, size, style, and position it already has in the image:\n- Replace the text "${textSwap.placeholder}" with "${textSwap.replacement}"`
       : "") +
-    `\n\nPerform a strict-likeness fill-in of the blank silhouette only. Preserve every other pixel of the scene image exactly.`
+    `\n\nPerform a strict-likeness fill-in of the blank silhouette only. Preserve every other pixel of the scene image exactly.${pageOutfit ? pageOutfitPreserveException() : ""}`
   );
   if (shadowInstruction) parts.push(shadowInstruction);
 
@@ -308,6 +313,25 @@ async function judgeWardrobeMatch(
   const isMatch = /VERDICT:\s*MATCH/i.test(text) && !/VERDICT:\s*NO_MATCH/i.test(text);
   const reason = text.match(/REASON:\s*(.+)/i)?.[1]?.trim() ?? text;
   return { isMatch, reason };
+}
+
+// Same question as judgeWardrobeMatch, for a page that names its own outfit in
+// words instead of using the book's costume sheet.
+async function judgePageOutfit(outfit: string, image: Buffer, mimeType: string): Promise<{ isMatch: boolean; reason: string }> {
+  const model = getGemini().getGenerativeModel({
+    model: NANO_BANANA_2_MODEL,
+    systemInstruction: `You are a wardrobe judge for a children's book. Check the main child's outfit in a rendered scene against a written description.`,
+    generationConfig: { responseModalities: ["TEXT"] } as never,
+  });
+  const result = await model.generateContent([
+    { inlineData: { data: image.toString("base64"), mimeType } },
+    pageOutfitJudgePrompt(outfit),
+  ]);
+  const text = result.response.text().trim();
+  return {
+    isMatch: /VERDICT:\s*MATCH/i.test(text) && !/VERDICT:\s*NO_MATCH/i.test(text),
+    reason: text.match(/REASON:\s*(.+)/i)?.[1]?.trim() ?? text,
+  };
 }
 
 // Which of two renders is the closer likeness to the reference child? Asked
@@ -574,6 +598,7 @@ async function generateOrderScene(
   headSheetPath?: string | null,
   pageNumber: number | null = null,
   sourceBun?: boolean | null,
+  pageOutfit?: string | null,
 ): Promise<{ path: string; identityVerified: boolean }> {
   const [characterSheetUrl, approvedSceneUrl, groundTruthPortraitUrl, headSheetUrl] = await Promise.all([
     signAsset(supabase, characterSheetPath),
@@ -583,6 +608,9 @@ async function generateOrderScene(
   ]);
 
   const qualityEnabled = generationQualityEnabled();
+  // A hat or helmet hides part of the hair, so "can't tell" is expected there,
+  // and redrawing the head from a bare-headed portrait could remove it.
+  const hairCovered = pageOutfitCoversHair(pageOutfit);
   const photoBun = qualityEnabled ? sourceBun ?? null : undefined;
   const history = qualityEnabled && logCtx ? createGenerationHistory(supabase, logCtx.orderId, pageNumber) : null;
   const log = async (callType: Parameters<typeof logGeminiCall>[1]["callType"]) => {
@@ -629,7 +657,10 @@ async function generateOrderScene(
     const referenceUrl = headSheetUrl ?? groundTruthPortraitUrl;
     if (!referenceUrl) return { result: "unclear" as const, reason: "No hairstyle reference is available.", head: null };
     try {
-      return await judgeHair(buffer, selection, referenceUrl, !!headSheetUrl, referenceHair, photoBun);
+      const verdict = await judgeHair(buffer, selection, referenceUrl, !!headSheetUrl, referenceHair, photoBun, hairCovered);
+      return hairCovered && verdict.result === "unclear"
+        ? { ...verdict, result: "pass" as const, reason: `Partly covered by this page's outfit. ${verdict.reason}` }
+        : verdict;
     } catch {
       return { result: "unclear" as const, reason: "The hairstyle check could not complete.", head: null };
     } finally {
@@ -666,7 +697,7 @@ async function generateOrderScene(
   for (let attempt = 1; attempt <= MAX_SWAP_ATTEMPTS; attempt++) {
     let buffer: Buffer;
     try {
-      buffer = await fillInHeroIdentity(characterSheetUrl, approvedSceneUrl, heroGender, textSwap, sceneContext, usingCostumedSheet, groundTruthPortraitUrl, headSheetUrl, selectedHead, selection?.hairContext, photoBun, geometryFeedback, shadowInstruction);
+      buffer = await fillInHeroIdentity(characterSheetUrl, approvedSceneUrl, heroGender, textSwap, sceneContext, usingCostumedSheet, groundTruthPortraitUrl, headSheetUrl, selectedHead, selection?.hairContext, photoBun, geometryFeedback, shadowInstruction, pageOutfit);
     } catch (error) {
       await record(attempt, "scene", "error", "Scene generation did not return an image.");
       if (!qualityEnabled || (attempt === MAX_SWAP_ATTEMPTS && !candidates.length) ||
@@ -703,8 +734,10 @@ async function generateOrderScene(
       continue;
     }
 
-    if (usingCostumedSheet) {
-      const { isMatch: wardrobeMatches, reason: wardrobeReason } = await judgeWardrobeMatch(characterSheetUrl, buffer);
+    if (usingCostumedSheet || pageOutfit) {
+      const { isMatch: wardrobeMatches, reason: wardrobeReason } = pageOutfit
+        ? await judgePageOutfit(pageOutfit, await downscaleForJudge(buffer), "image/jpeg")
+        : await judgeWardrobeMatch(characterSheetUrl, buffer);
       if (logCtx) {
         await logGeminiCall(supabase, {
           callType: logCtx.kind === "cover" ? "order_wardrobe_judge_cover" : "order_wardrobe_judge_page",
@@ -796,7 +829,7 @@ async function generateOrderScene(
       if (hairVerdict.result === "pass") {
         return saveQualityCandidate(buffer, attempt, true);
       }
-      if (hairVerdict.result === "mismatch" && !attemptedHairRepair) {
+      if (hairVerdict.result === "mismatch" && !attemptedHairRepair && !hairCovered) {
         attemptedHairRepair = true;
         const repaired = await refineHeroFace({
           fillInBuffer: buffer,
@@ -830,7 +863,7 @@ async function generateOrderScene(
       continue;
     }
 
-    const refinedBuffer = await refineHeroFace({
+    const refinedBuffer = hairCovered ? buffer : await refineHeroFace({
       fillInBuffer: buffer,
       portraitUrl: groundTruthPortraitUrl,
       headSheetUrl,
@@ -855,7 +888,7 @@ async function generateOrderScene(
   if (qualityEnabled) {
     return saveQualityCandidate(best, candidates.find((candidate) => candidate.buffer === best)?.attempt ?? 0, false);
   }
-  const refinedBest = await refineHeroFace({
+  const refinedBest = hairCovered ? best : await refineHeroFace({
     fillInBuffer: best,
     portraitUrl: groundTruthPortraitUrl,
     headSheetUrl,
@@ -1050,6 +1083,7 @@ export async function startPageGeneration(orderId: string, resume = false, lease
     text: string;
     scene_prompt: string | null;
     vertical_align?: "top" | "center" | "bottom" | null;
+    default_character_description?: string | null;
   };
 
   type OrderWithRelations = {
@@ -1081,7 +1115,7 @@ export async function startPageGeneration(orderId: string, resume = false, lease
       stories (
         id, layout_type, generation_style, text_style, cover_image_url, cover_swap_template_url,
         hero_costume_description_boy, hero_costume_description_girl,
-        story_pages ( id, page_number, image_url, text, scene_prompt, vertical_align )
+        story_pages ( id, page_number, image_url, text, scene_prompt, vertical_align, default_character_description )
       )
     `)
     .eq("id", orderId)
@@ -1182,21 +1216,23 @@ export async function startPageGeneration(orderId: string, resume = false, lease
         : undefined;
 
       console.info("[generation] Generating page", { orderId, pageNumber: page.page_number });
+      const pageOutfit = cleanPageOutfit(page.default_character_description);
       const { path: imagePath, identityVerified } = await generateOrderScene(
         supabase,
-        characterSheetPathForSwap,
+        pageOutfit ? characterImagePath : characterSheetPathForSwap,
         scenePath,
         heroGender,
         `order-pages/${orderPage.id}/scene-${Date.now()}.webp`,
         undefined,
         sceneContext,
-        !!costumedSheetPath,
+        !pageOutfit && !!costumedSheetPath,
         { orderId, storyId: story?.id, pageId: page.id, kind: "page" },
         spreadSceneDir(story?.layout_type) ?? undefined,
         character.cartoon_image_url,
         headSheetPath,
         page.page_number,
         character.photo_bun_visible,
+        pageOutfit,
       );
 
       console.info("[generation] Saving page", { orderId, pageNumber: page.page_number });
@@ -1365,7 +1401,7 @@ export async function generateSinglePage(orderId: string, pageNumber: number) {
       text_style: TextStyle | null;
       hero_costume_description_boy: string | null;
       hero_costume_description_girl: string | null;
-      story_pages: { id: string; page_number: number; image_url: string | null; text: string; scene_prompt: string | null; vertical_align?: "top" | "center" | "bottom" | null }[];
+      story_pages: { id: string; page_number: number; image_url: string | null; text: string; scene_prompt: string | null; vertical_align?: "top" | "center" | "bottom" | null; default_character_description?: string | null }[];
     } | null;
   };
 
@@ -1377,7 +1413,7 @@ export async function generateSinglePage(orderId: string, pageNumber: number) {
       stories (
         layout_type, generation_style, text_style,
         hero_costume_description_boy, hero_costume_description_girl,
-        story_pages ( id, page_number, image_url, text, scene_prompt, vertical_align )
+        story_pages ( id, page_number, image_url, text, scene_prompt, vertical_align, default_character_description )
       )
     `)
     .eq("id", orderId)
@@ -1406,7 +1442,8 @@ export async function generateSinglePage(orderId: string, pageNumber: number) {
   const costumeDescription = heroGender === "girl"
     ? order.stories?.hero_costume_description_girl
     : order.stories?.hero_costume_description_boy;
-  const costumedSheetPath = order.characters?.sheet_url
+  const pageOutfit = cleanPageOutfit(storyPage.default_character_description);
+  const costumedSheetPath = order.characters?.sheet_url && !pageOutfit
     ? await getOrCreateCostumedSheet(supabase, orderId, order.costumed_sheet_url, order.characters.sheet_url, costumeDescription, heroGender, order.characters.cartoon_image_url, order.characters.photo_bun_visible)
     : null;
   const characterSheetPathForSwap = costumedSheetPath ?? characterImagePath;
@@ -1448,6 +1485,7 @@ export async function generateSinglePage(orderId: string, pageNumber: number) {
       headSheetPath,
       pageNumber,
       order.characters?.photo_bun_visible,
+      pageOutfit,
     );
 
     const isSplit = order.stories?.layout_type === "split_image_left" || order.stories?.layout_type === "split_image_right";
@@ -1532,7 +1570,7 @@ export async function reverifyPageIdentity(orderId: string, pageNumber: number):
 
   const { data: storyPage } = await supabase
     .from("story_pages")
-    .select("id")
+    .select("id, default_character_description")
     .eq("story_id", order.story_id)
     .eq("page_number", pageNumber)
     .maybeSingle();
@@ -1558,8 +1596,11 @@ export async function reverifyPageIdentity(orderId: string, pageNumber: number):
 
   let wardrobeMatches = true;
   let wardrobeReason = "";
-  if (identityMatches && costumedSheetUrl) {
-    const wardrobe = await judgeWardrobeMatch(costumedSheetUrl, buffer);
+  const pageOutfit = cleanPageOutfit(storyPage?.default_character_description);
+  if (identityMatches && (pageOutfit || costumedSheetUrl)) {
+    const wardrobe = pageOutfit
+      ? await judgePageOutfit(pageOutfit, await downscaleForJudge(buffer), "image/jpeg")
+      : await judgeWardrobeMatch(costumedSheetUrl!, buffer);
     wardrobeMatches = wardrobe.isMatch;
     wardrobeReason = wardrobe.reason;
     await logGeminiCall(supabase, {
@@ -1933,4 +1974,137 @@ export async function regenerateEntireBook(orderId: string) {
   if (updated?.status === "preview_ready") {
     await generateOrderPdf(orderId);
   }
+}
+
+// ── Try a page with an existing avatar ────────────────────────────────────────
+//
+// Studio's "Test with an avatar". Uses the same fill-in request as a real
+// order, but makes one attempt at 1K (the size of the customer's preview) and
+// skips the retries, repairs and print-size output, so a test costs one image.
+// Nothing here touches orders, order_pages or the approved scene.
+
+const AGE_BANDS: AgeBand[] = ["1-4", "5-8", "9-12"];
+
+export type PageTestResult = {
+  url: string;
+  outfit: string | null;
+  outfitSource: "page" | "book" | "none";
+  outfitCheck: { passed: boolean; reason: string } | null;
+  likenessCheck: { passed: boolean; reason: string };
+  usedAgeBand: AgeBand;
+};
+
+export async function testPageWithAvatar(input: {
+  pageId: string;
+  characterId: string;
+  gender: "boy" | "girl";
+  ageBand: string;
+}): Promise<PageTestResult> {
+  const supabase = createServerClient();
+  const heroGender = input.gender === "girl" ? "girl" : "boy";
+  const wantedBand = AGE_BANDS.find((band) => band === input.ageBand) ?? "5-8";
+
+  const [{ data: page }, { data: character }, { data: variant }] = await Promise.all([
+    supabase.from("story_pages").select("id, story_id, image_url, scene_prompt, default_character_description").eq("id", input.pageId).single(),
+    supabase.from("characters").select("id, cartoon_image_url, sheet_url, head_sheet_url, photo_bun_visible").eq("id", input.characterId).single(),
+    supabase.from("story_page_age_variants").select("image_url").eq("page_id", input.pageId).eq("age_band", wantedBand).maybeSingle(),
+  ]);
+  if (!page?.image_url) throw new Error("Generate this page's scene first.");
+  const bodyPath = character?.sheet_url ?? character?.cartoon_image_url;
+  if (!character || !bodyPath) throw new Error("That avatar isn't finished yet. Pick another one.");
+
+  const { data: story } = await supabase.from("stories")
+    .select("layout_type, hero_costume_description_boy, hero_costume_description_girl")
+    .eq("id", page.story_id).single();
+  if (!story) throw new Error("Story not found");
+
+  const log = (callType: Parameters<typeof logGeminiCall>[1]["callType"]) =>
+    logGeminiCall(supabase, { callType, storyId: page.story_id, pageId: page.id });
+
+  const pageOutfit = cleanPageOutfit(page.default_character_description);
+  const bookCostume = (heroGender === "girl" ? story.hero_costume_description_girl : story.hero_costume_description_boy)?.trim() || null;
+  const costumedPath = !pageOutfit && bookCostume && character.sheet_url
+    ? await getOrCreateTestCostumeSheet(supabase, { id: character.id, sheet_url: character.sheet_url, cartoon_image_url: character.cartoon_image_url }, bookCostume, heroGender, log)
+    : null;
+
+  const [bodyUrl, sceneUrl, portraitUrl, headSheetUrl] = await Promise.all([
+    signAsset(supabase, costumedPath ?? bodyPath),
+    signAsset(supabase, variant?.image_url ?? page.image_url),
+    character.cartoon_image_url ? signAsset(supabase, character.cartoon_image_url) : null,
+    character.head_sheet_url ? signAsset(supabase, character.head_sheet_url) : null,
+  ]);
+
+  const qualityEnabled = generationQualityEnabled();
+  const photoBun = qualityEnabled ? character.photo_bun_visible ?? null : undefined;
+  let head: Awaited<ReturnType<typeof selectHeadReference>> = null;
+  if (qualityEnabled && headSheetUrl) {
+    try {
+      head = await selectHeadReference(sceneUrl, await urlToInlineData(headSheetUrl));
+    } catch {
+      console.warn("[page-test] Could not select a head reference.");
+    }
+    await log("order_head_angle");
+  }
+
+  const sceneContext = page.scene_prompt?.trim() ? personalizeText(page.scene_prompt, "the hero", heroGender) : undefined;
+  const image = await fillInHeroIdentity(
+    bodyUrl, sceneUrl, heroGender, undefined, sceneContext, !!costumedPath, portraitUrl, headSheetUrl,
+    head?.reference, head?.hairContext, photoBun, undefined,
+    heroShadowInstruction({ storyId: page.story_id, kind: "page", scenePrompt: sceneContext }),
+    pageOutfit, "1K",
+  );
+  await log("page_test_fillin");
+
+  const webp = await sharp(image).webp({ quality: 92 }).toBuffer();
+  const path = await uploadBufferToStorage(supabase, webp, `page-tests/${page.id}/${Date.now()}.webp`);
+
+  // The picture is already paid for and saved, so a failed check never loses it.
+  const check = async (run: Promise<{ isMatch: boolean; reason: string }>) => {
+    try {
+      const { isMatch, reason } = await run;
+      return { passed: isMatch, reason };
+    } catch {
+      return { passed: false, reason: "The check could not finish. Judge this one by eye." };
+    }
+  };
+  const [likenessCheck, outfitCheck, url] = await Promise.all([
+    check(judgeIdentityMatch(bodyUrl, image, portraitUrl, headSheetUrl)),
+    pageOutfit ? check(judgePageOutfit(pageOutfit, await downscaleForJudge(image), "image/jpeg"))
+      : costumedPath ? check(judgeWardrobeMatch(bodyUrl, image)) : null,
+    signAsset(supabase, path),
+  ]);
+  await log("order_judge_page");
+  if (outfitCheck) await log("order_wardrobe_judge_page");
+
+  return {
+    url,
+    outfit: pageOutfit ?? (costumedPath ? bookCostume : null),
+    outfitSource: pageOutfit ? "page" : costumedPath ? "book" : "none",
+    outfitCheck,
+    likenessCheck,
+    usedAgeBand: variant?.image_url ? wantedBand : "5-8",
+  };
+}
+
+// The book costume needs a dressed copy of the avatar's sheet. Kept per avatar
+// and costume wording, so repeat tests don't pay for it again.
+async function getOrCreateTestCostumeSheet(
+  supabase: ReturnType<typeof createServerClient>,
+  character: { id: string; sheet_url: string; cartoon_image_url: string | null },
+  costume: string,
+  heroGender: "boy" | "girl",
+  log: (callType: "costumed_sheet_generate") => Promise<void>,
+): Promise<string> {
+  const key = createHash("sha256").update(`${heroGender}|${character.sheet_url}|${costume}`).digest("hex").slice(0, 24);
+  const folder = `page-tests/costume-sheets/${character.id}`;
+  const { data: saved } = await supabase.storage.from("assets").list(folder, { search: key });
+  if (saved?.some((file) => file.name === `${key}.png`)) return `${folder}/${key}.png`;
+
+  const [sheetUrl, portraitUrl] = await Promise.all([
+    signAsset(supabase, character.sheet_url),
+    character.cartoon_image_url ? signAsset(supabase, character.cartoon_image_url) : null,
+  ]);
+  const sheet = await generateCostumedSheetBuffer(sheetUrl, costume, heroGender, portraitUrl);
+  await log("costumed_sheet_generate");
+  return uploadBufferToStorage(supabase, sheet, `${folder}/${key}.png`, "image/png");
 }

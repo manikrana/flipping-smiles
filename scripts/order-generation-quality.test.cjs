@@ -21,6 +21,8 @@ const sharp = createRequire(resolve(__dirname, "../apps/studio/package.json"))("
 const core = {
   ...loadSource("../../../packages/core/src/sourcePhotoHair.ts", {}),
   ...loadSource("../../../packages/core/src/sceneGeometry.ts", {}),
+  ...loadSource("../../../packages/core/src/heroShadow.ts", {}),
+  ...loadSource("../../../packages/core/src/pageOutfit.ts", {}),
 };
 const fixture = () => sharp({
   create: { width: 240, height: 120, channels: 3, background: "lightblue" },
@@ -210,7 +212,7 @@ async function runGeneration(options) {
     return genParts.map((parts) => parts.find((part) => part.url?.startsWith("scene-"))?.url);
   }
   const result = await generateOrderScene(client, "body", "template", "girl", "final.webp", undefined,
-    undefined, true, { orderId: "test", kind: "page" }, options.spread ? "right" : undefined, "portrait", "turnaround", 2, options.sourcePhotoBun);
+    undefined, !options.pageOutfit, { orderId: "test", kind: "page" }, options.spread ? "right" : undefined, "portrait", "turnaround", 2, options.sourcePhotoBun, options.pageOutfit);
   assert.equal(verdicts.length, 0);
   return { events, logged, uploaded, genParts, repairs: legacyRepairs + repairParts.length, result };
 }
@@ -550,4 +552,45 @@ test("generation can still save compressed history before the selection migratio
   assert.equal(hair.image_saved, true);
   assert.equal(hair.full_image_saved, undefined);
   assert.ok(!result.uploaded.some(({ path }) => path.endsWith("-full.webp")));
+});
+
+const requestText = (parts) => parts.filter((part) => typeof part === "string").join("\n");
+
+test("a page outfit replaces the book costume in the request and is checked", async () => {
+  const outfit = "a khaki zookeeper shirt and shorts";
+  const result = await runGeneration({ hairVerdicts: [hairReply()], pageOutfit: outfit });
+  const request = requestText(result.genParts[0]);
+  assert.ok(request.includes(`dress the child in exactly this outfit: "${outfit}"`));
+  assert.ok(request.includes(core.PAGE_OUTFIT_REFERENCE_NOTE));
+  assert.ok(!request.includes("WARDROBE LOCK"));
+  assert.ok(!request.includes("Add simple clothing"));
+  assert.ok(result.logged.includes("order_wardrobe_judge_page"));
+  assert.equal(result.result.identityVerified, true);
+});
+
+test("a page without an outfit never mentions one", async () => {
+  const { genParts } = await runGeneration({ hairVerdicts: [hairReply()] });
+  assert.doesNotMatch(requestText(genParts[0]), /page outfit|ZERO WARDROBE AUTHORITY: ignore every/i);
+});
+
+test("hair hidden by a helmet does not hold the page or trigger a head redraw", async () => {
+  const pageOutfit = "a white astronaut suit and a clear bubble helmet";
+  const hidden = await runGeneration({ hairVerdicts: ["unreadable response"], pageOutfit });
+  assert.equal(hidden.result.identityVerified, true);
+  const wrongHair = hairReply("mismatch", "Loose lock falls beside ear to jaw");
+  const visible = await runGeneration({ hairVerdicts: [wrongHair, wrongHair], pageOutfit });
+  assert.equal(visible.repairs, 0);
+  assert.equal(visible.result.identityVerified, false, "hair that is visible and wrong still counts");
+  assert.equal((await runGeneration({ hairVerdicts: [], disabled: true, pageOutfit })).repairs, 0);
+});
+
+test("headwear is recognised, and 'no hat' is not headwear", () => {
+  for (const worn of ["a tall white baker's hat", "yellow hard hat", "round safety goggles on top of the head", "a red beret"]) {
+    assert.equal(core.pageOutfitCoversHair(worn), true, worn);
+  }
+  for (const bare of ["yellow T-shirt and overalls, no hat", "a hoodie, not wearing a hat", "a jersey without a cap", "", null]) {
+    assert.equal(core.pageOutfitCoversHair(bare), false, String(bare));
+  }
+  assert.equal(core.cleanPageOutfit("  a suit. \n"), "a suit");
+  assert.equal(core.cleanPageOutfit("   "), null);
 });

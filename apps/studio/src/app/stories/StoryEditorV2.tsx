@@ -83,6 +83,7 @@ export function StoryEditorV2({
       continuity_reference_page_id: p.continuity_reference_page_id ?? null,
       vertical_align: (p.vertical_align as "top" | "center" | "bottom" | null) ?? null,
       character_count_verified: p.character_count_verified ?? null,
+      default_character_description: p.default_character_description ?? null,
     }))
   );
   const [selected, setSelected] = useState<SidebarItem>(
@@ -120,6 +121,7 @@ export function StoryEditorV2({
         continuity_reference_page_id: newPage.continuity_reference_page_id ?? null,
         vertical_align: (newPage.vertical_align as "top" | "center" | "bottom" | null) ?? null,
         character_count_verified: newPage.character_count_verified ?? null,
+        default_character_description: newPage.default_character_description ?? null,
       };
       setPages((prev) => [...prev, summary]);
       setSelected(newPage.id);

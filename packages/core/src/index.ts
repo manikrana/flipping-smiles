@@ -9,3 +9,4 @@ export * from "./sourcePhotoHair";
 export * from "./sceneGeometry";
 export * from "./richText";
 export * from "./heroShadow";
+export * from "./pageOutfit";

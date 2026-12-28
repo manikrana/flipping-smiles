@@ -6,6 +6,7 @@ import { savePageCharacterDescription, generateSinglePageScene, clearPageImages 
 import { setPageApproval, setPreviewEligible as setPreviewEligibleAction, generateSceneBleed, generateSpreadScene, setPageVerticalAlign, getPageAgeVariantUrls, generateAgeVariantsForPage, getPageGeminiCallCount } from "./backgrounds/approve/actions";
 import { finishSpreadUpload, startSpreadUpload } from "./backgrounds/pageUploadActions";
 import { PictureUploadButton } from "./PictureUploadButton";
+import { PageAvatarTest } from "./PageAvatarTest";
 import { togglePageCharacter } from "./page_cast/actions";
 import { TokenizeText } from "@/components/TokenizeText";
 import { compositePageText } from "./backgrounds/text/actions";
@@ -33,6 +34,8 @@ export type PageSummary = {
   continuity_reference_page_id: string | null;
   vertical_align: "top" | "center" | "bottom" | null;
   character_count_verified: boolean | null;
+  /** What the hero wears on this page only; replaces the book costume. */
+  default_character_description: string | null;
 };
 
 interface Props {
@@ -109,7 +112,10 @@ export function StoryPagePanel({
   const [continuityRefPageId, setContinuityRefPageId] = useState<string | null>(page.continuity_reference_page_id);
   const [continuityPopoverOpen, setContinuityPopoverOpen] = useState(false);
   const continuityPopoverRef = useRef<HTMLDivElement>(null);
-  const [charDesc, setCharDesc] = useState<string>("");
+  const [outfit, setOutfit] = useState(page.default_character_description ?? "");
+  const [savedOutfit, setSavedOutfit] = useState(page.default_character_description ?? "");
+  const [outfitSaving, setOutfitSaving] = useState(false);
+  const outfitDirty = outfit.trim() !== savedOutfit.trim();
 
   useEffect(() => {
     if (!continuityPopoverOpen) return;
@@ -294,14 +300,20 @@ When I give you a scene idea, output the scene prompt in the correct format.`;
     }
   }
 
-  function handleCharDescBlur() {
-    startTransition(async () => {
-      try {
-        await savePageCharacterDescription(page.id, charDesc);
-      } catch (e) {
-        setError(e instanceof Error ? e.message : String(e));
-      }
-    });
+  async function saveOutfit(): Promise<boolean> {
+    if (!outfitDirty) return true;
+    setOutfitSaving(true);
+    try {
+      await savePageCharacterDescription(page.id, outfit);
+      setSavedOutfit(outfit);
+      onUpdate({ default_character_description: outfit.trim() || null });
+      return true;
+    } catch (e) {
+      setError(`The outfit wasn't saved. ${e instanceof Error ? e.message : String(e)}`);
+      return false;
+    } finally {
+      setOutfitSaving(false);
+    }
   }
 
   async function handleClearImages() {
@@ -749,20 +761,38 @@ When I give you a scene idea, output the scene prompt in the correct format.`;
           );
         })()}
 
-        {/* Character description override (collapsed by default) */}
-        <details className="group">
-          <summary className="text-xs text-gray-400 cursor-pointer hover:text-gray-600 select-none">
-            Override hero description for this page
-          </summary>
+        {/* Outfit for this page only */}
+        <div>
+          <label htmlFor="page-outfit" className="block text-xs font-medium text-gray-500 mb-1.5">Outfit on this page</label>
           <textarea
-            value={charDesc}
-            onChange={(e) => setCharDesc(e.target.value)}
-            onBlur={handleCharDescBlur}
+            id="page-outfit"
+            value={outfit}
+            onChange={(e) => setOutfit(e.target.value)}
+            onBlur={saveOutfit}
             rows={2}
-            className="mt-2 w-full border border-gray-300 rounded-lg px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-brand-500"
-            placeholder="e.g. wearing a spacesuit instead of the usual red t-shirt…"
+            className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
+            placeholder="e.g. a puffy white astronaut suit with orange stripes and a clear bubble helmet"
           />
-        </details>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1.5">
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={saveOutfit}
+              disabled={outfitSaving || !outfitDirty}
+              className="text-xs px-3 py-1.5 rounded-lg border border-gray-300 text-gray-600 hover:bg-gray-50 disabled:opacity-50 transition-colors"
+            >
+              {outfitSaving ? "Saving…" : "Save outfit"}
+            </button>
+            <span role="status" className={`text-xs ${outfitDirty ? "text-amber-600" : "text-green-600"}`}>
+              {outfitSaving ? "" : outfitDirty ? "Unsaved changes" : savedOutfit.trim() ? "Saved ✓" : ""}
+            </span>
+            <span className="text-xs text-gray-400">
+              {story.hero_costume_description_boy || story.hero_costume_description_girl
+                ? "Replaces the book's costume on this page. Leave blank to use the book's costume."
+                : "Leave blank and the outfit is chosen to suit the scene."}
+            </span>
+          </div>
+        </div>
 
         {/* Images row */}
         <div className="space-y-2">
@@ -1001,6 +1031,15 @@ When I give you a scene idea, output the scene prompt in the correct format.`;
           </div>
         </div>
       </section>
+
+      <PageAvatarTest
+        pageId={page.id}
+        story={story}
+        sceneReady={!!boyUrl}
+        ageVariants={ageVariantUrls}
+        beforeTest={saveOutfit}
+        onOpen={setLightboxUrl}
+      />
 
       {/* ── Section 3: Layout preview ─────────────────────── */}
       <section className="bg-white border border-gray-200 rounded-xl p-5 space-y-4">

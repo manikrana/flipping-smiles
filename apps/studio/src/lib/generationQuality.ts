@@ -169,7 +169,7 @@ export function readHairVerdict(reply: string, referenceShape?: HairShape, photo
   return { result: "pass", reason: observations.join(" ") };
 }
 
-export async function judgeHair(scene: Buffer, selection: HeadSelection | null, fallbackUrl: string, fallbackIsTurnaround: boolean, referenceShape?: HairShape, photoBun?: SourcePhotoBun) {
+export async function judgeHair(scene: Buffer, selection: HeadSelection | null, fallbackUrl: string, fallbackIsTurnaround: boolean, referenceShape?: HairShape, photoBun?: SourcePhotoBun, hairCovered = false) {
   const sceneImage = await sharp(scene).resize({ width: 2048, withoutEnlargement: true }).webp({ quality: 90 }).toBuffer();
   const sceneHead = selection?.sceneHeadBox ? await cropHead(scene, selection.sceneHeadBox, 0.65) : null;
   const { response } = await visionModel().generateContent([
@@ -180,6 +180,7 @@ export async function judgeHair(scene: Buffer, selection: HeadSelection | null, 
     "SCENE above: full generated illustration. Find the main child hero and verify which direction their head is actually facing.",
     ...(sceneHead ? [webpPart(sceneHead), "SCENE DETAIL above: enlargement around the expected hero location. Compare this actual head; use the full scene if the hero is offset from the detail."] : []),
     `Compare the hero's visible hair region by region. In each region describe separately what is actually visible in REFERENCE and SCENE. CROWN: outer silhouette, part, volume, buns or accessories. IMAGE-LEFT and IMAGE-RIGHT EAR separately: is the ear exposed, is the hair tucked or swept back behind the ear, or is there a loose lock falling beside or in front of it? JAW AND NAPE: does visible side hair end at the ear, cheek, jaw, neck or below; is the back swept up, tied or hanging loose? Visible changes to those structures are a mismatch. A similar colour or part cannot excuse extra jaw-length hair, a newly covered ear, or an added or missing visible tie. Use occluded only when a feature is physically out of view; an uncertain comparison is unclear. Never infer hidden buns, ties or hair length. Set viewsComparable to false if you cannot compare the visible regions confidently. Independently classify the rendered scene hair using sceneHairShape. ${HAIR_SHAPE_INSTRUCTIONS} Fill sceneHairShape from the SCENE images alone. Also use visibleBun to report any distinct rounded hair knot visible anywhere on the scene hero, even a low or side knot. Use present, absent or unclear. Do not infer a hidden knot. Reply only with JSON containing sceneHairShape (with keys raisedTopBun, looseAtJaw, looseBesideEar, visibleBun), viewsComparable (boolean), headBox (full SCENE coordinates [top,left,bottom,right] from 0 to 1000, or null), and the keys ${HAIR_REGIONS.join(", ")}. Each region must be an object with short strings reference and scene and comparison set to match, mismatch, occluded or unclear.`,
+    ...(hairCovered ? ["HEADWEAR: the hero is meant to wear a hat, helmet or goggles on this page. Headwear is not a hair accessory and is never a mismatch. Mark any region it physically covers as occluded, and use unclear in sceneHairShape for anything it hides."] : []),
   ]);
   const reply = response.text();
   const box = readBox(readObject(reply).headBox);
