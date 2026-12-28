@@ -9,6 +9,7 @@ import type { GelatoCoverDimensions } from "@/lib/gelato";
 import type { CoverLayout, TextStyle } from "@/lib/supabase/types";
 import { HERO_SILHOUETTE_INSTRUCTION, storeAgeVariants } from "@/lib/heroSilhouette";
 import { logGeminiCall } from "@/lib/geminiLog";
+import { STANDARD_PAGES } from "@/lib/standardPages";
 import { getGelatoBookPagination } from "@kitabee/core";
 
 // Signed URLs for all 3 age-band variants of a story's cover swap template,
@@ -577,6 +578,22 @@ export async function saveFrontSpreadPageStyles(
     .eq("id", storyId);
   if (error) throw new Error(error.message);
   revalidatePath(`/stories/${storyId}`);
+}
+
+// Puts the shared logo page or "The End" page into this book.
+export async function applyStandardPage(storyId: string, page: "brand" | "end"): Promise<{ url: string; prompt: string }> {
+  const supabase = createServerClient();
+  const { image, prompt } = STANDARD_PAGES[page];
+  const url = await signAsset(supabase, image); // throws if the shared file is missing
+  const { error } = await supabase
+    .from("stories")
+    .update(page === "brand"
+      ? { brand_page_image_url: image, brand_page_prompt: prompt }
+      : { end_page_image_url: image, end_page_prompt: prompt })
+    .eq("id", storyId);
+  if (error) throw new Error(error.message);
+  revalidatePath(`/stories/${storyId}`);
+  return { url, prompt };
 }
 
 export async function saveBrandPagePrompt(storyId: string, prompt: string) {

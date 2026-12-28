@@ -373,6 +373,10 @@ export type Database = {
           status?: "draft" | "ready";
           dedication_text?: string | null;
           end_page_text?: string;
+          end_page_prompt?: string | null;
+          end_page_image_url?: string | null;
+          brand_page_prompt?: string | null;
+          brand_page_image_url?: string | null;
           back_cover_text?: string | null;
           cover_layout?: CoverLayout | null;
           layout_type?: "overlay_bottom" | "split_image_left" | "split_image_right" | "spread_left" | "spread_right" | "spread_left_clean" | "spread_right_clean";

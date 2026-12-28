@@ -4,6 +4,7 @@ import { createServerClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { TextPanelBg } from "@/lib/supabase/types";
+import { STANDARD_PAGES } from "@/lib/standardPages";
 
 export interface PageInput {
   id?: string;
@@ -89,6 +90,10 @@ export async function saveStory(storyId: string | null, input: StoryInput) {
         generation_style: input.generation_style,
         layout_type: input.layout_type,
         cover_image_url: null,
+        brand_page_image_url: STANDARD_PAGES.brand.image,
+        brand_page_prompt: STANDARD_PAGES.brand.prompt,
+        end_page_image_url: STANDARD_PAGES.end.image,
+        end_page_prompt: STANDARD_PAGES.end.prompt,
       })
       .select("id")
       .single();
