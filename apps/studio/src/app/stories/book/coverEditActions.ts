@@ -15,8 +15,13 @@ type Gender = "boy" | "girl";
 const COVER_WIDTH = 4800;
 const COVER_HEIGHT = 2550;
 
-const coverUpdate = (gender: Gender, path: string) =>
-  gender === "girl" ? { cover_image_url_girl: path } : { cover_image_url: path };
+/** What a finished picture is saved as; "blank" is the order-time template with the white figure. */
+export type CoverTarget = Gender | "blank";
+
+const coverUpdate = (target: CoverTarget, path: string) =>
+  target === "blank" ? { cover_swap_template_url: path }
+    : target === "girl" ? { cover_image_url_girl: path }
+      : { cover_image_url: path };
 
 export type CoverVersion = { path: string; url: string; createdAt: number; current: boolean };
 
@@ -68,7 +73,7 @@ export async function startCoverUpload(storyId: string): Promise<{ path: string;
   return { path, uploadUrl: data.signedUrl };
 }
 
-export async function finishCoverUpload(storyId: string, gender: Gender, uploadPath: string): Promise<string> {
+export async function finishCoverUpload(storyId: string, target: CoverTarget, uploadPath: string): Promise<string> {
   const supabase = createServerClient();
   if (!uploadPath.startsWith(`story-covers/${storyId}/upload-`)) throw new Error("That upload doesn't belong to this book");
   try {
@@ -91,20 +96,20 @@ export async function finishCoverUpload(storyId: string, gender: Gender, uploadP
       .flatten({ background: "#ffffff" })
       .jpeg({ quality: 92 })
       .toBuffer();
-    return await storeCover(supabase, storyId, gender, cover);
+    return await storeCover(supabase, storyId, target, cover);
   } finally {
     await supabase.storage.from("assets").remove([uploadPath]);
   }
 }
 
 // Saves a finished cover as a new file and makes it the one in use.
-async function storeCover(supabase: ReturnType<typeof createServerClient>, storyId: string, gender: Gender, cover: Buffer): Promise<string> {
-  const path = `story-covers/${storyId}/cover-${gender}-${Date.now()}.jpg`;
+async function storeCover(supabase: ReturnType<typeof createServerClient>, storyId: string, target: CoverTarget, cover: Buffer): Promise<string> {
+  const path = `story-covers/${storyId}/${target === "blank" ? "swap-template" : `cover-${target}`}-${Date.now()}.jpg`;
   const { error: uploadError } = await supabase.storage
     .from("assets")
     .upload(path, cover, { contentType: "image/jpeg", upsert: false });
   if (uploadError) throw new Error(`Upload failed: ${uploadError.message}`);
-  const { error } = await supabase.from("stories").update(coverUpdate(gender, path)).eq("id", storyId);
+  const { error } = await supabase.from("stories").update(coverUpdate(target, path)).eq("id", storyId);
   if (error) throw new Error(error.message);
   revalidatePath(`/stories/${storyId}`);
   return signAsset(supabase, path);

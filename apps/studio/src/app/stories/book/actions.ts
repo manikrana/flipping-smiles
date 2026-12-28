@@ -329,7 +329,13 @@ export async function generateCoverSwapTemplate(
   const signedDisplayCoverUrl = await signAsset(supabase, story.cover_image_url);
   const displayCoverRes = await fetch(signedDisplayCoverUrl);
   if (!displayCoverRes.ok) throw new Error("Failed to fetch the display cover to lock onto");
-  const displayCoverBuffer = Buffer.from(await displayCoverRes.arrayBuffer());
+  const sharp = (await import("sharp")).default;
+  // Stored covers are stretched from 16:9 to the print shape. Undo that, or the
+  // model's 16:9 answer comes back stretched and shifted against the cover.
+  const displayCoverBuffer = await sharp(Buffer.from(await displayCoverRes.arrayBuffer()))
+    .resize(2752, 1548, { fit: "fill", kernel: "lanczos3" })
+    .jpeg({ quality: 95 })
+    .toBuffer();
 
   let heroSheetUrl: string | null = null;
   let heroDescription = "";
@@ -368,7 +374,6 @@ export async function generateCoverSwapTemplate(
   const result = await model.generateContent(parts);
   const geminiBuffer = extractImageBuffer(result.response);
 
-  const sharp = (await import("sharp")).default;
   const { width: gw = COVER_CANVAS_WIDTH, height: gh = COVER_CANVAS_HEIGHT } = await sharp(geminiBuffer).metadata();
   const midX = Math.floor(gw / 2);
 

@@ -5,6 +5,7 @@ import { setCoverImage, saveCoverLayout, setCoverHeroCharacters, generateCoverSp
 import { getBrandSettings } from "@/app/settings/actions";
 import { computeCoverZones, coverPanelStyle } from "@/lib/coverZones";
 import { CoverEditBox } from "./CoverEditBox";
+import { CoverUploadButton } from "./CoverUploadButton";
 import { BackCoverOverlay } from "./BackCoverOverlay";
 import { FrontCoverOverlay } from "./FrontCoverOverlay";
 import { SpineBand } from "@/components/SpineBand";
@@ -401,6 +402,19 @@ export function CoverEditor({ story, approvedPages, allCharacters }: Props) {
               <p className="text-xs text-gray-400 mt-1">
                 A blank-hero version used only for order personalization — not shown to customers. Locks onto the boy display cover above so the order-time cover matches exactly what customers browsed; regenerate this whenever that cover changes.
               </p>
+              <div className="mt-2">
+                <CoverUploadButton
+                  storyId={story.id}
+                  target="blank"
+                  label="⬆ Upload swap template"
+                  hint="The same wide picture as the cover, with a plain white figure in place of the hero."
+                  inputLabel="Swap template to upload"
+                  disabled={generatingBoy || generatingGirl || generatingSwapTemplate || editingCover}
+                  onBusyChange={setEditingCover}
+                  onUploaded={setCoverSwapTemplateUrl}
+                  onError={setError}
+                />
+              </div>
               {coverSwapTemplateUrl && (
                 <div className="mt-2 rounded-lg overflow-hidden border border-gray-200">
                   <img src={coverSwapTemplateUrl} alt="Swap template (blank hero)" className="w-full object-contain" />
