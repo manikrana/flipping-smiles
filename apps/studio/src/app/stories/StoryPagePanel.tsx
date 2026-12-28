@@ -4,6 +4,8 @@ import { useState, useTransition, useRef, useEffect } from "react";
 import { savePageContent } from "./actions";
 import { savePageCharacterDescription, generateSinglePageScene, clearPageImages } from "./backgrounds/actions";
 import { setPageApproval, setPreviewEligible as setPreviewEligibleAction, generateSceneBleed, generateSpreadScene, setPageVerticalAlign, getPageAgeVariantUrls, generateAgeVariantsForPage, getPageGeminiCallCount } from "./backgrounds/approve/actions";
+import { finishSpreadUpload, startSpreadUpload } from "./backgrounds/pageUploadActions";
+import { PictureUploadButton } from "./PictureUploadButton";
 import { togglePageCharacter } from "./page_cast/actions";
 import { TokenizeText } from "@/components/TokenizeText";
 import { compositePageText } from "./backgrounds/text/actions";
@@ -865,6 +867,25 @@ When I give you a scene idea, output the scene prompt in the correct format.`;
               );
             })}
           </div>
+
+          {isSpread && (
+            <PictureUploadButton
+              start={() => startSpreadUpload(page.id)}
+              finish={(path) => finishSpreadUpload(story.id, page.id, path)}
+              label="⬆ Upload a picture"
+              hint="One wide picture across both pages, with a plain white figure in place of the hero. Best at 5100 x 2550."
+              inputLabel="Spread picture to upload"
+              disabled={isGenerating || spreadBoyGenerating || spreadGirlGenerating}
+              onBusyChange={setSpreadBoyGenerating}
+              onUploaded={(url) => {
+                setBoyUrl(url);
+                setGirlUrl(url);
+                setCharacterCountVerified(null);
+                onUpdate({ image_url: url, image_url_girl: url, character_count_verified: null });
+              }}
+              onError={setError}
+            />
+          )}
 
           {characterCountVerified === false && (
             <div className="flex items-center gap-1.5 pt-1 text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-md px-2 py-1">

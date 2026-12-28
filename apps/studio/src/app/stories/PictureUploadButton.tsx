@@ -1,11 +1,10 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { finishCoverUpload, startCoverUpload, type CoverTarget } from "./book/coverEditActions";
 
 interface Props {
-  storyId: string;
-  target: CoverTarget;
+  start: () => Promise<{ path: string; uploadUrl: string }>;
+  finish: (path: string) => Promise<string>;
   label: string;
   hint: string;
   inputLabel: string;
@@ -15,9 +14,9 @@ interface Props {
   onError: (message: string | null) => void;
 }
 
-// Saves a finished wide cover picture. The file goes straight to storage, then
-// the server checks its shape and turns it into the print-size cover.
-export function CoverUploadButton({ storyId, target, label, hint, inputLabel, disabled, onBusyChange, onUploaded, onError }: Props) {
+// Saves a finished picture (a cover or a spread). The file goes straight to
+// storage, then the server checks its shape and makes it print size.
+export function PictureUploadButton({ start, finish, label, hint, inputLabel, disabled, onBusyChange, onUploaded, onError }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
 
@@ -26,10 +25,10 @@ export function CoverUploadButton({ storyId, target, label, hint, inputLabel, di
     onBusyChange(true);
     onError(null);
     try {
-      const { path, uploadUrl } = await startCoverUpload(storyId);
+      const { path, uploadUrl } = await start();
       const res = await fetch(uploadUrl, { method: "PUT", headers: { "Content-Type": file.type || "application/octet-stream" }, body: file });
       if (!res.ok) throw new Error("The upload didn't go through. Please try again.");
-      onUploaded(await finishCoverUpload(storyId, target, path));
+      onUploaded(await finish(path));
     } catch (e) {
       onError((e as Error).message);
     } finally {

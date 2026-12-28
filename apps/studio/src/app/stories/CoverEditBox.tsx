@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { editCover, listCoverVersions, restoreCoverVersion, type CoverVersion } from "./book/coverEditActions";
-import { CoverUploadButton } from "./CoverUploadButton";
+import { editCover, finishCoverUpload, listCoverVersions, restoreCoverVersion, startCoverUpload, type CoverVersion } from "./book/coverEditActions";
+import { PictureUploadButton } from "./PictureUploadButton";
 
 interface Props {
   storyId: string;
@@ -77,9 +77,9 @@ export function CoverEditBox({ storyId, gender, coverUrl, disabled, onBusyChange
       ) : (
         <p className="text-xs text-gray-500">There is no {gender} cover to edit yet. Generate one below.</p>
       )}
-      <CoverUploadButton
-        storyId={storyId}
-        target={gender}
+      <PictureUploadButton
+        start={() => startCoverUpload(storyId)}
+        finish={(path) => finishCoverUpload(storyId, gender, path)}
         label="⬆ Upload a cover"
         hint="One wide picture, back and front together, without the title. Best at 4800 x 2550."
         inputLabel="Cover picture to upload"
