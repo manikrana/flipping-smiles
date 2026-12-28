@@ -72,5 +72,3 @@ The Store generates the customer's personalized preview. After payment, Studio g
 | Stripe | Checkout, payments, and delivery details |
 | Gelato | Shipping quotes and print fulfillment |
 | Resend | Customer emails and Studio alerts |
-
-The optional identity harness has its own settings and usage instructions. [Identity harness](apps/studio/scripts/identity-harness/README.md)

@@ -8,15 +8,9 @@
     "start": "next start -p 3001",
     "worker": "tsx scripts/fulfillment-worker.ts",
     "lint": "next lint",
-    "type-check": "tsc --noEmit",
-    "identity:harness": "node scripts/identity-harness/run.mjs",
-    "identity:wardrobe-judge": "node scripts/identity-harness/wardrobe-judge.mjs",
-    "identity:sunburst": "node scripts/identity-harness/sunburst-crop.mjs",
-    "identity:hybrid": "node scripts/identity-harness/hybrid-composite.mjs",
-    "identity:cover": "node scripts/identity-harness/cover.mjs"
+    "type-check": "tsc --noEmit"
   },
   "dependencies": {
-    "@fal-ai/client": "^1.10.1",
     "@google/generative-ai": "^0.24.1",
     "@kitabee/core": "workspace:*",
     "@resvg/resvg-js": "^2.6.2",
