@@ -37,7 +37,9 @@ test("publishing checks the saved layout and blocks books beyond the print limit
     "@/lib/supabase/assets": {},
     "@/lib/gemini": {},
     "@/lib/heroSilhouette": {},
+    "@/lib/bookAges": loadSource("apps/studio/src/lib/bookAges.ts"),
     "@/lib/geminiLog": {},
+    "@/lib/standardPages": loadSource("apps/studio/src/lib/standardPages.ts"),
     "next/cache": { revalidatePath() {} },
     "@/lib/supabase/server": {
       createServerClient: () => ({
@@ -73,8 +75,10 @@ test("checkout, the exported PDF, and the Gelato print request agree on paginati
     else process.env.GELATO_API_KEY = previousKey;
   });
   const requests = [];
+  const fetchLocal = globalThis.fetch;
   t.mock.method(globalThis, "fetch", async (url, options) => {
     const endpoint = new URL(url);
+    if (endpoint.protocol === "data:") return fetchLocal(url, options);
     if (endpoint.pathname.endsWith("/cover-dimensions")) {
       requests.push(["cover", Number(endpoint.searchParams.get("pageCount"))]);
       return Response.json({});
@@ -105,7 +109,7 @@ test("checkout, the exported PDF, and the Gelato print request agree on paginati
   const render = async () => ({ buffer: jpeg, width: 2433, height: 2433 });
   const gelato = loadSource("apps/studio/src/lib/gelato.ts", { "@kitabee/core": core });
   const defaults = loadSource("apps/studio/src/lib/supabase/types.ts");
-  const { buildPageList, countBookInteriorPages, generatePdf } = loadSource("apps/studio/src/lib/pdf.ts", {
+  const { buildPageList, countBookInteriorPages, generatePdf, assertVerifiedPrintPdf } = loadSource("apps/studio/src/lib/pdf.ts", {
     "@kitabee/core": core,
     "@/lib/gelato": gelato,
     "@/lib/supabase/types": defaults,
@@ -133,9 +137,13 @@ test("checkout, the exported PDF, and the Gelato print request agree on paginati
   assert.equal(pages.filter(({ kind }) => kind === "blank").length, 1);
   const innerPageCount = countBookInteriorPages(pages);
   assert.equal(innerPageCount, pagination.innerPageCount);
-  const pdf = await PDFDocument.load(await generatePdf({ pages }));
+  const printBytes = await generatePdf({ pages, verifyPrintResolution: true });
+  const pdf = await PDFDocument.load(printBytes);
   assert.equal(pdf.getPageCount(), 39); // 36 interior pages, one cover spread, and two endpapers.
-  const proof = await PDFDocument.load(await generatePdf({ pages: [{ kind: "review-divider", title: "Review" }, ...pages] }));
+  const proofBytes = await generatePdf({ pages: [{ kind: "review-divider", title: "Review" }, ...pages] });
+  const proof = await PDFDocument.load(proofBytes);
+  await assert.rejects(assertVerifiedPrintPdf(`data:application/pdf;base64,${proofBytes.toString("base64")}`), /Export the final PDF again/);
+  await assertVerifiedPrintPdf(`data:application/pdf;base64,${printBytes.toString("base64")}`);
   assert.equal(proof.getPageCount(), pdf.getPageCount() + 1);
 
   const { createReadingPdf } = loadSource("apps/store/src/lib/readingPdf.ts");
@@ -240,6 +248,7 @@ test("Checkout keeps the selected rate and Studio requires explicit approval for
       return { id: "gelato-book" };
     } },
     "@/lib/supabase/assets": { signAsset: async () => "https://example.com/book.pdf" },
+    "@/lib/pdf": { assertVerifiedPrintPdf: async () => {} },
     "@/lib/stripeDelivery": { getStripeDelivery: async () => delivery },
     "@/lib/orderFulfillment": {},
     "next/cache": { revalidatePath() {} },

@@ -1049,6 +1049,13 @@ async function getOrCreateCostumedSheet(
 
 export async function startPageGeneration(orderId: string, resume = false, lease?: GenerationLease) {
   const supabase = createServerClient();
+  const { hasPrintResolution } = await import("@/lib/layout");
+  async function isPrintSized(path: string, spread: boolean) {
+    const url = await signAsset(supabase, resolveStoragePath(path));
+    const response = await fetch(url, { signal: AbortSignal.timeout(20_000) });
+    if (!response.ok) throw new Error("Could not check saved artwork resolution. Try again.");
+    return hasPrintResolution(Buffer.from(await response.arrayBuffer()), spread);
+  }
   async function checkpoint(
     pageId: string,
     result: Omit<Database["public"]["Functions"]["save_worker_order_page"]["Args"], "p_order_id" | "p_job_id" | "p_attempt" | "p_page_id">,
@@ -1182,6 +1189,7 @@ export async function startPageGeneration(orderId: string, resume = false, lease
     .in("page_id", pages.map((p) => p.id))
     .eq("age_band", ageBand);
   const pageVariantMap = new Map((pageVariants ?? []).map((v) => [v.page_id, v.image_url]));
+  const sceneDir = spreadSceneDir(story?.layout_type);
 
   // ── Step 1: Generate personalised scene per page ──────────────────────────
 
@@ -1203,18 +1211,27 @@ export async function startPageGeneration(orderId: string, resume = false, lease
       .single();
 
     if (pageError || !orderPage) throw new Error("Could not load a page for generation");
+    let replacementPath: string | null = null;
     if ((resume || lease) && orderPage.generation_status === "done" && orderPage.image_url) {
-      if (!orderPage.text_image_url) {
-        generatedResults.push({ orderPageId: orderPage.id, imagePath: orderPage.image_url, storyPageText: page.text, verticalAlign: page.vertical_align ?? "bottom" });
+      const printedPath = story?.layout_type === "overlay_bottom" ? orderPage.text_image_url ?? orderPage.image_url : orderPage.image_url;
+      if (await isPrintSized(printedPath, !!sceneDir)) {
+        if (!orderPage.text_image_url) {
+          generatedResults.push({ orderPageId: orderPage.id, imagePath: orderPage.image_url, storyPageText: page.text, verticalAlign: page.vertical_align ?? "bottom" });
+        }
+        if (pictureKey && orderPage.identity_verified === true &&
+            (printedPath === orderPage.image_url || await isPrintSized(orderPage.image_url, !!sceneDir))) {
+          finishedPictures.set(pictureKey, orderPage.image_url);
+        }
+        continue;
       }
-      if (pictureKey && orderPage.identity_verified === true) finishedPictures.set(pictureKey, orderPage.image_url);
-      continue;
+      replacementPath = orderPage.image_url;
     }
 
     if (lease) await renewGenerationLease(supabase, lease);
     try {
       const scenePath = pictureScene;
       if (!scenePath || !pictureKey) {
+        if (replacementPath) throw new Error(`Story page ${page.page_number} has no approved scene to regenerate for print.`);
         await savePageFailure(orderPage.id, "No approved scene for this page");
         continue;
       }
@@ -1236,7 +1253,7 @@ export async function startPageGeneration(orderId: string, resume = false, lease
         sceneContext,
         !pageOutfit && !!costumedSheetPath,
         { orderId, storyId: story?.id, pageId: page.id, kind: "page" },
-        spreadSceneDir(story?.layout_type) ?? undefined,
+        sceneDir ?? undefined,
         character.cartoon_image_url,
         headSheetPath,
         page.page_number,
@@ -1245,29 +1262,45 @@ export async function startPageGeneration(orderId: string, resume = false, lease
       );
 
       console.info("[generation] Saving page", { orderId, pageNumber: page.page_number });
-      if (lease) {
+      if (lease && replacementPath) {
+        const { data: saved, error } = await supabase.rpc("replace_worker_preview_artwork", {
+          p_order_id: orderId, p_job_id: lease.jobId, p_attempt: lease.attempt,
+          p_page_id: orderPage.id, p_expected_url: replacementPath, p_image_url: imagePath,
+          p_verified: identityVerified, p_quality: generationQualityEnabled() ? (identityVerified ? "passed" : "review") : null,
+        });
+        if (error?.code === "55000") throw new GenerationLeaseLost();
+        if (error) throw new Error(`Could not replace preview artwork: ${error.message}`);
+        if (!saved) throw new Error(`Story page ${page.page_number} changed while being generated. Try again.`);
+      } else if (lease) {
         const saved = await checkpoint(orderPage.id, {
           p_image_url: imagePath, p_verified: identityVerified,
           ...(generationQualityEnabled() ? { p_quality: identityVerified ? "passed" : "review" } : {}),
         });
         if (!saved) continue;
       } else {
-        const { error: saveError } = await supabase.from("order_pages").update({
+        const savePage = supabase.from("order_pages").update({
           image_url: imagePath,
           upscaled_image_url: imagePath,
           generation_status: "done",
           error_message: null,
           identity_verified: identityVerified,
+          ...(replacementPath ? { text_image_url: null } : {}),
           ...(generationQualityEnabled() ? { generation_quality: identityVerified ? "passed" : "review" } : {}),
         }).eq("id", orderPage.id);
-        if (saveError) throw new Error("Could not save generated page");
+        if (replacementPath) {
+          const { data, error } = await savePage.eq("image_url", replacementPath).select("id").maybeSingle();
+          if (error || !data) throw new Error(`Could not replace preview artwork on story page ${page.page_number}.`);
+        } else {
+          const { error } = await savePage;
+          if (error) throw new Error("Could not save generated page");
+        }
       }
       if (identityVerified) finishedPictures.set(pictureKey, imagePath);
       console.info("[generation] Page saved", { orderId, pageNumber: page.page_number, reused: !!finishedPicture });
 
       generatedResults.push({ orderPageId: orderPage.id, imagePath, storyPageText: page.text, verticalAlign: page.vertical_align ?? "bottom" });
     } catch (err) {
-      if (err instanceof GenerationLeaseLost) throw err;
+      if (err instanceof GenerationLeaseLost || replacementPath) throw err;
       console.error("[generation] Page failed", {
         orderId, pageNumber: page.page_number, errorType: err instanceof Error ? err.name : typeof err,
       });
@@ -1292,7 +1325,8 @@ export async function startPageGeneration(orderId: string, resume = false, lease
   const storyCoverPath = coverVariantUrl ?? story?.cover_swap_template_url ?? story?.cover_image_url;
 
   if (lease) await renewGenerationLease(supabase, lease);
-  if (storyCoverPath && !((resume || lease) && order.cover_image_url)) {
+  const reuseCover = (resume || lease) && order.cover_image_url && await isPrintSized(order.cover_image_url, true);
+  if (storyCoverPath && !reuseCover) {
     if (generationQualityEnabled()) {
       const { error } = await supabase.from("orders").update({ cover_quality: "pending" }).eq("id", orderId);
       if (error) throw error;
@@ -1851,6 +1885,7 @@ export async function generateOrderPdf(orderId: string, includeReview = false, l
     .map((sp: { page_number: number; text: string; text_bg_url?: string | null; vertical_align?: "top" | "center" | "bottom" | null }) => {
       const op = orderPages.find((p) => p.page_number === sp.page_number);
       return {
+        storyPage: sp.page_number,
         imageUrl: s(op?.image_url),
         textImageUrl: s(op?.text_image_url),
         textBgUrl: s(sp.text_bg_url),
@@ -1859,6 +1894,13 @@ export async function generateOrderPdf(orderId: string, includeReview = false, l
         verticalAlign: sp.vertical_align ?? "bottom",
       };
     });
+
+  const coverImageUrl = s(order.cover_image_url) || s(story.cover_image_url);
+  if (!includeReview) {
+    if (!coverImageUrl) throw new Error("Cover artwork is missing. Generate the cover before exporting.");
+    const missing = merged.find((page) => !page.imageUrl);
+    if (missing) throw new Error(`Story page ${missing.storyPage} artwork could not be opened for print.`);
+  }
 
   const { buildPageList, countBookInteriorPages, generatePdf } = await import("@/lib/pdf");
   type BookPage = import("@/lib/pdf").BookPage;
@@ -1929,7 +1971,7 @@ export async function generateOrderPdf(orderId: string, includeReview = false, l
     coverLayout: story.cover_layout,
     textStyle: story.text_style ?? null,
     textPanelBg: story.text_panel_bg ?? null,
-    coverImageUrl: s(order.cover_image_url) ?? s(story.cover_image_url),
+    coverImageUrl,
     backCover: {
       websiteQrUrl: brand.website_url ?? null,
       instagramQrUrl: brand.instagram_url ?? null,
@@ -1946,7 +1988,7 @@ export async function generateOrderPdf(orderId: string, includeReview = false, l
     pages: merged,
   });
 
-  const pdfBuffer = await generatePdf({ pages: [...reviewPages, ...pageList] });
+  const pdfBuffer = await generatePdf({ pages: [...reviewPages, ...pageList], verifyPrintResolution: !includeReview });
   if (lease) await renewGenerationLease(supabase, lease);
 
   const storagePath = `order-pdfs/${orderId}/${includeReview ? "review.pdf" : "book.pdf"}`;

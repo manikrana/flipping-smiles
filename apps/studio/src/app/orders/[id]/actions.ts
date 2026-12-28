@@ -148,9 +148,6 @@ export async function sendToPrint(orderId: string, expressSelection?: ExpressSel
     );
   }
 
-  // Sign the PDF path so Gelato can download it
-  const pdfSignedUrl = await signAsset(supabase, order.pdf_url);
-
   if (order.pdf_page_count == null) {
     throw new Error("Page count unknown for this PDF — regenerate the PDF before sending to print.");
   }
@@ -158,6 +155,10 @@ export async function sendToPrint(orderId: string, expressSelection?: ExpressSel
   if (!isGelatoInnerPageCountSupported(pageCount)) {
     throw new Error(`Gelato requires an even interior page count from ${GELATO_MIN_PAGES} to ${GELATO_MAX_PAGES}. Regenerate this PDF before sending it to print.`);
   }
+
+  const pdfSignedUrl = await signAsset(supabase, order.pdf_url);
+  const { assertVerifiedPrintPdf } = await import("@/lib/pdf");
+  await assertVerifiedPrintPdf(pdfSignedUrl);
 
   try {
     if (order.shipping_quote && order.shipping_quote.innerPageCount !== pageCount) {

@@ -29,10 +29,10 @@ export type BookPage =
   | { kind: "brand";          imageUrl: string | null }
   | { kind: "title";          title: string; coverLayout: CoverLayout }
   | { kind: "dedication";     text: string; coverLayout: CoverLayout }
-  | { kind: "overlay";        url: string }
-  | { kind: "image";          url: string }
+  | { kind: "overlay";        url: string; storyPage?: number }
+  | { kind: "image";          url: string; storyPage?: number }
   | { kind: "text-split";     text: string; textStyle: TextStyle; textPanelBg: TextPanelBg; textBgUrl?: string | null; verticalAlign: "top" | "center" | "bottom" }
-  | { kind: "spread-scene";   url: string; sceneDir: "left" | "right" }
+  | { kind: "spread-scene";   url: string; sceneDir: "left" | "right"; storyPage?: number }
   | { kind: "spread-text";    url: string; text: string; textStyle: TextStyle; sceneDir: "left" | "right"; verticalAlign: "top" | "center" | "bottom" }
   | { kind: "end";            imageUrl: string | null }
   | { kind: "review-image";   url: string; label: string }
@@ -40,7 +40,19 @@ export type BookPage =
 
 export type BookSpec = {
   pages: BookPage[];
+  verifyPrintResolution?: boolean;
 };
+
+const PRINT_RESOLUTION_VERIFIED = "Flipping Smiles print artwork resolution verified v1";
+
+export async function assertVerifiedPrintPdf(url: string) {
+  const response = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(30_000) });
+  if (!response.ok) throw new Error("Could not verify the saved print PDF. Try again.");
+  const pdf = await PDFDocument.load(await response.arrayBuffer());
+  if (pdf.getSubject() !== PRINT_RESOLUTION_VERIFIED) {
+    throw new Error("Export the final PDF again so Studio can verify its artwork is print-ready.");
+  }
+}
 
 // Gelato's own extracted GRACoL2006 Coated1v2 CMYK profile -- byte-identical
 // to the one embedded in their own downloaded print template for our exact
@@ -122,7 +134,7 @@ export async function generatePdf(spec: BookSpec): Promise<Buffer> {
 
   for (const p of spec.pages) {
     if (p.kind === "cover") {
-      await embedPage(await renderCoverSpread(p.url, p.title, p.coverLayout, p.backCover, coverDims!));
+      await embedPage(await renderCoverSpread(p.url, p.title, p.coverLayout, p.backCover, coverDims!, spec.verifyPrintResolution));
 
     } else if (p.kind === "endpaper") {
       await embedPage(await renderEndpaperPage(PAGE_SIZE_PX, PAGE_SIZE_PX));
@@ -140,10 +152,10 @@ export async function generatePdf(spec: BookSpec): Promise<Buffer> {
       await embedPage(await renderDedicationPage(p.text, p.coverLayout, PAGE_SIZE_PX, PAGE_SIZE_PX));
 
     } else if (p.kind === "overlay") {
-      await embedPage(await renderOverlayPage(p.url));
+      await embedPage(await renderOverlayPage(p.url, spec.verifyPrintResolution ? (p.storyPage ?? doc.getPageCount() + 1) : undefined));
 
     } else if (p.kind === "image") {
-      await embedPage(await renderImagePage(p.url, PAGE_SIZE_PX, PAGE_SIZE_PX));
+      await embedPage(await renderImagePage(p.url, PAGE_SIZE_PX, PAGE_SIZE_PX, spec.verifyPrintResolution ? (p.storyPage ?? doc.getPageCount() + 1) : undefined));
 
     } else if (p.kind === "text-split") {
       await embedPage(await renderTextSplitPage(p.text, p.textStyle, p.textPanelBg, PAGE_SIZE_PX, PAGE_SIZE_PX, p.textBgUrl, p.verticalAlign));
@@ -152,7 +164,7 @@ export async function generatePdf(spec: BookSpec): Promise<Buffer> {
       await embedPage(await renderImageOrBlankPage(PAGE_SIZE_PX, PAGE_SIZE_PX, p.imageUrl));
 
     } else if (p.kind === "spread-scene") {
-      await embedPage(await renderSpreadScenePage(p.url, p.sceneDir, PAGE_SIZE_PX, PAGE_SIZE_PX));
+      await embedPage(await renderSpreadScenePage(p.url, p.sceneDir, PAGE_SIZE_PX, PAGE_SIZE_PX, spec.verifyPrintResolution ? (p.storyPage ?? doc.getPageCount() + 1) : undefined));
 
     } else if (p.kind === "spread-text") {
       await embedPage(await renderSpreadTextPage(p.url, p.text, p.textStyle, p.sceneDir, PAGE_SIZE_PX, PAGE_SIZE_PX, p.verticalAlign));
@@ -165,12 +177,14 @@ export async function generatePdf(spec: BookSpec): Promise<Buffer> {
     }
   }
 
+  if (spec.verifyPrintResolution) doc.setSubject(PRINT_RESOLUTION_VERIFIED);
   return Buffer.from(await doc.save());
 }
 
 // ── Build ordered page list ────────────────────────────────────────────────────
 
 export type StoryPageData = {
+  storyPage?: number;
   imageUrl: string | null;
   textImageUrl: string | null;
   textBgUrl?: string | null;
@@ -271,7 +285,7 @@ export function buildPageList(data: BookData): BookPage[] {
     if (isSpread) {
       // spread_left: scene page then text page; spread_right: text page then scene page
       if (p.imageUrl) {
-        const scenePage: BookPage = { kind: "spread-scene", url: p.imageUrl, sceneDir };
+        const scenePage: BookPage = { kind: "spread-scene", url: p.imageUrl, sceneDir, storyPage: p.storyPage };
         const textPage:  BookPage = { kind: "spread-text",  url: p.imageUrl, text, textStyle, sceneDir, verticalAlign: p.verticalAlign };
         if (data.layoutType === "spread_left" || data.layoutType === "spread_left_clean") {
           pages.push(scenePage, textPage);
@@ -280,11 +294,11 @@ export function buildPageList(data: BookData): BookPage[] {
         }
       }
     } else if (isSplit) {
-      if (p.imageUrl) pages.push({ kind: "image", url: p.imageUrl });
+      if (p.imageUrl) pages.push({ kind: "image", url: p.imageUrl, storyPage: p.storyPage });
       pages.push({ kind: "text-split", text, textStyle, textPanelBg, textBgUrl: p.textBgUrl, verticalAlign: p.verticalAlign });
     } else {
       const url = p.textImageUrl ?? p.imageUrl;
-      if (url) pages.push({ kind: "overlay", url });
+      if (url) pages.push({ kind: "overlay", url, storyPage: p.storyPage });
     }
   }
 

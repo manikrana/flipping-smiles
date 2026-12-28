@@ -119,6 +119,13 @@ async function runGeneration(options) {
   const client = {
     async rpc(name, args) {
       if (name === "renew_order_generation_lease") return { data: "2099-01-01" };
+      if (name === "replace_worker_preview_artwork") {
+        const page = options.book.pages.find((p) => p.id === args.p_page_id);
+        assert.equal(page.image_url, args.p_expected_url);
+        assert.equal(page.generation_status, "done");
+        Object.assign(page, { image_url: args.p_image_url, text_image_url: null });
+        return { data: true };
+      }
       assert.equal(name, "save_worker_order_page");
       const page = options.book.pages.find((p) => p.id === args.p_page_id);
       if (page.page_number === 3 && args.p_attempt === 1) {
@@ -187,7 +194,11 @@ async function runGeneration(options) {
   const { generateOrderScene, startPageGeneration } = loadSource("app/orders/generate/actions.ts", {
     "@kitabee/core": core,
     "@/lib/supabase/server": { createServerClient: () => client },
-    "@/lib/supabase/assets": { signAsset: async (_client, path) => path },
+    "@/lib/supabase/assets": {
+      resolveStoragePath: (path) => path,
+      signAsset: async (_client, path) => options.book && (path.endsWith(".webp") || path === "saved-cover")
+        ? `data:text/plain,${encodeURIComponent(path)}` : path,
+    },
     "next/cache": {},
     "@/lib/supabase/types": {},
     "@/lib/composite": {},
@@ -203,6 +214,9 @@ async function runGeneration(options) {
     "@/lib/generationQuality": { ...quality, generationQualityEnabled: () => !options.disabled },
     "@/lib/generationHistory": history,
     "@/lib/generationLease": leaseModule,
+    "@/lib/layout": {
+      hasPrintResolution: async (buffer) => !buffer.toString().includes("preview-low"),
+    },
     "@/lib/personalize": loadSource("lib/personalize.ts", {}),
   }, "\nexport { generateOrderScene };");
   if (options.book) {
@@ -222,8 +236,8 @@ async function runGeneration(options) {
 test("a replacement worker starts at the first unfinished page and keeps previous saves", async () => {
   const pages = [1, 2, 3, 4].map((page_number) => ({
     id: `page-${page_number}`, page_number,
-    generation_status: page_number === 1 ? "done" : "processing",
-    image_url: page_number === 1 ? "already-saved.webp" : null,
+    generation_status: page_number <= 2 ? "done" : "processing",
+    image_url: page_number === 1 ? "already-saved.webp" : page_number === 2 ? "preview-low.webp" : null,
   }));
   const order = {
     status: "generating", cover_image_url: "saved-cover", costumed_sheet_url: "body",
@@ -236,6 +250,7 @@ test("a replacement worker starts at the first unfinished page and keeps previou
   assert.deepEqual(await runGeneration({ book, attempt: 1, spread: true, hairVerdicts: [hairReply(), hairReply()] }), ["scene-2", "scene-3"]);
   const checkpointed = pages[1].image_url;
   assert.ok(checkpointed);
+  assert.notEqual(checkpointed, "preview-low.webp");
   assert.equal(pages[2].image_url, null);
   assert.deepEqual(await runGeneration({ book, attempt: 2, spread: true, hairVerdicts: [hairReply(), hairReply()] }), ["scene-3", "scene-4"]);
   assert.equal(pages[0].image_url, "already-saved.webp");
@@ -299,22 +314,28 @@ test("leaving the feature off preserves the existing generation path", async () 
   assert.ok(!result.logged.some((type) => type === "order_hair_judge" || type === "order_head_angle"));
 });
 
-test("a pending cover or a held page blocks a direct print request", async () => {
-  const order = { status: "pdf_ready", pdf_url: "final.pdf", cover_quality: "pending" };
+test("a pending cover, held page, or unverified PDF blocks a direct print request", async () => {
+  const order = { status: "pdf_ready", pdf_url: "final.pdf", pdf_page_count: 36, cover_quality: "pending" };
+  const page = { page_number: 2, generation_status: "done", identity_verified: true, generation_quality: "review" };
+  let pdfChecked = false;
   const { sendToPrint } = loadSource("app/orders/[id]/actions.ts", {
     "@/lib/supabase/server": {
       createServerClient: () => ({
         from: (table) => ({
           select: () => ({ eq: () => table === "orders"
             ? { single: async () => ({ data: order }) }
-            : { order: async () => ({ data: [{ page_number: 2, generation_status: "done", identity_verified: true, generation_quality: "review" }] }) } }),
+            : { order: async () => ({ data: [page] }) } }),
         }),
       }),
     },
-    "@/lib/supabase/assets": { signAsset: () => assert.fail("Held order reached print file signing") },
-    "@/lib/gelato": {},
+    "@/lib/supabase/assets": { signAsset: () => "https://example.com/book.pdf" },
+    "@/lib/pdf": { assertVerifiedPrintPdf: async () => {
+      pdfChecked = true;
+      throw new Error("Export the final PDF again");
+    } },
+    "@/lib/gelato": { submitToGelato: () => assert.fail("Unverified file reached Gelato") },
     "next/cache": {},
-    "@kitabee/core": {},
+    "@kitabee/core": { isGelatoInnerPageCountSupported: () => true },
     "@/lib/stripeDelivery": {},
     "@/lib/orderFulfillment": {},
     "next/server": {},
@@ -322,6 +343,10 @@ test("a pending cover or a held page blocks a direct print request", async () =>
   await assert.rejects(sendToPrint("test"), /cover must pass/);
   order.cover_quality = "passed";
   await assert.rejects(sendToPrint("test"), /page 2/);
+  assert.equal(pdfChecked, false);
+  page.generation_quality = "passed";
+  await assert.rejects(sendToPrint("test"), /Export the final PDF again/);
+  assert.equal(pdfChecked, true);
 });
 
 test("optional feedback records an observation and requires Studio access", async (context) => {
@@ -451,14 +476,22 @@ test("all rejected spread sizes prevent an image from being selected", async () 
 });
 
 test("print spread preserves a round object crossing the seam", async () => {
-  const { renderSpreadScenePage } = loadSource("lib/layout.ts", {
+  const { hasPrintResolution, renderSpreadScenePage } = loadSource("lib/layout.ts", {
     "@kitabee/core": core,
     "@/lib/patterns": {},
     "@/lib/composite": {},
     "@/lib/featuredBookTitle": {},
+    "@/lib/printText": loadSource("lib/printText.ts", { "@kitabee/core": core, "@/lib/fontWidths": {} }),
+    "@/lib/fontWidths": {},
   });
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="180" height="120"><rect width="180" height="120" fill="white"/><circle cx="90" cy="60" r="20" fill="black"/></svg>';
   const url = `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`;
+  await assert.rejects(renderSpreadScenePage(url, "right", 2433, 2433, 3), /Story page 3 artwork is too small/);
+  const sized = (width, height) => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"></svg>`);
+  assert.equal(await hasPrintResolution(sized(1024, 1024)), false);
+  assert.equal(await hasPrintResolution(sized(1584, 672), true), false);
+  assert.equal(await hasPrintResolution(sized(4096, 4096)), true);
+  assert.equal(await hasPrintResolution(sized(4096, 2048), true), true);
   const halves = await Promise.all(["left", "right"].map((half) => renderSpreadScenePage(url, half, 90, 90)));
   const { data: pixels, info } = await sharp({ create: { width: 180, height: 90, channels: 3, background: "white" } })
     .composite(halves.map(({ buffer }, i) => ({ input: buffer, left: i * 90, top: 0 }))).raw().toBuffer({ resolveWithObject: true });

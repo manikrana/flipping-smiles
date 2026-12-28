@@ -31,7 +31,7 @@ async function runJob(supabase: Client, job: FulfillmentJob, lease?: GenerationL
       throw new Error("Order is not eligible for generation");
     }
     const { startPageGeneration, generateOrderPdf } = await import("@/app/orders/generate/actions");
-    if (order.status === "paid" || order.status === "generating") {
+    if (["paid", "generating", "preview_ready"].includes(order.status)) {
       await startPageGeneration(job.order_id, true, lease);
       const latest = await supabase.from("orders").select("status").eq("id", job.order_id).single();
       if (latest.error || latest.data.status !== "preview_ready") {
