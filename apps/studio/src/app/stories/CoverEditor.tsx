@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useTransition, useEffect } from "react";
+import { extraAgeBandsFor } from "@kitabee/core";
+import { AGE_BANDS, ageBandButton, ageBandHint } from "./ageBandLabels";
 import { setCoverImage, saveCoverLayout, setCoverHeroCharacters, generateCoverSpread, generateCoverSwapTemplate, getCoverPreviewData, getCoverAgeVariantUrls, generateAgeVariantsForCover, type CoverPreviewData } from "./book/actions";
 import { getBrandSettings } from "@/app/settings/actions";
 import { computeCoverZones, coverPanelStyle } from "@/lib/coverZones";
@@ -49,6 +51,8 @@ export function CoverEditor({ story, approvedPages, allCharacters }: Props) {
   const [generatingSwapTemplate, setGeneratingSwapTemplate] = useState(false);
   const [previewData, setPreviewData] = useState<CoverPreviewData | null>(null);
   const [brandSettings, setBrandSettings] = useState<BrandSettingsRow | null>(null);
+  const extraBands = extraAgeBandsFor(story);
+  const shownBands = AGE_BANDS.filter((band) => band === "5-8" || extraBands.includes(band));
   const [coverAgeVariantUrls, setCoverAgeVariantUrls] = useState<Record<"1-4" | "5-8" | "9-12", string | null>>({ "1-4": null, "5-8": null, "9-12": null });
   const [generatingCoverAgeVariants, setGeneratingCoverAgeVariants] = useState(false);
 
@@ -423,7 +427,7 @@ export function CoverEditor({ story, approvedPages, allCharacters }: Props) {
               )}
               <div className="flex items-center gap-1.5 mt-2">
                 <span className="text-xs text-gray-400 mr-1">Age bands:</span>
-                {(["1-4", "5-8", "9-12"] as const).map((band) => {
+                {shownBands.map((band) => {
                   const url = coverAgeVariantUrls[band];
                   return (
                     <button
@@ -441,12 +445,12 @@ export function CoverEditor({ story, approvedPages, allCharacters }: Props) {
                 <button
                   type="button"
                   onClick={handleGenerateCoverAgeVariants}
-                  disabled={generatingCoverAgeVariants || !coverSwapTemplateUrl}
-                  title={!coverSwapTemplateUrl ? "Generate the base swap template first" : "Generate the 1-4 and 9-12 age-band variants (2 Gemini calls)"}
+                  disabled={generatingCoverAgeVariants || !coverSwapTemplateUrl || !extraBands.length}
+                  title={!coverSwapTemplateUrl ? "Generate the base swap template first" : ageBandHint(extraBands)}
                   className="text-xs px-2 py-1 rounded-md border border-gray-200 text-gray-500 hover:bg-gray-50 disabled:opacity-30 disabled:hover:bg-transparent transition-colors flex items-center gap-1"
                 >
                   {generatingCoverAgeVariants && <span className="w-2.5 h-2.5 border-2 border-gray-400 border-t-transparent rounded-full animate-spin" />}
-                  {generatingCoverAgeVariants ? "Generating…" : "⚙ Generate age bands"}
+                  {generatingCoverAgeVariants ? "Generating…" : ageBandButton(extraBands)}
                 </button>
               </div>
             </div>

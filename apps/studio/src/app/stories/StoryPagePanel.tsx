@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useTransition, useRef, useEffect } from "react";
+import { extraAgeBandsFor } from "@kitabee/core";
+import { AGE_BANDS, ageBandButton, ageBandHint } from "./ageBandLabels";
 import { savePageContent } from "./actions";
 import { savePageCharacterDescription, generateSinglePageScene, clearPageImages } from "./backgrounds/actions";
 import { setPageApproval, setPreviewEligible as setPreviewEligibleAction, generateSceneBleed, generateSpreadScene, setPageVerticalAlign, getPageAgeVariantUrls, generateAgeVariantsForPage, getPageGeminiCallCount } from "./backgrounds/approve/actions";
@@ -153,6 +155,8 @@ export function StoryPagePanel({
   // derivatives actually resized just the hero and left the rest of the
   // scene untouched. Refetched whenever the page changes or a regen finishes
   // (boyUrl changing is used as a cheap proxy for "a regen just happened").
+  const extraBands = extraAgeBandsFor(story);
+  const shownBands = AGE_BANDS.filter((band) => band === "5-8" || extraBands.includes(band));
   const [ageVariantUrls, setAgeVariantUrls] = useState<Record<"1-4" | "5-8" | "9-12", string | null>>({ "1-4": null, "5-8": null, "9-12": null });
   const [generatingAgeVariants, setGeneratingAgeVariants] = useState(false);
   useEffect(() => {
@@ -931,7 +935,7 @@ When I give you a scene idea, output the scene prompt in the correct format.`;
               </span>
             )}
             <span className="text-xs text-gray-400 mr-1">Age bands:</span>
-            {(["1-4", "5-8", "9-12"] as const).map((band) => {
+            {shownBands.map((band) => {
               const url = ageVariantUrls[band];
               return (
                 <button
@@ -949,12 +953,12 @@ When I give you a scene idea, output the scene prompt in the correct format.`;
             <button
               type="button"
               onClick={handleGenerateAgeVariants}
-              disabled={generatingAgeVariants || !boyUrl}
-              title={!boyUrl ? "Generate the base scene first" : "Generate the 1-4 and 9-12 age-band variants (2 Gemini calls)"}
+              disabled={generatingAgeVariants || !boyUrl || !extraBands.length}
+              title={!boyUrl ? "Generate the base scene first" : ageBandHint(extraBands)}
               className="text-xs px-2 py-1 rounded-md border border-gray-200 text-gray-500 hover:bg-gray-50 disabled:opacity-30 disabled:hover:bg-transparent transition-colors flex items-center gap-1"
             >
               {generatingAgeVariants && <span className="w-2.5 h-2.5 border-2 border-gray-400 border-t-transparent rounded-full animate-spin" />}
-              {generatingAgeVariants ? "Generating…" : "⚙ Generate age bands"}
+              {generatingAgeVariants ? "Generating…" : ageBandButton(extraBands)}
             </button>
           </div>
 

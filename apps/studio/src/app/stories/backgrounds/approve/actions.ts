@@ -1,5 +1,6 @@
 "use server";
 
+import { extraAgeBandsFor } from "@kitabee/core";
 import { createServerClient } from "@/lib/supabase/server";
 import { signAsset } from "@/lib/supabase/assets";
 import { revalidatePath } from "next/cache";
@@ -46,7 +47,8 @@ export async function getPageGeminiCallCount(pageId: string): Promise<number> {
 }
 
 // Manually triggers the 1-4/9-12 age-band derivation for a page's EXISTING
-// base image -- no base regeneration, just the two resize-edit calls. Was
+// base image -- no base regeneration, just one resize-edit call for each band
+// the book's age range needs. Was
 // automatic on every base regen; split out into its own explicit action so
 // testing the core pipeline doesn't triple the Gemini cost of every "Regen
 // spread" click. Works for any layout (spread, square/split) since it
@@ -55,15 +57,15 @@ export async function getPageGeminiCallCount(pageId: string): Promise<number> {
 export async function generateAgeVariantsForPage(storyId: string, pageId: string): Promise<void> {
   const supabase = createServerClient();
 
-  const { data: page, error } = await supabase
-    .from("story_pages")
-    .select("image_url")
-    .eq("id", pageId)
-    .eq("story_id", storyId)
-    .single();
+  const [{ data: page, error }, { data: story }] = await Promise.all([
+    supabase.from("story_pages").select("image_url").eq("id", pageId).eq("story_id", storyId).single(),
+    supabase.from("stories").select("age_min, age_max").eq("id", storyId).single(),
+  ]);
 
-  if (error || !page) throw new Error("Page not found");
+  if (error || !page || !story) throw new Error("Page not found");
   if (!page.image_url) throw new Error("Generate the base scene first");
+  const bands = extraAgeBandsFor(story);
+  if (!bands.length) return;
 
   const mimeType = page.image_url.toLowerCase().endsWith(".webp") ? "image/webp" : "image/jpeg";
   const ext = mimeType === "image/webp" ? "webp" : "jpg";
@@ -75,6 +77,7 @@ export async function generateAgeVariantsForPage(storyId: string, pageId: string
     table: "story_page_age_variants",
     keyColumn: "page_id",
     keyValue: pageId,
+    bands,
     baseSignedUrl,
     mimeType,
     uploadDerivative: async (buffer, band) => {

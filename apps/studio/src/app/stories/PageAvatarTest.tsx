@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { extraAgeBandsFor } from "@kitabee/core";
+import { AGE_BANDS } from "./ageBandLabels";
 import { testPageWithAvatar, type PageTestResult } from "../orders/generate/actions";
 import { listPageTests, listTestAvatars, type TestAvatar } from "./page_test/actions";
 import type { StoryRow } from "@/lib/supabase/types";
 
-const BANDS = ["1-4", "5-8", "9-12"] as const;
-type Band = (typeof BANDS)[number];
+type Band = (typeof AGE_BANDS)[number];
 
 interface Props {
   pageId: string;
@@ -116,13 +117,13 @@ export function PageAvatarTest({ pageId, story, sceneReady, ageVariants, beforeT
         </div>
         <div className="flex items-center gap-1.5">
           <span className="text-xs text-gray-400">Age:</span>
-          {BANDS.map((b) => (
+          {AGE_BANDS.filter((b) => b === "5-8" || extraAgeBandsFor(story).includes(b)).map((b) => (
             <button key={b} type="button" className={pill(band === b)} aria-pressed={band === b} onClick={() => setBand(b)}>{b}</button>
           ))}
         </div>
       </div>
       {bandMissing && sceneReady && (
-        <p className="text-xs text-amber-700">This page has no {band} version yet, so the test will use the 5-8 one. &quot;Generate age bands&quot; above makes it.</p>
+        <p className="text-xs text-amber-700">This page has no {band} version yet, so the test will use the 5-8 one. The button beside &quot;Age bands&quot; above makes it.</p>
       )}
 
       <div className="flex flex-wrap items-center gap-3">

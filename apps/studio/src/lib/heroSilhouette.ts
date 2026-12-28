@@ -1,5 +1,6 @@
 import { getGemini, NANO_BANANA_2_MODEL, urlToInlineData, extractImageBuffer } from "@/lib/gemini";
 import type { createServerClient } from "@/lib/supabase/server";
+import type { ExtraAgeBand } from "@kitabee/core";
 
 // Shared blank-silhouette hero instruction, used by every template-generation
 // path (spread pages, square/split pages, covers). Validated this session
@@ -125,8 +126,8 @@ export async function judgeCharacterCount(
 }
 
 // Shared orchestration for every template-generation call site: derive the
-// "1-4" and "9-12" variants (via resizeHeroForBand) from the base image and
-// write both rows into the age-variant table. Callers supply their own
+// "1-4" and/or "9-12" variants the book needs (see extraAgeBandsFor) from the
+// base image and write them into the age-variant table. Callers supply their own
 // upload function since storage-path naming differs per call site
 // (story-pages/, scene-images/, story-covers/).
 //
@@ -147,11 +148,11 @@ export async function storeAgeVariants(params: {
   keyValue: string;
   baseSignedUrl: string;
   mimeType: string;
+  bands: ExtraAgeBand[];
   uploadDerivative: (buffer: Buffer, band: AgeBand) => Promise<string>;
 }): Promise<void> {
-  const bands: Exclude<AgeBand, "5-8">[] = ["1-4", "9-12"];
   await Promise.all(
-    bands.map(async (band) => {
+    params.bands.map(async (band) => {
       const imagePath = await params.uploadDerivative(await resizeHeroForBand(params.baseSignedUrl, band, params.mimeType), band);
       await params.supabase
         .from(params.table)

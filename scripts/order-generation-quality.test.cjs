@@ -594,3 +594,12 @@ test("headwear is recognised, and 'no hat' is not headwear", () => {
   assert.equal(core.cleanPageOutfit("  a suit. \n"), "a suit");
   assert.equal(core.cleanPageOutfit("   "), null);
 });
+
+test("a book only gets the extra age versions its own range needs", () => {
+  const { extraAgeBandsFor } = loadSource("../../../packages/core/src/ageBands.ts", {});
+  assert.deepEqual(extraAgeBandsFor({ age_min: 2, age_max: 5 }), ["1-4"]);
+  assert.deepEqual(extraAgeBandsFor({ age_min: 5, age_max: 8 }), []);
+  assert.deepEqual(extraAgeBandsFor({ age_min: 6, age_max: 10 }), ["9-12"]);
+  assert.deepEqual(extraAgeBandsFor({ age_min: 3, age_max: 12 }), ["1-4", "9-12"]);
+  assert.deepEqual(extraAgeBandsFor({}), ["1-4", "9-12"], "an unknown range keeps today's behaviour");
+});

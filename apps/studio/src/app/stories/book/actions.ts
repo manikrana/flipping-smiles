@@ -10,7 +10,7 @@ import type { CoverLayout, TextStyle } from "@/lib/supabase/types";
 import { HERO_SILHOUETTE_INSTRUCTION, storeAgeVariants } from "@/lib/heroSilhouette";
 import { logGeminiCall } from "@/lib/geminiLog";
 import { STANDARD_PAGES } from "@/lib/standardPages";
-import { getGelatoBookPagination } from "@kitabee/core";
+import { extraAgeBandsFor, getGelatoBookPagination } from "@kitabee/core";
 
 // Signed URLs for all 3 age-band variants of a story's cover swap template,
 // for the admin band-switcher preview in CoverEditor.tsx. "5-8" is always
@@ -420,18 +420,20 @@ export async function generateCoverSwapTemplate(
 
 // Manually triggers the 1-4/9-12 age-band derivation for a story's EXISTING
 // cover swap template -- mirrors generateAgeVariantsForPage. No base
-// regeneration, just the two resize-edit calls.
+// regeneration, just one resize-edit call for each band the book needs.
 export async function generateAgeVariantsForCover(storyId: string): Promise<void> {
   const supabase = createServerClient();
 
   const { data: story, error } = await supabase
     .from("stories")
-    .select("cover_swap_template_url")
+    .select("cover_swap_template_url, age_min, age_max")
     .eq("id", storyId)
     .single();
 
   if (error || !story) throw new Error("Story not found");
   if (!story.cover_swap_template_url) throw new Error("Generate the base swap template first");
+  const bands = extraAgeBandsFor(story);
+  if (!bands.length) return;
 
   const baseSignedUrl = await signAsset(supabase, story.cover_swap_template_url);
 
@@ -440,6 +442,7 @@ export async function generateAgeVariantsForCover(storyId: string): Promise<void
     table: "story_cover_age_variants",
     keyColumn: "story_id",
     keyValue: storyId,
+    bands,
     baseSignedUrl,
     mimeType: "image/jpeg",
     uploadDerivative: async (buffer, band) => {
