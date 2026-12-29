@@ -10,7 +10,7 @@ const { outputText } = ts.transpileModule(
 );
 const finance = { exports: {} };
 new Function("exports", outputText)(finance.exports);
-const { financeMonth, allocateCents, estimateStripeFee, bookMargin, monthlyOperatingEstimate } = finance.exports;
+const { financeMonth, financeDateRange, allocateCents, estimateStripeFee, bookMargin, monthlyOperatingEstimate } = finance.exports;
 
 const book = { gross: 4598, fee: 163, refund: 0, print: 1900, ai: 375 };
 
@@ -44,4 +44,14 @@ test("operating estimate deducts actual recorded refunds, all monthly Gemini and
   assert.equal(bookMargin(refunded), 1135);
   assert.equal(monthlyOperatingEstimate([refunded, book], 900), 145);
   assert.equal(monthlyOperatingEstimate([], 175), -3175);
+});
+
+test("custom date ranges include the through date without applying monthly overhead", () => {
+  const now = new Date("2026-04-01T12:00:00Z");
+  const range = financeDateRange({ period: "custom", from: "2026-03-08", to: "2026-03-08" }, now);
+  assert.equal(range.start, "2026-03-08T08:00:00.000Z");
+  assert.equal(range.end, "2026-03-09T07:00:00.000Z");
+  assert.equal(range.isMonth, false);
+  assert.equal(financeDateRange({ period: "previous" }, now).month, "2026-03");
+  assert.equal(financeDateRange({ period: "custom", from: "2026-02-30", to: "2026-03-08" }, now).invalidRange, true);
 });

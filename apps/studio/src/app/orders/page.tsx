@@ -2,9 +2,6 @@ import { createServerClient } from "@/lib/supabase/server";
 import { signAssets } from "@/lib/supabase/assets";
 import Link from "next/link";
 import { OrdersList, type OrderItem } from "./OrdersList";
-import { RevenueWidget, type RevenueOrder } from "./RevenueWidget";
-import { getGelatoOrderCost } from "@/lib/gelato";
-import { estimateCallCost } from "@/lib/geminiPricing";
 import { GenerationQueue, type QueueItem } from "./GenerationQueue";
 import type { FulfillmentJob } from "@/lib/supabase/types";
 import { isGelatoInnerPageCountSupported, type BookShippingQuote } from "@kitabee/core";
@@ -17,7 +14,6 @@ type RawOrder = {
   language: string;
   status: string;
   amount_usd: number;
-  gelato_order_id: string | null;
   archived: boolean;
   created_at: string;
   updated_at: string;
@@ -147,7 +143,7 @@ export default async function OrdersPage() {
     .select(`
       id, hero_name, language, status, amount_usd, archived, created_at, updated_at,
       pdf_url, pdf_page_count, cover_quality, contact_email, shipping_address,
-      stripe_payment_intent_id, delivery_details_in_stripe, shipping_quote, gelato_order_id,
+      stripe_payment_intent_id, delivery_details_in_stripe, shipping_quote,
       stories ( id, title ), characters ( cartoon_image_url, sheet_url, generation_status, is_default ),
       order_pages ( generation_status, identity_verified ),
       order_fulfillment_jobs ( kind, available_at, lease_until, completed_at, failed_at )
@@ -198,48 +194,11 @@ export default async function OrdersPage() {
     cartoon_url: o.characters?.cartoon_image_url ? (listAvatars[o.characters.cartoon_image_url] ?? null) : null,
   }));
 
-  // Revenue counts only orders actually sent to Gelato. amount_usd is what
-  // the customer paid for that book (after promo codes, including shipping).
-  const sentToGelato = raw.filter((o) => !!o.gelato_order_id);
-  const gelatoCosts = await Promise.all(sentToGelato.map((o) => getGelatoOrderCost(o.gelato_order_id!)));
-  // Image-generation cost per order: every Gemini call logged against the
-  // order (previews, pages, cover, judges, retries), paged past the 1000-row
-  // API limit. The avatar and its sheets are made before the order exists, so
-  // they aren't tagged with it -- add their standard estimate for photo
-  // characters.
-  const aiByOrder: Record<string, number> = {};
-  const sentIds = sentToGelato.map((o) => o.id);
-  for (let from = 0; sentIds.length > 0; from += 1000) {
-    const { data: rows, error: logError } = await supabase
-      .from("gemini_call_log")
-      .select("order_id, estimated_cost_usd")
-      .in("order_id", sentIds)
-      .order("id")
-      .range(from, from + 999);
-    if (logError || !rows) break;
-    for (const r of rows as { order_id: string; estimated_cost_usd: number | null }[]) {
-      aiByOrder[r.order_id] = (aiByOrder[r.order_id] ?? 0) + Number(r.estimated_cost_usd ?? 0);
-    }
-    if (rows.length < 1000) break;
-  }
-  const AVATAR_ESTIMATE = estimateCallCost("character_cartoon") + estimateCallCost("character_sheet") + estimateCallCost("character_head_sheet");
-
-  const revenueOrders: RevenueOrder[] = sentToGelato.map((o, i) => ({
-    id: o.id,
-    amount_usd: o.amount_usd,
-    created_at: o.created_at,
-    stripe_payment_intent_id: o.stripe_payment_intent_id ?? null,
-    // Only USD receipts are counted; anything else is treated as unknown.
-    ai_cost: (aiByOrder[o.id] ?? 0) + (o.characters && !o.characters.is_default ? AVATAR_ESTIMATE : 0),
-    gelato_cost: gelatoCosts[i].cost !== null && (gelatoCosts[i].currency ?? "USD").toUpperCase() === "USD" ? gelatoCosts[i].cost : null,
-  }));
-
   return (
     <div className="max-w-4xl space-y-8">
       <Link href="/orders/finance" className="inline-flex rounded-lg border bg-white px-4 py-2 text-sm font-semibold hover:bg-gray-50">
         Book margins and monthly profit →
       </Link>
-      <RevenueWidget orders={revenueOrders} />
 
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-bold">Orders</h1>
