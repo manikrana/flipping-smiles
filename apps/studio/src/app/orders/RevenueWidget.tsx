@@ -93,7 +93,7 @@ export function RevenueWidget({ orders }: { orders: RevenueOrder[] }) {
     const pending = inRange.length - known.length;
     const ai = inRange.reduce((sum, o) => sum + (o.ai_cost || 0), 0);
     const knownAi = known.reduce((sum, o) => sum + (o.ai_cost || 0), 0);
-    return { revenue, fees, net, count: inRange.length, gelato, ai, pending, pnl: knownNet - gelato - knownAi };
+    return { revenue, fees, net, count: inRange.length, gelato, ai, pending, pnl: known.length ? knownNet - gelato - knownAi : null };
   }, [orders, preset, customFrom, customTo]);
 
   return (
@@ -147,12 +147,12 @@ export function RevenueWidget({ orders }: { orders: RevenueOrder[] }) {
           <p className="text-2xl font-bold tabular-nums text-gray-900">{usd(ai)}</p>
           <p className="text-xs text-gray-400 mt-0.5">{count > 0 ? `≈ ${usd(ai / count)} per order` : "Estimated Gemini spend"}</p>
         </div>
-        <div className={`rounded-lg p-3 ${pnl >= 0 ? "bg-green-50" : "bg-red-50"}`}>
-          <p className="text-xs text-gray-500">Profit / loss</p>
-          <p className={`text-2xl font-bold tabular-nums ${pnl >= 0 ? "text-green-700" : "text-red-700"}`}>
-            {pnl < 0 ? "−" : ""}{usd(Math.abs(pnl))}
+        <div className={`rounded-lg p-3 ${(pnl ?? 0) >= 0 ? "bg-green-50" : "bg-red-50"}`}>
+          <p className="text-xs text-gray-500">Contribution estimate</p>
+          <p className={`text-2xl font-bold tabular-nums ${(pnl ?? 0) >= 0 ? "text-green-700" : "text-red-700"}`}>
+            {pnl === null ? "—" : usd(pnl)}
           </p>
-          <p className="text-xs text-gray-400 mt-0.5">{pending > 0 ? "Billed orders only" : "After Stripe, Gelato, AI"}</p>
+          <p className="text-xs text-gray-400 mt-0.5">{pnl === null ? "No verified receipts in this range" : pending > 0 ? "Billed orders only" : "After Stripe, Gelato, AI"}</p>
         </div>
       </div>
     </section>

@@ -125,35 +125,46 @@ export async function submitToGelato({
   return { id: json.id };
 }
 
-/**
- * What Gelato actually charged for an order, from its receipts (purchase
- * receipts minus refund receipts, tax included -- what hits the card).
- * Returns cost=null when Gelato hasn't issued a receipt yet or the call
- * fails, so the caller can show it as pending rather than $0.
- * Cached for an hour: receipts rarely change once issued.
- */
-export async function getGelatoOrderCost(gelatoOrderId: string): Promise<{ cost: number | null; currency: string | null }> {
-  if (!GELATO_API_KEY?.trim()) return { cost: null, currency: null };
+export type GelatoOrderCost =
+  | { cost: number; currency: string }
+  | { cost: null; currency: string | null; reason: "missing_key" | "unauthorized" | "no_receipt" | "unavailable" };
+
+/** Gelato purchase receipts less Gelato refunds, including tax. */
+export async function getGelatoOrderCost(gelatoOrderId: string): Promise<GelatoOrderCost> {
+  const apiKey = GELATO_API_KEY?.trim();
+  if (!apiKey) return { cost: null, currency: null, reason: "missing_key" };
+  const unavailable = { cost: null, currency: null, reason: "unavailable" } as const;
   try {
     const res = await fetch(`${GELATO_ORDERS_BASE}/v4/orders/${encodeURIComponent(gelatoOrderId)}`, {
-      headers: { "X-API-KEY": GELATO_API_KEY },
+      headers: { "X-API-KEY": apiKey },
       next: { revalidate: 3600 },
-    } as RequestInit);
-    if (!res.ok) return { cost: null, currency: null };
-    const order = (await res.json()) as {
+      signal: AbortSignal.timeout(8000),
+    });
+    if (res.status === 401 || res.status === 403) {
+      return { cost: null, currency: null, reason: "unauthorized" };
+    }
+    if (!res.ok) return unavailable;
+
+    const order = await res.json() as {
       currency?: string;
       receipts?: { transactionType?: string; currency?: string; totalInclVat?: number | string }[];
     };
     const receipts = order.receipts ?? [];
-    if (receipts.length === 0) return { cost: null, currency: order.currency ?? null };
+    if (receipts.length === 0) return { cost: null, currency: order.currency ?? null, reason: "no_receipt" };
+
+    const currency = (receipts[0].currency ?? order.currency)?.toUpperCase();
+    if (!currency) return unavailable;
     let cost = 0;
-    for (const r of receipts) {
-      const amount = Number(r.totalInclVat ?? 0);
-      if (!Number.isFinite(amount)) continue;
-      cost += r.transactionType === "refund" ? -Math.abs(amount) : amount;
+    for (const receipt of receipts) {
+      const receiptCurrency = (receipt.currency ?? order.currency)?.toUpperCase();
+      const value = receipt.totalInclVat;
+      if (receiptCurrency !== currency || value == null || String(value).trim() === "") return unavailable;
+      const amount = Number(value);
+      if (!Number.isFinite(amount)) return unavailable;
+      cost += receipt.transactionType === "refund" ? -Math.abs(amount) : amount;
     }
-    return { cost: Math.round(cost * 100) / 100, currency: receipts[0]?.currency ?? order.currency ?? null };
+    return { cost: Math.round(cost * 100) / 100, currency };
   } catch {
-    return { cost: null, currency: null };
+    return unavailable;
   }
 }
