@@ -31,6 +31,7 @@ export function StoryInfoPanel({ story }: Props) {
   const [generationStyle, setGenerationStyle] = useState<GenerationStyle>(
     (story.generation_style as GenerationStyle) ?? "pixar-3d"
   );
+  const [sampleName, setSampleName] = useState(story.sample_hero_name ?? "");
   const [heroCostumeBoy, setHeroCostumeBoy] = useState(story.hero_costume_description_boy ?? "");
   const [heroCostumeGirl, setHeroCostumeGirl] = useState(story.hero_costume_description_girl ?? "");
   function autoSlug(value: string) {
@@ -60,6 +61,7 @@ export function StoryInfoPanel({ story }: Props) {
           price_usd: priceUsd, languages,
           scene_model: story.scene_model ?? "nano-banana-pro",
           generation_style: generationStyle,
+          sample_hero_name: sampleName.trim() || null,
           hero_costume_description_boy: heroCostumeBoy.trim() || null,
           hero_costume_description_girl: heroCostumeGirl.trim() || null,
         });
@@ -108,6 +110,13 @@ export function StoryInfoPanel({ story }: Props) {
             <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={2}
               className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
               placeholder="A fun adventure about finding your voice." />
+          </div>
+          <div>
+            <label htmlFor="sample-name" className="block text-sm font-medium text-gray-600 mb-1">Sample name</label>
+            <input id="sample-name" value={sampleName} onChange={(e) => setSampleName(e.target.value)} maxLength={20}
+              className="w-48 border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
+              placeholder="Noah" />
+            <p className="text-xs text-gray-400 mt-1">The child&apos;s name on this book&apos;s cover in the store and in previews here. Orders use the real child&apos;s name.</p>
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div>

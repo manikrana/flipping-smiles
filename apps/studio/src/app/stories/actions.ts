@@ -167,6 +167,7 @@ export async function saveStoryDetails(
     title: string; slug: string; description: string;
     age_min: number; age_max: number; price_usd: number; languages: string[];
     scene_model: "flux" | "nano-banana-pro"; generation_style: string;
+    sample_hero_name: string | null;
     hero_costume_description_boy: string | null;
     hero_costume_description_girl: string | null;
   }
