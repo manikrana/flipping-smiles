@@ -50,6 +50,7 @@ export function OrdersList({ orders }: Props) {
   // Phone only: checkboxes are hidden until "Select" is tapped (bulk archive).
   const [selectMode, setSelectMode] = useState(false);
   const [isPending, startTransition] = useTransition();
+  const [archiveFeedback, setArchiveFeedback] = useState<{ text: string; failed: boolean } | null>(null);
 
   const filtered = orders.filter((o) => tabOf(o) === tab);
 
@@ -92,20 +93,40 @@ export function OrdersList({ orders }: Props) {
     });
   }
 
-  function handleArchive() {
-    const ids = allIds.filter((id) => selected.has(id));
+  function setArchived(ids: string[], archived: boolean) {
+    setArchiveFeedback(null);
     startTransition(async () => {
-      await archiveOrders(ids);
-      setSelected(new Set());
+      try {
+        if (archived) await archiveOrders(ids);
+        else await unarchiveOrders(ids);
+        setSelected((previous) => {
+          const remaining = new Set(previous);
+          ids.forEach((id) => remaining.delete(id));
+          return remaining;
+        });
+        const label = ids.length === 1 ? "Order" : `${ids.length} orders`;
+        setArchiveFeedback({
+          text: archived ? `${label} moved to Archived.` : `${label} restored.`,
+          failed: false,
+        });
+      } catch {
+        setArchiveFeedback({
+          text: archived ? "Couldn’t archive the selected orders. Try again." : "Couldn’t restore the selected orders. Try again.",
+          failed: true,
+        });
+      }
     });
   }
 
-  function handleUnarchive() {
-    const ids = allIds.filter((id) => selected.has(id));
-    startTransition(async () => {
-      await unarchiveOrders(ids);
-      setSelected(new Set());
-    });
+  function archiveButton(order: OrderItem) {
+    const label = order.archived ? "Restore" : "Archive";
+    return (
+      <button type="button" onClick={() => setArchived([order.id], !order.archived)} disabled={isPending}
+        aria-label={`${label} order ${order.id.slice(0, 8)}`}
+        className="rounded-md border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50">
+        {label}
+      </button>
+    );
   }
 
   const countOf = (t: Tab) => orders.filter((o) => tabOf(o) === t).length;
@@ -145,7 +166,7 @@ export function OrdersList({ orders }: Props) {
             <span className="text-sm text-gray-500">{selectedCount} selected</span>
             {tab !== "archived" ? (
               <button
-                onClick={handleArchive}
+                onClick={() => setArchived(allIds.filter((id) => selected.has(id)), true)}
                 disabled={isPending}
                 className="text-sm font-medium px-4 py-1.5 rounded-lg border border-gray-300 hover:bg-gray-50 disabled:opacity-50 transition-colors"
               >
@@ -153,7 +174,7 @@ export function OrdersList({ orders }: Props) {
               </button>
             ) : (
               <button
-                onClick={handleUnarchive}
+                onClick={() => setArchived(allIds.filter((id) => selected.has(id)), false)}
                 disabled={isPending}
                 className="text-sm font-medium px-4 py-1.5 rounded-lg border border-gray-300 hover:bg-gray-50 disabled:opacity-50 transition-colors"
               >
@@ -163,6 +184,13 @@ export function OrdersList({ orders }: Props) {
           </div>
         )}
       </div>
+
+      {archiveFeedback && (
+        <p role={archiveFeedback.failed ? "alert" : "status"}
+          className={`text-sm ${archiveFeedback.failed ? "text-red-700" : "text-green-700"}`}>
+          {archiveFeedback.text}
+        </p>
+      )}
 
       {filtered.length === 0 && (
         <div className="text-center py-16 text-gray-400 text-sm">
@@ -206,6 +234,7 @@ export function OrdersList({ orders }: Props) {
                 <th className="text-left px-4 py-2.5">Status</th>
                 <th className="text-right px-4 py-2.5">Amount</th>
                 <th className="text-right px-4 py-2.5">Date</th>
+                <th scope="col" className="px-4 py-2.5"><span className="sr-only">Order actions</span></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-50">
@@ -268,6 +297,7 @@ export function OrdersList({ orders }: Props) {
                       month: "short", day: "numeric", year: "numeric",
                     })}
                   </td>
+                  <td className="px-4 py-3 text-right">{archiveButton(order)}</td>
                 </tr>
               ))}
             </tbody>
@@ -324,8 +354,11 @@ export function OrdersList({ orders }: Props) {
                       <span className="text-gray-300 text-xl leading-none">›</span>
                     </Link>
                   )}
-                  {order.status === "payment_submitted" && !selectMode && (
-                    <div className="px-4 pb-3 -mt-1 pl-[4.75rem]"><ConfirmPaymentButton orderId={order.id} /></div>
+                  {!selectMode && (
+                    <div className="flex items-center justify-end gap-3 px-4 pb-3">
+                      {order.status === "payment_submitted" && <ConfirmPaymentButton orderId={order.id} />}
+                      {archiveButton(order)}
+                    </div>
                   )}
                 </li>
               );
