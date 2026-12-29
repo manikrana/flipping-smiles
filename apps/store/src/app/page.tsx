@@ -46,7 +46,7 @@ const WHY = [
   {
     icon: "👁️",
     title: "Free Preview First",
-    body: "See every personalized page of your child's book before we charge you a single dollar.",
+    body: "See up to three personalized scenes from your child’s story before you buy.",
   },
   {
     icon: "🔒",
@@ -198,7 +198,7 @@ export default async function HomePage() {
               </Link>
               <div className="flex flex-col gap-1.5">
                 <span className="inline-flex items-center gap-1.5 text-sm text-ink/40">
-                  <span aria-hidden="true">✨</span> Free preview in 30 seconds
+                  <span aria-hidden="true">✨</span> Up to three personalized scenes
                 </span>
                 <span className="inline-flex items-center gap-1.5 text-sm text-ink/40">
                   <span aria-hidden="true">💳</span> No credit card required
@@ -276,7 +276,7 @@ export default async function HomePage() {
                 step: "03",
                 icon: "📬",
                 title: "Preview, then order",
-                body: "See every page of your personalized book for free. Love it? Order a premium hardcover — delivered to your door.",
+                body: "Preview up to three personalized scenes for free. Love it? Order the full hardcover.",
               },
             ].map((s, i) => (
               <AnimatedSection key={i} delay={i * 0.12}>
@@ -406,7 +406,7 @@ export default async function HomePage() {
               Ready to make your child<br />the hero of the story?
             </h2>
             <p className="text-white/70 text-lg mb-10">
-              Free preview in 30 seconds. No credit card required.
+              Preview up to three personalized scenes for free. No credit card required.
             </p>
             <Link
               href="/books"

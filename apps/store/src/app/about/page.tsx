@@ -34,7 +34,7 @@ export default function AboutPage() {
             },
             {
               heading: "How we do it",
-              body: "We combine cutting-edge AI illustration with premium printing to create Pixar-quality personalized books. Upload a photo, pick a story, and within seconds you can preview every page of your child's personalized adventure — for free.",
+              body: "We turn your child into an illustrated character in a story they can hold. Pick a story and preview up to three personalized scenes for free before ordering the full hardcover.",
             },
           ].map((section, i) => (
             <AnimatedSection key={i} delay={i * 0.1}>
@@ -76,7 +76,7 @@ export default function AboutPage() {
         <div className="max-w-2xl mx-auto px-6 text-center">
           <AnimatedSection>
             <h2 className="font-display text-3xl font-bold text-white mb-4">Ready to create your child's story?</h2>
-            <p className="text-white/70 mb-8">Free preview in 30 seconds. No credit card required.</p>
+            <p className="text-white/70 mb-8">Preview up to three personalized scenes for free. No credit card required.</p>
             <Link href="/books" className="inline-flex bg-white text-brand-600 font-bold px-8 py-4 rounded-full hover:bg-brand-50 transition-all hover:scale-105">
               Try Now for Free →
             </Link>

@@ -1,20 +1,26 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 
 const FAQS = [
   {
     q: "Can I see the book before I pay?",
-    a: "Yes — that's the whole point. Create a free preview first. See every personalized page of your child's book before we ask for a single dollar.",
+    a: "Yes. You can preview up to three personalized scenes for free without a credit card. The full personalized story comes in the hardcover.",
   },
   {
-    q: "How long does it take?",
-    a: "Your free preview is ready in about 30 seconds. Once you approve it, printing and shipping takes 5–7 business days.",
+    q: "When will my book arrive?",
+    a: "Enter your shipping address and choose See shipping options at checkout to see estimated delivery dates before you pay.",
   },
   {
     q: "Is my child's photo kept private?",
-    a: "Absolutely. Your photo is used solely to create the book and is never shared, sold, or shown to anyone. We delete it after your order is complete.",
+    a: (
+      <>
+        Our AI provider uses your photo to create the illustrated character. You can also pick a ready-made character without uploading a photo. See our{" "}
+        <Link href="/privacy" className="underline">Privacy Policy</Link> for details.
+      </>
+    ),
   },
   {
     q: "What ages are the books for?",

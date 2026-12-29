@@ -609,7 +609,7 @@ export function OrderForm({ story, defaultCharacters }: { story: StoryRow; defau
       </button>
 
       <p className="text-xs text-center text-ink/35">
-        Preview is completely free. We only charge when you approve your book.
+        Preview up to three personalized scenes for free. No credit card required.
       </p>
     </form>
   );

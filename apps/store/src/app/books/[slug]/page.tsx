@@ -132,14 +132,14 @@ export default async function BookPage({ params }: { params: Promise<{ slug: str
 
             <div className="glass rounded-3xl p-7 text-center">
               <h2 className="font-display font-semibold text-xl text-ink mb-2">Ready to meet your hero?</h2>
-              <p className="text-sm text-ink/50 mb-6">Add a photo (or pick a ready-made character), and we&apos;ll build a free preview in about a minute.</p>
+              <p className="text-sm text-ink/50 mb-6">Add a photo or pick a ready-made character to preview up to three scenes for free.</p>
               <Link
                 href={`/books/${story.slug}/create`}
                 className="inline-flex items-center justify-center gap-2 w-full bg-brand-500 hover:bg-brand-600 text-white font-bold py-4 rounded-2xl text-base transition-all hover:scale-[1.02] shadow-warm"
               >
                 Try Now for Free →
               </Link>
-              <p className="text-xs text-ink/35 mt-3">Preview is completely free. We only charge when you approve your book.</p>
+              <p className="text-xs text-ink/35 mt-3">No credit card required for the preview.</p>
             </div>
           </div>
         </div>
