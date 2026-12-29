@@ -573,7 +573,10 @@ export type Database = {
   };
 };
 
-export type StoryRow = StoryRow_;
+export type StoryRow = StoryRow_ & {
+  /** Set by the story page, not a column: see core's BookAges. */
+  has_small_versions?: boolean;
+};
 export type StoryPageRow = StoryPageRow_;
 export type CastCharacterRow = CastCharacterRow_;
 export type CastCharacterReferenceRow = CastCharacterReferenceRow_;

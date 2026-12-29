@@ -599,7 +599,8 @@ test("headwear is recognised, and 'no hat' is not headwear", () => {
 
 test("a book only gets the extra age versions its own range needs", () => {
   const { extraAgeBandsFor } = loadSource("../../../packages/core/src/ageBands.ts", {});
-  assert.deepEqual(extraAgeBandsFor({ age_min: 2, age_max: 5 }), ["1-4"]);
+  assert.deepEqual(extraAgeBandsFor({ age_min: 2, age_max: 5 }), [], "drawn small from the start");
+  assert.deepEqual(extraAgeBandsFor({ age_min: 2, age_max: 5, has_small_versions: true }), ["1-4"], "a book made the older way keeps its versions");
   assert.deepEqual(extraAgeBandsFor({ age_min: 5, age_max: 8 }), []);
   assert.deepEqual(extraAgeBandsFor({ age_min: 6, age_max: 10 }), ["9-12"]);
   assert.deepEqual(extraAgeBandsFor({ age_min: 3, age_max: 12 }), ["1-4", "9-12"]);
@@ -707,4 +708,19 @@ test("the spine joins title and subtitle without doubling punctuation", () => {
   assert.equal(spineText("What Will Maya Be?", "One old chest."), "What Will Maya Be? One old chest.");
   assert.equal(spineText("How Maya Became a Superhero", "Small habits."), "How Maya Became a Superhero: Small habits.");
   assert.equal(spineText("What Will Maya Be?", ""), "What Will Maya Be?");
+});
+
+test("a book for ages 5 and under is drawn small; every other book's figure is unchanged", () => {
+  const ages = loadSource("../../../packages/core/src/ageBands.ts", {});
+  const { heroSilhouetteInstructionFor } = loadSource("lib/heroSilhouette.ts", { "@kitabee/core": ages, "@/lib/gemini": {} });
+  const small = heroSilhouetteInstructionFor({ age_min: 2, age_max: 5 });
+  const usual = heroSilhouetteInstructionFor({ age_min: 5, age_max: 8 });
+  assert.match(small, /THE HERO is a 4-year-old preschooler/);
+  assert.doesNotMatch(small, /7- to 8-year-old/);
+  assert.match(usual, /THE HERO is a 7- to 8-year-old elementary-school-age child/);
+  for (const book of [{}, { age_min: 3, age_max: 8 }, { age_min: 2, age_max: 5, has_small_versions: true }]) {
+    assert.equal(heroSilhouetteInstructionFor(book), usual);
+  }
+  assert.equal(ages.mainPictureAges({ age_min: 2, age_max: 5 }), "2-5");
+  assert.equal(ages.mainPictureAges({ age_min: 2, age_max: 5, has_small_versions: true }), "5-8");
 });

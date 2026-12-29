@@ -5,7 +5,8 @@ import { signAsset } from "@/lib/supabase/assets";
 import { revalidatePath } from "next/cache";
 import { getGemini, NANO_BANANA_2_MODEL, urlToInlineData, extractImageBuffer } from "@/lib/gemini";
 import { getStyle, type GenerationStyle } from "@/lib/styles";
-import { HERO_SILHOUETTE_INSTRUCTION } from "@/lib/heroSilhouette";
+import { heroSilhouetteInstructionFor } from "@/lib/heroSilhouette";
+import { getBookAges } from "@/lib/bookAges";
 import { logGeminiCall } from "@/lib/geminiLog";
 
 type LayoutType = "overlay_bottom" | "split_image_left" | "split_image_right";
@@ -110,7 +111,8 @@ async function generateScene(
   layoutType: LayoutType,
   generationStyle: GenerationStyle,
   /** A scene from a previous page — used to anchor environment continuity (materials, architecture, lighting) */
-  continuityBuffer?: Buffer
+  continuityBuffer: Buffer | undefined,
+  heroInstruction: string,
 ): Promise<Buffer> {
   const systemPrompt = buildSceneSystemPrompt(generationStyle, layoutType);
 
@@ -126,7 +128,7 @@ async function generateScene(
   const parts: Parameters<typeof model.generateContent>[0] = [];
 
   // No hero reference sheet -- the hero renders as a blank silhouette
-  // (HERO_SILHOUETTE_INSTRUCTION below), not a specific-looking child. One
+  // (heroInstruction below), not a specific-looking child. One
   // scene now serves every order regardless of gender.
 
   // Character sheet references — up to 6 characters max
@@ -178,7 +180,7 @@ async function generateScene(
     `Render the non-hero characters exactly as shown in their reference images above. ` +
     `Keep the art style consistent, vibrant, and in Pixar 3D animated movie style.` +
     (bottomClearInstruction ? ` ${bottomClearInstruction}` : "") +
-    `\n\n${HERO_SILHOUETTE_INSTRUCTION}`
+    `\n\n${heroInstruction}`
   );
 
   console.log(`[scene/nb] generating — sheetChars=${Math.min(sheetCharacters.length, 6)} nonSheetChars=${Math.min(nonSheetCharacters.length, 6)}`);
@@ -237,13 +239,14 @@ export async function generateSinglePageScene(
 
   if (error || !page) throw new Error("Page not found");
 
-  const [ctx, characters, continuityBuffer] = await Promise.all([
+  const [ctx, characters, continuityBuffer, bookAges] = await Promise.all([
     getStoryContext(storyId),
     getPageCharacterInfo(pageId),
     page.continuity_reference_page_id ? fetchContinuityBuffer(page.continuity_reference_page_id) : undefined,
+    getBookAges(supabase, storyId),
   ]);
 
-  const buffer = await generateScene(characters, page.scene_prompt, ctx.layout_type, ctx.generation_style, continuityBuffer);
+  const buffer = await generateScene(characters, page.scene_prompt, ctx.layout_type, ctx.generation_style, continuityBuffer, heroSilhouetteInstructionFor(bookAges));
   const imagePath = await uploadSceneBuffer(supabase, pageId, buffer, "scene");
   await logGeminiCall(supabase, { callType: "template_page_base", storyId, pageId });
 

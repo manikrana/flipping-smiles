@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition, useRef, useEffect } from "react";
-import { extraAgeBandsFor, pageWithSamePicture } from "@kitabee/core";
+import { extraAgeBandsFor, mainPictureAges, pageWithSamePicture } from "@kitabee/core";
 import { AGE_BANDS, ageBandButton, ageBandHint } from "./ageBandLabels";
 import { savePageContent } from "./actions";
 import { savePageCharacterDescription, generateSinglePageScene, clearPageImages } from "./backgrounds/actions";
@@ -159,6 +159,7 @@ export function StoryPagePanel({
   // (boyUrl changing is used as a cheap proxy for "a regen just happened").
   const extraBands = extraAgeBandsFor(story);
   const shownBands = AGE_BANDS.filter((band) => band === "5-8" || extraBands.includes(band));
+  const bandLabel = (band: string) => (band === "5-8" ? mainPictureAges(story) : band);
   const [ageVariantUrls, setAgeVariantUrls] = useState<Record<"1-4" | "5-8" | "9-12", string | null>>({ "1-4": null, "5-8": null, "9-12": null });
   const [generatingAgeVariants, setGeneratingAgeVariants] = useState(false);
   useEffect(() => {
@@ -996,10 +997,10 @@ When I give you a scene idea, output the scene prompt in the correct format.`;
                   type="button"
                   onClick={() => url && setLightboxUrl(url)}
                   disabled={!url}
-                  title={url ? `View ${band} variant` : `${band} variant not generated yet`}
+                  title={url ? `View ${bandLabel(band)} variant` : `${bandLabel(band)} variant not generated yet`}
                   className="text-xs px-2 py-1 rounded-md border border-gray-200 text-gray-500 hover:bg-gray-50 disabled:opacity-30 disabled:hover:bg-transparent transition-colors"
                 >
-                  {band}
+                  {bandLabel(band)}
                 </button>
               );
             })}

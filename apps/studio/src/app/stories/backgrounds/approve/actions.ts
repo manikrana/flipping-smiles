@@ -6,8 +6,9 @@ import { signAsset } from "@/lib/supabase/assets";
 import { revalidatePath } from "next/cache";
 import { getGemini, NANO_BANANA_2_MODEL, extractImageBuffer, urlToInlineData } from "@/lib/gemini";
 import { STYLE_TOKEN, STYLE_TOKEN_SHARP, FORBIDDEN_STYLES, DISSOLVE_FUNCTION } from "@/lib/scenePromptParts";
-import { HERO_SILHOUETTE_INSTRUCTION, storeAgeVariants, judgeCharacterCount } from "@/lib/heroSilhouette";
+import { heroSilhouetteInstructionFor, storeAgeVariants, judgeCharacterCount } from "@/lib/heroSilhouette";
 import { logGeminiCall } from "@/lib/geminiLog";
+import { getBookAges } from "@/lib/bookAges";
 import { carryAgeVersions, carryNewPicture } from "@/lib/sharedPicture";
 
 // Signed URLs for all 3 age-band variants of a page's template, for the
@@ -58,14 +59,14 @@ export async function getPageGeminiCallCount(pageId: string): Promise<number> {
 export async function generateAgeVariantsForPage(storyId: string, pageId: string): Promise<void> {
   const supabase = createServerClient();
 
-  const [{ data: page, error }, { data: story }] = await Promise.all([
+  const [{ data: page, error }, bookAges] = await Promise.all([
     supabase.from("story_pages").select("image_url").eq("id", pageId).eq("story_id", storyId).single(),
-    supabase.from("stories").select("age_min, age_max").eq("id", storyId).single(),
+    getBookAges(supabase, storyId),
   ]);
 
-  if (error || !page || !story) throw new Error("Page not found");
+  if (error || !page) throw new Error("Page not found");
   if (!page.image_url) throw new Error("Generate the base scene first");
-  const bands = extraAgeBandsFor(story);
+  const bands = extraAgeBandsFor(bookAges);
   if (!bands.length) return;
 
   const mimeType = page.image_url.toLowerCase().endsWith(".webp") ? "image/webp" : "image/jpeg";
@@ -266,6 +267,7 @@ export async function generateSpreadScene(
     sheet_url: c.sheet_url ? await signAsset(supabase, c.sheet_url) : null,
   })));
 
+  const heroInstruction = heroSilhouetteInstructionFor(await getBookAges(supabase, storyId));
   const SCENE_HALF = sceneDir === "left" ? "LEFT" : "RIGHT";
   const TEXT_HALF  = sceneDir === "left" ? "RIGHT" : "LEFT";
 
@@ -327,7 +329,7 @@ export async function generateSpreadScene(
       `Unless the scene explicitly calls for a distant view, THE HERO is in the foreground, close to the camera and large in the frame — about two-thirds of the image height, framed roughly from the knees up — with the body and head turned toward the viewer. The environment surrounds THE HERO; do not shrink THE HERO to fit more of the setting into view.\n\n` +
 
       `━━━ CHARACTERS ━━━\n` +
-      `${HERO_SILHOUETTE_INSTRUCTION}\n\n` +
+      `${heroInstruction}\n\n` +
 
       `━━━ STYLE ━━━\n` +
       `Style: ${STYLE_TOKEN}\n` +
@@ -357,7 +359,7 @@ export async function generateSpreadScene(
       `Unless the scene explicitly calls for a distant view, THE HERO is in the foreground, close to the camera and large in the frame — about two-thirds of the image height, framed roughly from the knees up — with the body and head turned toward the viewer. The environment surrounds THE HERO; do not shrink THE HERO to fit more of the setting into view.\n\n` +
 
       `━━━ CHARACTERS ━━━\n` +
-      `${HERO_SILHOUETTE_INSTRUCTION}\n\n` +
+      `${heroInstruction}\n\n` +
 
       `━━━ STYLE ━━━\n` +
       `Style: ${STYLE_TOKEN_SHARP}\n` +

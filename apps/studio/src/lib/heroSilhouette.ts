@@ -1,6 +1,6 @@
 import { getGemini, NANO_BANANA_2_MODEL, urlToInlineData, extractImageBuffer } from "@/lib/gemini";
 import type { createServerClient } from "@/lib/supabase/server";
-import type { ExtraAgeBand } from "@kitabee/core";
+import { drawsSmallChild, type BookAges, type ExtraAgeBand } from "@kitabee/core";
 
 // Shared blank-silhouette hero instruction, used by every template-generation
 // path (spread pages, square/split pages, covers). Validated this session
@@ -21,20 +21,29 @@ const AGE_BAND_DESCRIPTIONS: Record<AgeBand, string> = {
   "9-12": "a 10- to 11-year-old -- taller and leaner than a younger child, a head-to-body ratio closer to an adult's but still clearly a child, not a teenager or adult",
 };
 
-export function buildHeroSilhouetteInstruction(band: AgeBand): string {
+// The main picture of a book for ages 5 and under (see core's drawsSmallChild).
+const SMALL_CHILD_DESCRIPTION =
+  "a 4-year-old preschooler -- a noticeably larger head-to-body ratio than a school-age child, short limbs, a soft rounded build and small stature -- not a baby or toddler, and clearly younger and shorter than an elementary-school-age child";
+
+export function buildHeroSilhouetteInstruction(description: string): string {
   return (
     `CHARACTER RENDERING RULES:\n` +
     `- EXACT CAST, no more, no fewer: render ONLY the character(s) shown in the reference sheet(s) provided, plus THE HERO as the blank silhouette described below. If the scene text refers to a group collectively (e.g. "the family," "they," "everyone"), that group consists of exactly the reference character(s) provided plus THE HERO -- nothing more. Do not invent, duplicate, or add any additional people, even if the scene's wording could imply a headcount -- count the reference sheets provided, add exactly one for THE HERO, and render precisely that many people.\n` +
     `- Any other characters described in the scene: render them fully and normally, using their reference sheets where provided.\n` +
     `- THE HERO: this is the one character with NO reference sheet provided. Render THE HERO as a completely blank, featureless, pure solid white (#FFFFFF) humanoid silhouette -- a plain unpainted mannequin or flat white paper cutout of a child, correctly posed and positioned in the scene exactly as described, but with ABSOLUTELY NO face, no facial features, no eyes, no mouth, no hair, no skin tone, no clothing texture or pattern, and no color at all -- pure flat white, matte, featureless. Every other element and person should be fully detailed and richly rendered as normal -- only THE HERO is the blank white silhouette.\n` +
-    `- THE HERO'S AGE AND SIZE (must be consistent every single time, in every scene): THE HERO is ${AGE_BAND_DESCRIPTIONS[band]}. Use body proportions appropriate for that age -- head-to-body ratio and limb length must match. For height, anchor THE HERO against any adult standing nearby -- adults are noticeably taller. If no adult is present in this particular scene, size THE HERO as if that same adult-relative height held true. This exact age, build, and relative height must not vary from image to image -- THE HERO is the same physical child in every scene of this band.`
+    `- THE HERO'S AGE AND SIZE (must be consistent every single time, in every scene): THE HERO is ${description}. Use body proportions appropriate for that age -- head-to-body ratio and limb length must match. For height, anchor THE HERO against any adult standing nearby -- adults are noticeably taller. If no adult is present in this particular scene, size THE HERO as if that same adult-relative height held true. This exact age, build, and relative height must not vary from image to image -- THE HERO is the same physical child in every scene of this band.`
   );
 }
 
 // Backward-compatible default -- the "5-8" band is today's existing template
 // generation behavior (unchanged), used wherever a single base scene is
 // generated before deriving the other two bands.
-export const HERO_SILHOUETTE_INSTRUCTION = buildHeroSilhouetteInstruction("5-8");
+const HERO_SILHOUETTE_INSTRUCTION = buildHeroSilhouetteInstruction(AGE_BAND_DESCRIPTIONS["5-8"]);
+
+/** The hero rules for a book's main pictures and its blank cover. */
+export function heroSilhouetteInstructionFor(book: BookAges): string {
+  return drawsSmallChild(book) ? buildHeroSilhouetteInstruction(SMALL_CHILD_DESCRIPTION) : HERO_SILHOUETTE_INSTRUCTION;
+}
 
 function buildResizeSystemPrompt(): string {
   return (

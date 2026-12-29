@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition, useEffect } from "react";
-import { extraAgeBandsFor } from "@kitabee/core";
+import { extraAgeBandsFor, mainPictureAges } from "@kitabee/core";
 import { AGE_BANDS, ageBandButton, ageBandHint } from "./ageBandLabels";
 import { setCoverImage, saveCoverLayout, setCoverHeroCharacters, generateCoverSpread, generateCoverSwapTemplate, getCoverPreviewData, getCoverAgeVariantUrls, generateAgeVariantsForCover, type CoverPreviewData } from "./book/actions";
 import { getBrandSettings } from "@/app/settings/actions";
@@ -53,6 +53,7 @@ export function CoverEditor({ story, approvedPages, allCharacters }: Props) {
   const [brandSettings, setBrandSettings] = useState<BrandSettingsRow | null>(null);
   const extraBands = extraAgeBandsFor(story);
   const shownBands = AGE_BANDS.filter((band) => band === "5-8" || extraBands.includes(band));
+  const bandLabel = (band: string) => (band === "5-8" ? mainPictureAges(story) : band);
   const [coverAgeVariantUrls, setCoverAgeVariantUrls] = useState<Record<"1-4" | "5-8" | "9-12", string | null>>({ "1-4": null, "5-8": null, "9-12": null });
   const [generatingCoverAgeVariants, setGeneratingCoverAgeVariants] = useState(false);
 
@@ -435,10 +436,10 @@ export function CoverEditor({ story, approvedPages, allCharacters }: Props) {
                       type="button"
                       onClick={() => url && window.open(url, "_blank", "noopener,noreferrer")}
                       disabled={!url}
-                      title={url ? `View ${band} variant` : `${band} variant not generated yet`}
+                      title={url ? `View ${bandLabel(band)} variant` : `${bandLabel(band)} variant not generated yet`}
                       className="text-xs px-2 py-1 rounded-md border border-gray-200 text-gray-500 hover:bg-gray-50 disabled:opacity-30 disabled:hover:bg-transparent transition-colors"
                     >
-                      {band}
+                      {bandLabel(band)}
                     </button>
                   );
                 })}

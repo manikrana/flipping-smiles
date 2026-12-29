@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { extraAgeBandsFor } from "@kitabee/core";
+import { drawsSmallChild, extraAgeBandsFor, mainPictureAges } from "@kitabee/core";
 import { AGE_BANDS } from "./ageBandLabels";
 import { testPageWithAvatar, type PageTestResult } from "../orders/generate/actions";
 import { listPageTests, listTestAvatars, type TestAvatar } from "./page_test/actions";
@@ -25,7 +25,7 @@ export function PageAvatarTest({ pageId, story, sceneReady, ageVariants, beforeT
   const [avatars, setAvatars] = useState<TestAvatar[] | null>(null);
   const [avatarId, setAvatarId] = useState<string | null>(null);
   const [gender, setGender] = useState<"boy" | "girl">("boy");
-  const [band, setBand] = useState<Band>((story.age_max ?? 8) <= 5 ? "1-4" : "5-8");
+  const [band, setBand] = useState<Band>((story.age_max ?? 8) <= 5 && !drawsSmallChild(story) ? "1-4" : "5-8");
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState<PageTestResult | null>(null);
   const [past, setPast] = useState<{ url: string; createdAt: number }[]>([]);
@@ -118,7 +118,7 @@ export function PageAvatarTest({ pageId, story, sceneReady, ageVariants, beforeT
         <div className="flex items-center gap-1.5">
           <span className="text-xs text-gray-400">Age:</span>
           {AGE_BANDS.filter((b) => b === "5-8" || extraAgeBandsFor(story).includes(b)).map((b) => (
-            <button key={b} type="button" className={pill(band === b)} aria-pressed={band === b} onClick={() => setBand(b)}>{b}</button>
+            <button key={b} type="button" className={pill(band === b)} aria-pressed={band === b} onClick={() => setBand(b)}>{b === "5-8" ? mainPictureAges(story) : b}</button>
           ))}
         </div>
       </div>

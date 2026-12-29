@@ -7,7 +7,8 @@ import { getGemini, NANO_BANANA_2_MODEL, COVER_IMAGE_CONFIG, extractImageBuffer,
 import { getCoverDimensions, GELATO_MIN_PAGES, GELATO_MAX_PAGES } from "@/lib/gelato";
 import type { GelatoCoverDimensions } from "@/lib/gelato";
 import type { CoverLayout, TextStyle } from "@/lib/supabase/types";
-import { HERO_SILHOUETTE_INSTRUCTION, storeAgeVariants } from "@/lib/heroSilhouette";
+import { heroSilhouetteInstructionFor, storeAgeVariants } from "@/lib/heroSilhouette";
+import { getBookAges } from "@/lib/bookAges";
 import { logGeminiCall } from "@/lib/geminiLog";
 import { STANDARD_PAGES } from "@/lib/standardPages";
 import { extraAgeBandsFor, getGelatoBookPagination } from "@kitabee/core";
@@ -368,7 +369,7 @@ export async function generateCoverSwapTemplate(
     "The image above is the MASTER REFERENCE for this exact wraparound cover -- the same book, reused as the base for order-time personalization. Reproduce it with exact fidelity:\n" +
     "• EVERYTHING is locked: back cover environment, front cover environment, lighting, camera framing, spine gap, every other character/animal/landmark and their exact positions and poses\n" +
     "• THE ONE CHANGE: remove the boy hero character shown on the front cover and replace him with a blank silhouette placeholder in the identical position, pose, and scale he currently occupies\n\n" +
-    HERO_SILHOUETTE_INSTRUCTION
+    heroSilhouetteInstructionFor(await getBookAges(supabase, storyId))
   );
   parts.push(finalPrompt);
 
@@ -426,13 +427,13 @@ export async function generateAgeVariantsForCover(storyId: string): Promise<void
 
   const { data: story, error } = await supabase
     .from("stories")
-    .select("cover_swap_template_url, age_min, age_max")
+    .select("cover_swap_template_url")
     .eq("id", storyId)
     .single();
 
   if (error || !story) throw new Error("Story not found");
   if (!story.cover_swap_template_url) throw new Error("Generate the base swap template first");
-  const bands = extraAgeBandsFor(story);
+  const bands = extraAgeBandsFor(await getBookAges(supabase, storyId));
   if (!bands.length) return;
 
   const baseSignedUrl = await signAsset(supabase, story.cover_swap_template_url);

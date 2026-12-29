@@ -1,5 +1,6 @@
 import { createServerClient } from "@/lib/supabase/server";
 import { signAssets } from "@/lib/supabase/assets";
+import { hasSmallVersions } from "@/lib/bookAges";
 import { notFound } from "next/navigation";
 import { StoryEditorV2 } from "../StoryEditorV2";
 
@@ -34,6 +35,7 @@ export default async function EditStoryPage({ params }: { params: Promise<{ id: 
 
   const signedStory = {
     ...story,
+    has_small_versions: await hasSmallVersions(supabase, (pages ?? []).map((p) => p.id)),
     cover_image_url: story.cover_image_url ? (signedMap[story.cover_image_url] ?? story.cover_image_url) : null,
     cover_image_url_girl: story.cover_image_url_girl ? (signedMap[story.cover_image_url_girl] ?? story.cover_image_url_girl) : null,
     cover_swap_template_url: story.cover_swap_template_url ? (signedMap[story.cover_swap_template_url] ?? story.cover_swap_template_url) : null,
