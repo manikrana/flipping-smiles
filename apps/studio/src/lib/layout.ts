@@ -1,7 +1,7 @@
 import { existsSync } from "fs";
 import { join } from "path";
 import sharp from "sharp";
-import { frontCoverTextSvg, frontCoverTitleGlow } from "@kitabee/core";
+import { frontCoverTextSvg, frontCoverTitleGlow, spineText } from "@kitabee/core";
 import type { CoverLayout, TextStyle, TextPanelBg } from "@/lib/supabase/types";
 import type { GelatoCoverDimensions } from "@/lib/gelato";
 import { patternToSvgDefs } from "@/lib/patterns";
@@ -449,8 +449,7 @@ export async function renderCoverSpread(
   if (dims.spineSize.width >= 3) {
     const spineFontSize = Math.round(spine.width * 0.5);
     const spineCharsPerLine = Math.floor((spine.height * 0.85) / (spineFontSize * 0.58));
-    const spineText = layout.subtitle ? `${title}: ${layout.subtitle}` : title;
-    const spineLines = wrapWords(spineText, spineCharsPerLine);
+    const spineLines = wrapWords(spineText(title, layout.subtitle ?? ""), spineCharsPerLine);
     // svgText's y is the text BASELINE, not the glyph's visual center -- and
     // ascent (above baseline) always exceeds descent (below), so using the
     // pivot's own Y as the baseline leaves the glyph's true visual center

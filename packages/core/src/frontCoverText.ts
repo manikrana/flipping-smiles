@@ -10,6 +10,12 @@ type FrontCoverText = {
   fontFamily: string;
 };
 
+/** Title and subtitle on one line, for the spine. A title that already ends in "?", "!" or "." takes no colon. */
+export function spineText(title: string, subtitle: string): string {
+  if (!subtitle.trim()) return title;
+  return /[?!.…]\s*$/.test(title) ? `${title.trimEnd()} ${subtitle}` : `${title}: ${subtitle}`;
+}
+
 function escapeXml(text: string): string {
   return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;").replace(/'/g, "&apos;");

@@ -701,3 +701,10 @@ test("a new picture or age version reaches later pages that share it, and only t
   await carryNewPicture(client, "c", "room-2", "own");
   assert.equal(story[0].image_url, "room-2", "a later page's own picture never changes the first one");
 });
+
+test("the spine joins title and subtitle without doubling punctuation", () => {
+  const { spineText } = loadSource("../../../packages/core/src/frontCoverText.ts", {});
+  assert.equal(spineText("What Will Maya Be?", "One old chest."), "What Will Maya Be? One old chest.");
+  assert.equal(spineText("How Maya Became a Superhero", "Small habits."), "How Maya Became a Superhero: Small habits.");
+  assert.equal(spineText("What Will Maya Be?", ""), "What Will Maya Be?");
+});

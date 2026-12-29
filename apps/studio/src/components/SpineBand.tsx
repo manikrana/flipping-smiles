@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { spineText } from "@kitabee/core";
 import { getSpineAppearance } from "@/app/stories/book/actions";
 import type { GelatoCoverDimensions } from "@/lib/gelato";
 
@@ -45,7 +46,7 @@ export function SpineBand({ coverUrl, dims, title, subtitle, fontFamily }: {
           textAnchor="middle" fontSize={fontSize} fill={appearance.spineTextColor}
           style={{ fontFamily, fontWeight: 400, fontSynthesis: "none" }}
         >
-          {subtitle ? `${title}: ${subtitle}` : title}
+          {spineText(title, subtitle)}
         </text>
       )}
     </svg>

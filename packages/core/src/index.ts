@@ -4,7 +4,7 @@ export * from "./types/order";
 export * from "./gelatoBook";
 export * from "./gelatoShipping";
 export * from "./orderTracking";
-export { frontCoverTextSvg, frontCoverTitleGlow } from "./frontCoverText";
+export { frontCoverTextSvg, frontCoverTitleGlow, spineText } from "./frontCoverText";
 export * from "./sourcePhotoHair";
 export * from "./sceneGeometry";
 export * from "./richText";
