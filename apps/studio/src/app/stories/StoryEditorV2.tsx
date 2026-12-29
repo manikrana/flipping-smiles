@@ -23,6 +23,7 @@ import type {
   TextPanelBg,
 } from "@/lib/supabase/types";
 import { DEFAULT_TEXT_STYLE, DEFAULT_TEXT_PANEL_BG } from "@/lib/supabase/types";
+import { pageWithSamePicture } from "@kitabee/core";
 import { GOOGLE_FONTS_URL, GOOGLE_BOLD_FONTS_URL } from "@/lib/fonts";
 
 interface Props {
@@ -94,7 +95,17 @@ export function StoryEditorV2({
   const [sidebarError, setSidebarError] = useState<string | null>(null);
 
   function handlePageUpdate(pageId: string, updates: Partial<PageSummary>) {
-    setPages((prev) => prev.map((p) => (p.id === pageId ? { ...p, ...updates } : p)));
+    setPages((prev) => {
+      const before = prev.find((p) => p.id === pageId);
+      return prev.map((p) => {
+        if (p.id === pageId) return { ...p, ...updates };
+        // Later pages showing this page's picture follow it (see carryNewPicture).
+        if (updates.image_url && before && pageWithSamePicture([before], p)) {
+          return { ...p, image_url: updates.image_url, image_url_girl: updates.image_url };
+        }
+        return p;
+      });
+    });
   }
 
   async function handleAddPage() {

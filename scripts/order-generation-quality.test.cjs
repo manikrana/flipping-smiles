@@ -18,11 +18,13 @@ function loadSource(path, replacements, extraSource = "") {
 }
 
 const sharp = createRequire(resolve(__dirname, "../apps/studio/package.json"))("sharp");
+const pageOutfit = loadSource("../../../packages/core/src/pageOutfit.ts", {});
 const core = {
   ...loadSource("../../../packages/core/src/sourcePhotoHair.ts", {}),
   ...loadSource("../../../packages/core/src/sceneGeometry.ts", {}),
   ...loadSource("../../../packages/core/src/heroShadow.ts", {}),
-  ...loadSource("../../../packages/core/src/pageOutfit.ts", {}),
+  ...pageOutfit,
+  ...loadSource("../../../packages/core/src/sharedPicture.ts", { "./pageOutfit": pageOutfit }),
 };
 const fixture = () => sharp({
   create: { width: 240, height: 120, channels: 3, background: "lightblue" },
@@ -602,4 +604,100 @@ test("a book only gets the extra age versions its own range needs", () => {
   assert.deepEqual(extraAgeBandsFor({ age_min: 6, age_max: 10 }), ["9-12"]);
   assert.deepEqual(extraAgeBandsFor({ age_min: 3, age_max: 12 }), ["1-4", "9-12"]);
   assert.deepEqual(extraAgeBandsFor({}), ["1-4", "9-12"], "an unknown range keeps today's behaviour");
+});
+
+// Page 4 shows page 1's picture; page 1 was already finished by an earlier run.
+async function runSharedPictureBook(firstPage, lastStoryPage = {}) {
+  const pages = [1, 2, 3, 4].map((page_number) => ({
+    id: `page-${page_number}`, page_number, generation_status: "processing", image_url: null,
+  }));
+  Object.assign(pages[0], firstPage);
+  const order = {
+    status: "generating", cover_image_url: "saved-cover", costumed_sheet_url: "body",
+    characters: { sheet_url: "body", cartoon_image_url: "portrait" },
+    stories: { layout_type: "spread_right", cover_image_url: "cover", story_pages: [1, 2, 3, 4].map((page_number) => ({
+      id: `story-${page_number}`, page_number, image_url: `scene-${page_number === 4 ? 1 : page_number}`, text: `text ${page_number}`,
+      ...(page_number === 4 ? lastStoryPage : {}),
+    })) },
+  };
+  const made = await runGeneration({ book: { order, pages }, attempt: 2, spread: true, hairVerdicts: Array(8).fill(hairReply()) });
+  assert.ok(pages.every((page) => page.generation_status === "done" && page.image_url));
+  assert.equal(order.status, "preview_ready");
+  return { made, pages };
+}
+
+test("two pages with the same picture get one finished picture per order", async () => {
+  const fresh = await runSharedPictureBook({});
+  assert.deepEqual(fresh.made, ["scene-1", "scene-2", "scene-3"]);
+  assert.equal(fresh.pages[3].image_url, fresh.pages[0].image_url);
+  assert.notEqual(fresh.pages[1].image_url, fresh.pages[0].image_url);
+
+  const resumed = await runSharedPictureBook({ generation_status: "done", image_url: "saved.webp", identity_verified: true });
+  assert.deepEqual(resumed.made, ["scene-2", "scene-3"]);
+  assert.equal(resumed.pages[3].image_url, "saved.webp");
+});
+
+test("a finished picture held for review is not reused, nor one in another outfit", async () => {
+  const held = await runSharedPictureBook({ generation_status: "done", image_url: "held.webp", identity_verified: false });
+  assert.deepEqual(held.made, ["scene-2", "scene-3", "scene-1"]);
+  assert.notEqual(held.pages[3].image_url, "held.webp");
+  const { finishedPictureKey } = core;
+  assert.equal(finishedPictureKey("a", " red coat. "), finishedPictureKey("a", "red coat"));
+  assert.equal(finishedPictureKey("a", ""), finishedPictureKey("a", null));
+  assert.notEqual(finishedPictureKey("a", "red coat"), finishedPictureKey("a", null));
+  assert.notEqual(finishedPictureKey("a", null), finishedPictureKey("b", null));
+});
+
+test("the page a picture is shared with is the earliest one before it", () => {
+  const pages = [
+    { page_number: 9, image_url: "https://x/room.jpg?token=c" },
+    { page_number: 1, image_url: "https://x/room.jpg?token=a" },
+    { page_number: 5, image_url: "https://x/other.jpg?token=b" },
+    { page_number: 7, image_url: null },
+  ];
+  assert.equal(core.pageWithSamePicture(pages, pages[0]).page_number, 1);
+  assert.equal(core.pageWithSamePicture(pages, pages[1]), null);
+  assert.equal(core.pageWithSamePicture(pages, pages[2]), null);
+  assert.equal(core.pageWithSamePicture(pages, pages[3]), null);
+});
+
+test("a new picture or age version reaches later pages that share it, and only those", async () => {
+  const story = [
+    { id: "a", story_id: "s", page_number: 1, image_url: "room" },
+    { id: "b", story_id: "s", page_number: 2, image_url: "zoo" },
+    { id: "c", story_id: "s", page_number: 3, image_url: "room" },
+    { id: "d", story_id: "other", page_number: 9, image_url: "room" },
+  ];
+  let versions = [{ page_id: "a", age_band: "1-4", image_url: "room-small" }, { page_id: "c", age_band: "1-4", image_url: "old" }];
+  const table = { story_pages: () => story, story_page_age_variants: () => versions };
+  const client = { from: (name) => {
+    const filters = [];
+    let action = "select"; let fields;
+    const rows = () => table[name]().filter((row) => filters.every((keep) => keep(row)));
+    const run = () => {
+      if (action === "update") rows().forEach((row) => Object.assign(row, fields));
+      if (action === "delete") { const gone = rows(); versions = versions.filter((row) => !gone.includes(row)); }
+      if (action === "insert") versions.push(...fields);
+      return { data: rows(), error: null };
+    };
+    const query = {
+      select: () => query, update: (f) => { action = "update"; fields = f; return query; },
+      delete: () => { action = "delete"; return query; }, insert: (f) => { action = "insert"; fields = f; return query; },
+      eq: (key, value) => { filters.push((row) => row[key] === value); return query; },
+      gt: (key, value) => { filters.push((row) => row[key] > value); return query; },
+      in: (key, values) => { filters.push((row) => values.includes(row[key])); return query; },
+      single: async () => ({ data: rows()[0], error: null }),
+      then: (done) => done(run()),
+    };
+    return query;
+  } };
+  const { carryNewPicture, carryAgeVersions } = loadSource("lib/sharedPicture.ts", {});
+  await carryAgeVersions(client, "a", "room");
+  assert.deepEqual(versions.filter((v) => v.page_id === "c").map((v) => v.image_url), ["room-small"]);
+  story[0].image_url = "room-2";
+  await carryNewPicture(client, "a", "room", "room-2");
+  assert.deepEqual(story.map((page) => page.image_url), ["room-2", "zoo", "room-2", "room"]);
+  story[2].image_url = "own";
+  await carryNewPicture(client, "c", "room-2", "own");
+  assert.equal(story[0].image_url, "room-2", "a later page's own picture never changes the first one");
 });

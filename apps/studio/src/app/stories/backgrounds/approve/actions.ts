@@ -8,6 +8,7 @@ import { getGemini, NANO_BANANA_2_MODEL, extractImageBuffer, urlToInlineData } f
 import { STYLE_TOKEN, STYLE_TOKEN_SHARP, FORBIDDEN_STYLES, DISSOLVE_FUNCTION } from "@/lib/scenePromptParts";
 import { HERO_SILHOUETTE_INSTRUCTION, storeAgeVariants, judgeCharacterCount } from "@/lib/heroSilhouette";
 import { logGeminiCall } from "@/lib/geminiLog";
+import { carryAgeVersions, carryNewPicture } from "@/lib/sharedPicture";
 
 // Signed URLs for all 3 age-band variants of a page's template, for the
 // admin band-switcher preview in StoryPagePanel.tsx. "5-8" is always resolved
@@ -90,6 +91,7 @@ export async function generateAgeVariantsForPage(storyId: string, pageId: string
       return path;
     },
   });
+  await carryAgeVersions(supabase, pageId, page.image_url);
 
   revalidatePath(`/stories/${storyId}`);
 }
@@ -239,7 +241,7 @@ export async function generateSpreadScene(
 
   const { data: page } = await supabase
     .from("story_pages")
-    .select("id, scene_prompt")
+    .select("id, scene_prompt, image_url")
     .eq("id", pageId)
     .eq("story_id", storyId)
     .single();
@@ -505,6 +507,7 @@ export async function generateSpreadScene(
     .update({ image_url: storagePath, image_url_girl: null })
     .eq("id", pageId);
   if (imageUpdateError) throw new Error(`Failed to save generated image: ${imageUpdateError.message}`);
+  await carryNewPicture(supabase, pageId, page.image_url, storagePath);
 
   try {
     const { error: flagError } = await supabase

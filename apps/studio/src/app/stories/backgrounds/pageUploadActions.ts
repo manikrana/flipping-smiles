@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createServerClient } from "@/lib/supabase/server";
 import { signAsset } from "@/lib/supabase/assets";
+import { carryNewPicture } from "@/lib/sharedPicture";
 
 // Same size as a generated spread (generateSpreadScene).
 const SPREAD_WIDTH = 5100;
@@ -47,12 +48,14 @@ export async function finishSpreadUpload(storyId: string, pageId: string, upload
       .from("assets")
       .upload(path, spread, { contentType: "image/jpeg", upsert: false });
     if (uploadError) throw new Error(`Upload failed: ${uploadError.message}`);
+    const { data: before } = await supabase.from("story_pages").select("image_url").eq("id", pageId).eq("story_id", storyId).single();
     const { error: updateError } = await supabase
       .from("story_pages")
       .update({ image_url: path, image_url_girl: null, character_count_verified: null })
       .eq("id", pageId)
       .eq("story_id", storyId);
     if (updateError) throw new Error(updateError.message);
+    await carryNewPicture(supabase, pageId, before?.image_url ?? null, path);
     revalidatePath(`/stories/${storyId}`);
     return await signAsset(supabase, path);
   } finally {

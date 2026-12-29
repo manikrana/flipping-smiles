@@ -1,6 +1,6 @@
 "use server";
 
-import { confirmSceneStretch, heroShadowInstruction, PRESERVE_SCENE_GEOMETRY, SCENE_STRETCH_CHECK, cleanPageOutfit, pageOutfitCoversHair, pageOutfitInstruction, pageOutfitJudgePrompt, pageOutfitPreserveException, PAGE_OUTFIT_REFERENCE_NOTE, spreadAspectRatioIssue, sourcePhotoHairPrompt, type SourcePhotoBun } from "@kitabee/core";
+import { confirmSceneStretch, heroShadowInstruction, PRESERVE_SCENE_GEOMETRY, SCENE_STRETCH_CHECK, cleanPageOutfit, finishedPictureKey, pageOutfitCoversHair, pageOutfitInstruction, pageOutfitJudgePrompt, pageOutfitPreserveException, PAGE_OUTFIT_REFERENCE_NOTE, spreadAspectRatioIssue, sourcePhotoHairPrompt, type SourcePhotoBun } from "@kitabee/core";
 
 import { createServerClient } from "@/lib/supabase/server";
 import { signAsset, signAssets, resolveStoragePath } from "@/lib/supabase/assets";
@@ -1187,10 +1187,17 @@ export async function startPageGeneration(orderId: string, resume = false, lease
 
   const generatedResults: { orderPageId: string; imagePath: string; storyPageText: string; verticalAlign: "top" | "center" | "bottom" }[] = [];
 
+  // Pages that show the same picture in the same outfit get one finished
+  // picture. Only one that passed its checks is reused; a page held for review
+  // never spreads, so the other page still gets its own attempts.
+  const finishedPictures = new Map<string, string>();
+
   for (const page of pages) {
+    const pictureScene = pageVariantMap.get(page.id) ?? page.image_url;
+    const pictureKey = pictureScene ? finishedPictureKey(pictureScene, page.default_character_description) : null;
     const { data: orderPage, error: pageError } = await supabase
       .from("order_pages")
-      .select("id, generation_status, image_url, text_image_url")
+      .select("id, generation_status, image_url, text_image_url, identity_verified")
       .eq("order_id", orderId)
       .eq("page_number", page.page_number)
       .single();
@@ -1200,13 +1207,14 @@ export async function startPageGeneration(orderId: string, resume = false, lease
       if (!orderPage.text_image_url) {
         generatedResults.push({ orderPageId: orderPage.id, imagePath: orderPage.image_url, storyPageText: page.text, verticalAlign: page.vertical_align ?? "bottom" });
       }
+      if (pictureKey && orderPage.identity_verified === true) finishedPictures.set(pictureKey, orderPage.image_url);
       continue;
     }
 
     if (lease) await renewGenerationLease(supabase, lease);
     try {
-      const scenePath = pageVariantMap.get(page.id) ?? page.image_url;
-      if (!scenePath) {
+      const scenePath = pictureScene;
+      if (!scenePath || !pictureKey) {
         await savePageFailure(orderPage.id, "No approved scene for this page");
         continue;
       }
@@ -1217,7 +1225,8 @@ export async function startPageGeneration(orderId: string, resume = false, lease
 
       console.info("[generation] Generating page", { orderId, pageNumber: page.page_number });
       const pageOutfit = cleanPageOutfit(page.default_character_description);
-      const { path: imagePath, identityVerified } = await generateOrderScene(
+      const finishedPicture = finishedPictures.get(pictureKey);
+      const { path: imagePath, identityVerified } = finishedPicture ? { path: finishedPicture, identityVerified: true } : await generateOrderScene(
         supabase,
         pageOutfit ? characterImagePath : characterSheetPathForSwap,
         scenePath,
@@ -1253,7 +1262,8 @@ export async function startPageGeneration(orderId: string, resume = false, lease
         }).eq("id", orderPage.id);
         if (saveError) throw new Error("Could not save generated page");
       }
-      console.info("[generation] Page saved", { orderId, pageNumber: page.page_number });
+      if (identityVerified) finishedPictures.set(pictureKey, imagePath);
+      console.info("[generation] Page saved", { orderId, pageNumber: page.page_number, reused: !!finishedPicture });
 
       generatedResults.push({ orderPageId: orderPage.id, imagePath, storyPageText: page.text, verticalAlign: page.vertical_align ?? "bottom" });
     } catch (err) {
@@ -1451,7 +1461,7 @@ export async function generateSinglePage(orderId: string, pageNumber: number) {
 
   const { data: orderPage } = await supabase
     .from("order_pages")
-    .select("id")
+    .select("id, image_url")
     .eq("order_id", orderId)
     .eq("page_number", pageNumber)
     .single();
@@ -1511,6 +1521,16 @@ export async function generateSinglePage(orderId: string, pageNumber: number) {
       identity_verified: identityVerified,
       ...(generationQualityEnabled() ? { generation_quality: identityVerified ? "passed" : "review" } : {}),
     }).eq("id", orderPage.id);
+
+    // Another page in this order that was reusing the old finished picture
+    // gets the new one too, once it has passed its checks.
+    if (identityVerified && orderPage.image_url && textImagePath === null) {
+      const { error: sharedError } = await supabase.from("order_pages").update({
+        image_url: imagePath, upscaled_image_url: imagePath, identity_verified: true,
+        ...(generationQualityEnabled() ? { generation_quality: "passed" } : {}),
+      }).eq("order_id", orderId).eq("image_url", orderPage.image_url).neq("id", orderPage.id).eq("generation_status", "done");
+      if (sharedError) throw new Error(sharedError.message);
+    }
   } catch (err) {
     await supabase.from("order_pages").update({
       generation_status: "failed",

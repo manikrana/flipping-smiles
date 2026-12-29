@@ -11,3 +11,4 @@ export * from "./richText";
 export * from "./heroShadow";
 export * from "./pageOutfit";
 export * from "./ageBands";
+export * from "./sharedPicture";

@@ -1,12 +1,13 @@
 "use client";
 
 import { useState, useTransition, useRef, useEffect } from "react";
-import { extraAgeBandsFor } from "@kitabee/core";
+import { extraAgeBandsFor, pageWithSamePicture } from "@kitabee/core";
 import { AGE_BANDS, ageBandButton, ageBandHint } from "./ageBandLabels";
 import { savePageContent } from "./actions";
 import { savePageCharacterDescription, generateSinglePageScene, clearPageImages } from "./backgrounds/actions";
 import { setPageApproval, setPreviewEligible as setPreviewEligibleAction, generateSceneBleed, generateSpreadScene, setPageVerticalAlign, getPageAgeVariantUrls, generateAgeVariantsForPage, getPageGeminiCallCount } from "./backgrounds/approve/actions";
 import { finishSpreadUpload, startSpreadUpload } from "./backgrounds/pageUploadActions";
+import { showSamePicture } from "./backgrounds/samePictureActions";
 import { PictureUploadButton } from "./PictureUploadButton";
 import { PageAvatarTest } from "./PageAvatarTest";
 import { togglePageCharacter } from "./page_cast/actions";
@@ -117,6 +118,7 @@ export function StoryPagePanel({
   const [outfit, setOutfit] = useState(page.default_character_description ?? "");
   const [savedOutfit, setSavedOutfit] = useState(page.default_character_description ?? "");
   const [outfitSaving, setOutfitSaving] = useState(false);
+  const [samePictureSaving, setSamePictureSaving] = useState(false);
   const outfitDirty = outfit.trim() !== savedOutfit.trim();
 
   useEffect(() => {
@@ -317,6 +319,34 @@ When I give you a scene idea, output the scene prompt in the correct format.`;
       return false;
     } finally {
       setOutfitSaving(false);
+    }
+  }
+
+  const samePictureAs = pageWithSamePicture(allPages, { page_number: page.page_number, image_url: boyUrl });
+  const earlierPictures = allPages.filter((p) => p.page_number < page.page_number && p.image_url);
+
+  async function handleSamePicture(sourceId: string) {
+    const source = allPages.find((p) => p.id === sourceId);
+    if (!source || source.id === samePictureAs?.id) return;
+    setSamePictureSaving(true);
+    setError(null);
+    try {
+      const { url, scenePrompt: prompt, outfit: sourceOutfit } = await showSamePicture(story.id, page.id, source.id);
+      setBoyUrl(url);
+      setGirlUrl(url);
+      setApproved(false);
+      setScenePrompt(prompt);
+      setOutfit(sourceOutfit ?? "");
+      setSavedOutfit(sourceOutfit ?? "");
+      setCharacterCountVerified(null);
+      onUpdate({
+        image_url: url, image_url_girl: url, image_approved: false, character_count_verified: null,
+        scene_prompt: prompt, default_character_description: sourceOutfit,
+      });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSamePictureSaving(false);
     }
   }
 
@@ -919,6 +949,29 @@ When I give you a scene idea, output the scene prompt in the correct format.`;
               }}
               onError={setError}
             />
+          )}
+
+          {isSpread && earlierPictures.length > 0 && (
+            <div className="pt-1">
+              <label htmlFor="same-picture" className="block text-xs font-medium text-gray-500 mb-1.5">Same picture as page</label>
+              <select
+                id="same-picture"
+                value={samePictureAs?.id ?? ""}
+                onChange={(e) => handleSamePicture(e.target.value)}
+                disabled={samePictureSaving || isGenerating || spreadBoyGenerating || spreadGirlGenerating}
+                className="text-sm border border-gray-200 rounded-lg px-3 py-1.5 bg-white disabled:opacity-40"
+              >
+                <option value="" disabled>{samePictureSaving ? "Copying…" : "Its own picture"}</option>
+                {earlierPictures.map((p) => (
+                  <option key={p.id} value={p.id}>P{p.page_number}</option>
+                ))}
+              </select>
+              <p className="text-xs text-gray-400 mt-1">
+                {samePictureAs
+                  ? `Shows P${samePictureAs.page_number}'s picture. Each order makes the finished picture once and uses it on both pages. Regenerate or upload here to give this page its own again.`
+                  : "Replaces this page's picture, scene prompt and outfit with that page's. The text stays."}
+              </p>
+            </div>
           )}
 
           {characterCountVerified === false && (
