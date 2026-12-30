@@ -163,6 +163,8 @@ export type Database = {
           shipping_address: Record<string, unknown>;
           child_age: number | null;
           amount_usd: number;
+          /** The customer's own dedication (paid extra). Undefined until migration 0083 runs. */
+          dedication_text?: string | null;
           gelato_order_id: string | null;
           tracking_number: string | null;
           tracking_url: string | null;

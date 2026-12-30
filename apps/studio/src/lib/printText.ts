@@ -1,5 +1,8 @@
 import type { CoverLayout, TextStyle } from "@/lib/supabase/types";
-import { parseRichLine, toRichRuns, wrapRichLine, type RichChar, type RichStyle } from "@kitabee/core";
+import {
+  parseRichLine, toRichRuns, wrapRichLine, wrapWords, titlePage, dedicationPage, TITLE_PAGE_BG, DEDICATION_PAGE_BG,
+  type FrontPageLayout, type RichChar, type RichStyle,
+} from "@kitabee/core";
 import { textWidthEm } from "@/lib/fontWidths";
 
 // The one place that decides where story text sits on a page: line breaks,
@@ -47,39 +50,7 @@ export const TEXT_BOX_BLUR = 0.0137;
 
 // ── Line breaking ─────────────────────────────────────────────────────────────
 
-function wrapParagraph(paragraph: string, charsPerLine: number): string[] {
-  const words = paragraph.split(/[ \t]+/);
-  const lines: string[] = [];
-  let current = "";
-  for (const word of words) {
-    if (!word) continue;
-    const candidate = current ? `${current} ${word}` : word;
-    if (candidate.length <= charsPerLine) {
-      current = candidate;
-    } else {
-      if (current) lines.push(current);
-      current = word;
-    }
-  }
-  if (current) lines.push(current);
-  return lines;
-}
-
-// Respects explicit newlines (each \n starts a new line, \n\n adds a blank
-// spacer line between paragraphs) before word-wrapping each paragraph --
-// mirrors composite.ts's wrapLines exactly. The previous version
-// (`text.split(/\s+/)`) collapsed ALL whitespace including newlines, so any
-// deliberate paragraph break an author put in a page's text was silently
-// destroyed in the actual printed PDF.
-export function wrapWords(text: string, charsPerLine: number): string[] {
-  const result: string[] = [];
-  for (const para of text.split(/\n/)) {
-    const trimmed = para.trim();
-    if (!trimmed) result.push("");
-    else result.push(...wrapParagraph(trimmed, charsPerLine));
-  }
-  return result;
-}
+export { wrapWords };
 
 /** A stretch of one formatted line. x is the offset from the line's left edge. */
 export type TextPiece = RichStyle & { text: string; x: number; width: number };
@@ -185,28 +156,19 @@ export function splitTextLayout(
   };
 }
 
-function centeredLayout(
-  text: string, coverLayout: Pick<CoverLayout, "fontFamily">, width: number, height: number,
-  o: { size: number; leading: number; charWidth: number; color: string; italic: boolean },
-): TextLayout {
-  const fontSize = Math.round(height * o.size);
-  const lineHeight = Math.round(fontSize * o.leading);
-  const lines = wrapWords(text, Math.floor((width * 0.8) / (fontSize * o.charWidth)));
-  return {
-    lines, pieces: lines.map(() => null), fontFamily: coverLayout.fontFamily, fontSize, lineHeight,
-    startY: (height - lines.length * lineHeight) / 2 + fontSize,
-    x: width / 2, anchor: "middle", color: o.color, italic: o.italic, box: null,
-  };
-}
+// The dedication and title pages live in @kitabee/core: the Store shows them at
+// checkout too.
+export { TITLE_PAGE_BG, DEDICATION_PAGE_BG };
 
-export const TITLE_PAGE_BG = "#ffffff";
+const plainCentred = (page: FrontPageLayout): TextLayout =>
+  ({ ...page, pieces: page.lines.map(() => null), anchor: "middle", box: null });
+
 export function titlePageLayout(title: string, coverLayout: Pick<CoverLayout, "fontFamily">, width = PAGE_SIZE_PX, height = PAGE_SIZE_PX) {
-  return centeredLayout(title, coverLayout, width, height, { size: 0.07, leading: 1.3, charWidth: 0.58, color: "#1c1c1e", italic: false });
+  return plainCentred(titlePage(title, coverLayout.fontFamily, width, height));
 }
 
-export const DEDICATION_PAGE_BG = "#fffbeb";
 export function dedicationPageLayout(text: string, coverLayout: Pick<CoverLayout, "fontFamily">, width = PAGE_SIZE_PX, height = PAGE_SIZE_PX) {
-  return centeredLayout(text, coverLayout, width, height, { size: 0.028, leading: 1.6, charWidth: 0.5, color: "#4b5563", italic: true });
+  return plainCentred(dedicationPage(text, coverLayout.fontFamily, width, height));
 }
 
 // ── Formatted pieces ──────────────────────────────────────────────────────────

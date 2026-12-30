@@ -13,3 +13,4 @@ export * from "./pageOutfit";
 export * from "./ageBands";
 export * from "./sharedPicture";
 export * from "./bookSamples";
+export * from "./frontPages";

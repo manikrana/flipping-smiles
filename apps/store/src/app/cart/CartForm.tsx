@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { loadStripe, type StripeAddressElementChangeEvent, type StripeAddressElementOptions } from "@stripe/stripe-js";
@@ -27,7 +27,8 @@ import { formatUsd, priceCart, usdToCents } from "@/lib/cartPricing";
 import { STRIPE_APPEARANCE } from "@/lib/holiday";
 import type { PromoCode } from "@/lib/promoCodes";
 import type { ShippingOption } from "@/lib/gelatoShipping";
-import type { ShippingService } from "@kitabee/core";
+import { DEDICATION_PRICE_CENTS, type ShippingService } from "@kitabee/core";
+import { DedicationCard, type CartDedication } from "./DedicationCard";
 
 const STRIPE_ENABLED = !!process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY;
 const stripePromise = STRIPE_ENABLED ? loadStripe(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY!) : null;
@@ -38,7 +39,9 @@ export type CartItem = {
   storyTitle: string;
   coverUrl: string | null;
   coverLayout: CoverLayout;
+  /** Includes the dedication, when there is one. */
   amountUsd: number;
+  dedication: CartDedication | null;
 };
 
 function CartCoverThumb({ item, companyName, className }: { item: CartItem; companyName: string | null; className: string }) {
@@ -136,6 +139,12 @@ function Checkout({ items, companyName, shippingEnabled }: CartFormProps) {
   const quotedAddress = useRef<string | null>(null);
   const addressVersion = useRef(0);
   const checkoutInProgress = useRef(false);
+  const unsavedDedications = useRef(new Set<string>());
+  const onUnsavedDedication = useCallback((id: string, unsaved: boolean) => {
+    if (unsaved) unsavedDedications.current.add(id);
+    else unsavedDedications.current.delete(id);
+  }, []);
+  const dedicationCount = items.filter((item) => item.dedication?.saved).length;
   const itemAmounts = items.map((item) => usdToCents(item.amountUsd));
   const quote = priceCart(itemAmounts, promo);
   const shipping = shippingOptions.find((option) => option.service === shippingService);
@@ -232,6 +241,10 @@ function Checkout({ items, companyName, shippingEnabled }: CartFormProps) {
     if (!requestingRates && promoInput.trim() && !promo) {
       setPromoError("Apply the promo code or clear it before paying.");
       setError("Apply or clear the promo code before paying.");
+      return;
+    }
+    if (!requestingRates && unsavedDedications.current.size) {
+      setError("Add your dedication to the book, or cancel it, before paying.");
       return;
     }
     const formData = collectDetails(e.currentTarget);
@@ -354,6 +367,12 @@ function Checkout({ items, companyName, shippingEnabled }: CartFormProps) {
         </div>
       )}
 
+      {items.map((item) => item.dedication && (
+        <DedicationCard key={item.id} orderId={item.id} heroName={item.heroName} title={item.storyTitle}
+          fontFamily={item.coverLayout.fontFamily} dedication={item.dedication} disabled={isPending}
+          onUnsaved={onUnsavedDedication} />
+      ))}
+
       <Link href="/books" className="inline-block text-sm text-brand-600 hover:text-brand-700 transition-colors">
         + Add another book
       </Link>
@@ -444,7 +463,7 @@ function Checkout({ items, companyName, shippingEnabled }: CartFormProps) {
         )}
 
         <dl aria-live="polite" className="glass rounded-3xl p-5 space-y-2 text-sm text-ink">
-          {(promo || shippingEnabled) && (
+          {(promo || shippingEnabled || dedicationCount > 0) && (
             <>
               <div className="flex justify-between gap-3">
                 <dt>Subtotal</dt>
@@ -453,6 +472,10 @@ function Checkout({ items, companyName, shippingEnabled }: CartFormProps) {
                   {shippingEnabled && <ShippingNote />}
                 </dd>
               </div>
+              {dedicationCount > 0 && <div className="flex justify-between gap-3 text-ink/70">
+                <dt>Includes your {dedicationCount === 1 ? "dedication" : `${dedicationCount} dedications`}</dt>
+                <dd>{formatUsd(DEDICATION_PRICE_CENTS * dedicationCount)}</dd>
+              </div>}
               {promo && <div className="flex justify-between gap-3 text-brand-700">
                 <dt>Promo code {promo.code}</dt><dd>−{formatUsd(quote.discountCents)}</dd>
               </div>}

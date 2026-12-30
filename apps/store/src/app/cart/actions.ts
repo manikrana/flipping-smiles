@@ -8,7 +8,7 @@ import { getCartId, getOrCreateCartId } from "@/lib/cart";
 import { priceCart, usdToCents } from "@/lib/cartPricing";
 import { getPromoCode } from "@/lib/promoCodes";
 import { liveShippingEnabled, quoteCartShipping, readShippingDetails } from "@/lib/gelatoShipping";
-import { estimateInnerPageCount, isGelatoInnerPageCountSupported, parseOrderId, type ShippingService } from "@kitabee/core";
+import { DEDICATION_PRICE_CENTS, checkDedication, estimateInnerPageCount, isGelatoInnerPageCountSupported, parseOrderId, type ShippingService } from "@kitabee/core";
 import type Stripe from "stripe";
 
 export async function addPreviewToCart(previewId: string): Promise<{ ok: true } | { error: string }> {
@@ -88,10 +88,48 @@ export async function removeFromCart(orderId: string) {
   return { ok: true };
 }
 
+/** Adds, changes or (with null) removes a book's own dedication, an optional paid extra. */
+export async function saveDedication(orderId: string, input: string | null): Promise<{ text: string | null; error: null } | { error: string }> {
+  const cartId = await getCartId();
+  if (!cartId) return { error: "Your cart could not be found." };
+  let text: string | null = null;
+  if (input !== null) {
+    const checked = checkDedication(String(input));
+    if (checked.error) return { error: checked.error };
+    text = checked.text;
+  }
+  const supabase = createServerClient();
+  const { data: order, error } = await supabase.from("orders")
+    .select("stripe_payment_intent_id, stories(price_usd)").eq("id", orderId).eq("cart_id", cartId)
+    .eq("status", "pending_payment").maybeSingle();
+  const story = order?.stories as unknown as { price_usd: number } | null;
+  if (error || !order || !story) return { error: "That book is no longer available in this cart." };
+
+  // A payment already set up was for the old price, so it can't be reused.
+  const intentId = order.stripe_payment_intent_id;
+  if (intentId) {
+    const stripe = getStripe();
+    if (!await cancelEditableIntent(stripe, await stripe.paymentIntents.retrieve(intentId))) {
+      return { error: "A payment is already underway for this cart." };
+    }
+  }
+  const update = supabase.from("orders").update({
+    dedication_text: text,
+    amount_usd: (usdToCents(story.price_usd) + (text ? DEDICATION_PRICE_CENTS : 0)) / 100,
+  }).eq("id", orderId).eq("cart_id", cartId).eq("status", "pending_payment");
+  const { data: saved, error: saveError } = await (intentId
+    ? update.eq("stripe_payment_intent_id", intentId)
+    : update.is("stripe_payment_intent_id", null)).select("id").maybeSingle();
+  if (saveError) return { error: "We couldn't save your dedication. Please try again." };
+  if (!saved) return { error: "Your cart changed. Refresh and try again." };
+  revalidatePath("/cart");
+  return { text, error: null };
+}
+
 async function loadCartOrders(cartId: string) {
   const supabase = createServerClient();
   const { data, error } = await supabase.from("orders")
-    .select("id, stripe_payment_intent_id, stories(price_usd, status, archived, layout_type, end_page_image_url, story_pages(id))")
+    .select("*, stories(price_usd, status, archived, layout_type, end_page_image_url, story_pages(id))")
     .eq("cart_id", cartId)
     .eq("status", "pending_payment")
     .order("id");
@@ -114,7 +152,7 @@ async function loadCartOrders(cartId: string) {
     }
     return {
       ...order,
-      priceCents: usdToCents(story.price_usd),
+      priceCents: usdToCents(story.price_usd) + (order.dedication_text ? DEDICATION_PRICE_CENTS : 0),
       innerPageCount: estimateInnerPageCount({
         layoutType: story.layout_type,
         storyPageCount: story.story_pages.length,

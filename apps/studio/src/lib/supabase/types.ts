@@ -235,6 +235,8 @@ type OrderRow_ = {
   cover_quality?: GenerationQuality | null;
   shipping_address: Record<string, unknown>;
   amount_usd: number;
+  /** The customer's own dedication (paid extra); null prints the book's. */
+  dedication_text?: string | null;
   archived: boolean;
   gelato_order_id: string | null;
   tracking_number: string | null;

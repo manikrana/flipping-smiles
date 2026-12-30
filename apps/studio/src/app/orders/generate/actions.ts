@@ -1838,7 +1838,7 @@ export async function generateOrderPdf(orderId: string, includeReview = false, l
   const { data: rawOrder, error } = await supabase
     .from("orders")
     .select(`
-      id, hero_name, gender, cover_image_url, cover_quality, status,
+      *,
       characters ( source_image_url, cartoon_image_url, sheet_url ),
       stories (
         id, title, layout_type, cover_layout, text_style, text_panel_bg,
@@ -2003,7 +2003,7 @@ export async function generateOrderPdf(orderId: string, includeReview = false, l
       featuredBooks,
     },
     title: story.title,
-    dedicationText: story.dedication_text,
+    dedicationText: order.dedication_text ?? story.dedication_text,
     endPageImageUrl: s(story.end_page_image_url),
     brandPageImageUrl: s(story.brand_page_image_url),
     heroName: order.hero_name,

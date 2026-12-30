@@ -6,6 +6,8 @@ import { WizardProgress } from "@/components/WizardProgress";
 import { CartForm, type CartItem } from "./CartForm";
 import { DEFAULT_COVER_LAYOUT, type CoverLayout } from "@/lib/supabase/types";
 import Link from "next/link";
+import { DEDICATION_PRICE_CENTS } from "@kitabee/core";
+import { personalizeText } from "@/lib/personalize";
 import { liveShippingEnabled } from "@/lib/gelatoShipping";
 
 export const dynamic = "force-dynamic";
@@ -19,7 +21,7 @@ export default async function CartPage() {
       ? (
           await supabase
             .from("orders")
-            .select("id, hero_name, amount_usd, created_at, stories(title, cover_image_url, cover_layout, price_usd)")
+            .select("*, stories(title, cover_image_url, cover_layout, price_usd, dedication_text)")
             .eq("cart_id", cartId)
             .eq("status", "pending_payment")
             .order("created_at")
@@ -53,16 +55,21 @@ export default async function CartPage() {
 
   const items: CartItem[] = orders.map((o) => {
     const story = o.stories as unknown as {
-      title: string; cover_image_url: string | null; cover_layout: CoverLayout | null; price_usd: number;
+      title: string; cover_image_url: string | null; cover_layout: CoverLayout | null; price_usd: number; dedication_text: string | null;
     } | null;
     const coverPath = story?.cover_image_url ? resolveStoragePath(story.cover_image_url) : null;
     return {
       id: o.id,
       heroName: o.hero_name,
-      storyTitle: story?.title ? story.title.replace(/{{hero_name}}/g, o.hero_name) : "Personalized book",
+      storyTitle: story?.title ? personalizeText(story.title, o.hero_name, o.gender) : "Personalized book",
       coverUrl: coverPath ? (signedCovers[coverPath] ?? null) : null,
       coverLayout: { ...DEFAULT_COVER_LAYOUT, ...(story?.cover_layout ?? {}) },
-      amountUsd: story?.price_usd ?? o.amount_usd,
+      amountUsd: story ? story.price_usd + (o.dedication_text ? DEDICATION_PRICE_CENTS / 100 : 0) : o.amount_usd,
+      // Offered only once the database can hold it (migration 0083).
+      dedication: o.dedication_text === undefined ? null : {
+        saved: o.dedication_text,
+        usual: personalizeText(story?.dedication_text ?? "", o.hero_name, o.gender),
+      },
     };
   });
 

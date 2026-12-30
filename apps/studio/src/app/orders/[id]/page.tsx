@@ -33,6 +33,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
     language: string;
     status: string;
     amount_usd: number;
+    dedication_text?: string | null;
     created_at: string;
     shipping_quote: import("@kitabee/core").BookShippingQuote | null;
     tracking_number: string | null;
@@ -61,8 +62,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
   const { data: rawOrder, error } = await supabase
     .from("orders")
     .select(`
-      id, hero_name, gender, language, status, amount_usd, created_at, shipping_quote,
-      tracking_number, tracking_url, carrier_name, pdf_url, cover_image_url, cover_quality,
+      *,
       order_fulfillment_jobs ( kind ),
       stories (
         *, story_pages ( * )
@@ -117,7 +117,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
     sheet_url: sign(order.characters.sheet_url),
     head_sheet_url: sign(order.characters.head_sheet_url),
   };
-  const signedStory = story && { ...story, cover_image_url: sign(story.cover_image_url), brand_page_image_url: sign(story.brand_page_image_url), end_page_image_url: sign(story.end_page_image_url) };
+  const signedStory = story && { ...story, dedication_text: order.dedication_text ?? story.dedication_text, cover_image_url: sign(story.cover_image_url), brand_page_image_url: sign(story.brand_page_image_url), end_page_image_url: sign(story.end_page_image_url) };
   const signedStoryPages = storyPages.map((sp) => ({
     ...sp,
     image_url: sign(sp.image_url),
@@ -178,6 +178,12 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
           <p className="text-xs text-gray-400 uppercase tracking-wide font-semibold mb-0.5">Ordered</p>
           <p className="font-medium">{new Date(order.created_at).toLocaleString()}</p>
         </div>
+        {order.dedication_text && (
+          <div className="max-w-xs">
+            <p className="text-xs text-gray-400 uppercase tracking-wide font-semibold mb-0.5">Customer&apos;s own dedication</p>
+            <p className="font-medium whitespace-pre-line">{order.dedication_text}</p>
+          </div>
+        )}
         {signedCharacter?.source_image_url && (
           <div className="flex items-center gap-3">
             <div>
