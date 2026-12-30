@@ -300,6 +300,8 @@ export function CoverEditor({ story, approvedPages, allCharacters }: Props) {
             storyId={story.id}
             gender={coverPreviewGender}
             coverUrl={coverPreviewGender === "girl" ? coverUrlGirl : coverUrl}
+            otherCoverUrl={coverPreviewGender === "girl" ? coverUrl : coverUrlGirl}
+            costume={coverPreviewGender === "girl" ? story.hero_costume_description_girl : story.hero_costume_description_boy}
             disabled={generatingBoy || generatingGirl || generatingSwapTemplate}
             onBusyChange={setEditingCover}
             onCoverChange={(gender, url) => (gender === "girl" ? setCoverUrlGirl(url) : setCoverUrl(url))}

@@ -115,13 +115,17 @@ async function storeCover(supabase: ReturnType<typeof createServerClient>, story
   return signAsset(supabase, path);
 }
 
-export async function editCover(storyId: string, gender: Gender, instructions: string): Promise<string> {
+/**
+ * Always saves to `gender`'s own cover. `from` picks the picture to start from,
+ * so a girl cover can be made from the boy one without touching it.
+ */
+export async function editCover(storyId: string, gender: Gender, instructions: string, from: Gender = gender): Promise<string> {
   const supabase = createServerClient();
   const changes = instructions.trim();
   if (!changes) throw new Error("Describe what to change first");
 
-  const path = await currentCoverPath(supabase, storyId, gender);
-  if (!path) throw new Error("There is no cover to edit yet");
+  const path = await currentCoverPath(supabase, storyId, from);
+  if (!path) throw new Error(`There is no ${from} cover to start from yet`);
   const res = await fetch(await signAsset(supabase, path));
   if (!res.ok) throw new Error("Couldn't load the current cover");
 
