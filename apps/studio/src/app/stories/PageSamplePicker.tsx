@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { MAX_BOOK_SAMPLES } from "@kitabee/core";
-import { saveTestAsSample, type PageSample, type PageTest } from "./page_test/actions";
+import { PictureUploadButton } from "./PictureUploadButton";
+import { finishFixedTestUpload, saveTestAsSample, startFixedTestUpload, type PageSample, type PageTest } from "./page_test/actions";
 
 interface Props {
   storyId: string;
@@ -11,11 +12,13 @@ interface Props {
   /** Used for tests made before the version was saved with the picture. */
   fallbackGender: "boy" | "girl";
   sample: PageSample | null;
+  /** Reloads `tests` after a fixed version is uploaded. */
+  onTestsChanged: () => Promise<void>;
   onSample: (sample: PageSample) => void;
 }
 
 /** The finished picture shoppers see for a page marked "Sample". */
-export function PageSamplePicker({ storyId, pageId, tests, fallbackGender, sample, onSample }: Props) {
+export function PageSamplePicker({ storyId, pageId, tests, fallbackGender, sample, onTestsChanged, onSample }: Props) {
   const [picked, setPicked] = useState<PageTest | null>(null);
   const [permission, setPermission] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -97,6 +100,19 @@ export function PageSamplePicker({ storyId, pageId, tests, fallbackGender, sampl
           className="text-sm font-semibold px-4 py-2 rounded-lg bg-brand-500 hover:bg-brand-600 text-white disabled:opacity-50">
           {busy ? "Saving…" : `Use as ${picked.gender ?? fallbackGender} sample picture`}
         </button>
+      )}
+      {picked && (
+        <PictureUploadButton
+          start={() => startFixedTestUpload(pageId)}
+          finish={(path) => finishFixedTestUpload({ pageId, testName: picked.name, gender: fallbackGender, path })}
+          label="⬆ Upload a fixed version"
+          hint="Touched this picture up yourself? Upload it here, then pick it above."
+          inputLabel="Fixed sample picture to upload"
+          disabled={busy}
+          onBusyChange={setBusy}
+          onUploaded={() => { setPicked(null); void onTestsChanged(); }}
+          onError={setError}
+        />
       )}
       {error && <p role="alert" className="text-xs text-red-700">{error}</p>}
     </div>

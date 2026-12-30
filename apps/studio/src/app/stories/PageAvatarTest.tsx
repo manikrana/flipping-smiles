@@ -224,7 +224,8 @@ export function PageAvatarTest({ pageId, story, sceneReady, ageVariants, beforeT
         </div>
       )}
 
-      <PageSamplePicker storyId={story.id} pageId={pageId} tests={past} fallbackGender={gender} sample={sample} onSample={onSample} />
+      <PageSamplePicker storyId={story.id} pageId={pageId} tests={past} fallbackGender={gender} sample={sample} onSample={onSample}
+        onTestsChanged={async () => setPast(await listPageTests(pageId))} />
     </section>
   );
 }

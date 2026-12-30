@@ -1,6 +1,6 @@
 "use server";
 
-import { BOOK_SAMPLES_FOLDER, COVER_KIDS_FOLDER, bookSampleMarkName, bookSampleName, parseBookSampleMark, parseBookSampleName, parsePageTestName, type SampleGender } from "@kitabee/core";
+import { BOOK_SAMPLES_FOLDER, COVER_KIDS_FOLDER, bookSampleMarkName, bookSampleName, parseBookSampleMark, parseBookSampleName, parsePageTestName, pageTestName, type SampleGender } from "@kitabee/core";
 import { createServerClient } from "@/lib/supabase/server";
 import { signAssets } from "@/lib/supabase/assets";
 
@@ -155,4 +155,44 @@ export async function saveTestAsSample(input: {
 
   await mark(supabase, input.storyId, input.pageId);
   return getPageSample(input.storyId, input.pageId);
+}
+
+// A test picture touched up outside Studio. It goes straight from the browser
+// to storage (too big for a server action), then takes its original's place.
+export async function startFixedTestUpload(pageId: string): Promise<{ path: string; uploadUrl: string }> {
+  const supabase = createServerClient();
+  const path = `page-tests/${pageId}/upload-${Date.now()}`;
+  const { data, error } = await supabase.storage.from("assets").createSignedUploadUrl(path);
+  if (error || !data) throw new Error(`Couldn't start the upload: ${error?.message}`);
+  return { path, uploadUrl: data.signedUrl };
+}
+
+/** Saves the upload as a new test showing the same child as `testName`, so the same permission rule applies. */
+export async function finishFixedTestUpload(input: {
+  pageId: string; testName: string; gender: SampleGender; path: string;
+}): Promise<string> {
+  const original = parsePageTestName(input.testName);
+  const folder = `page-tests/${input.pageId}`;
+  if (!original || !input.path.startsWith(`${folder}/upload-`)) throw new Error("That upload doesn't belong to this page.");
+  const supabase = createServerClient();
+  const assets = supabase.storage.from("assets");
+  try {
+    const [fixed, before] = await Promise.all([assets.download(input.path), assets.download(`${folder}/${input.testName}`)]);
+    if (!fixed.data || !before.data) throw new Error("The upload didn't arrive. Please try again.");
+    const sharp = (await import("sharp")).default;
+    const picture = Buffer.from(await fixed.data.arrayBuffer());
+    const size = await sharp(picture).metadata().catch(() => null);
+    const wanted = await sharp(Buffer.from(await before.data.arrayBuffer())).metadata();
+    if (!size?.width || !size.height) throw new Error("That file isn't a picture. Use a JPG, PNG or WebP.");
+    if (Math.abs(size.width / size.height - wanted.width! / wanted.height!) > 0.02) {
+      throw new Error(`This picture is ${size.width} x ${size.height}. It needs the same shape as the one it fixes (${wanted.width} x ${wanted.height}).`);
+    }
+    const webp = await sharp(picture).resize({ width: 2400, withoutEnlargement: true }).webp({ quality: 90 }).toBuffer();
+    const name = pageTestName(Date.now(), original.gender ?? input.gender, original.readyMade);
+    const { error } = await assets.upload(`${folder}/${name}`, webp, { contentType: "image/webp", upsert: false });
+    if (error) throw new Error(error.message);
+    return name;
+  } finally {
+    await assets.remove([input.path]);
+  }
 }
