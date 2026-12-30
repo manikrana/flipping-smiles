@@ -145,6 +145,10 @@ export async function editCover(storyId: string, gender: Gender, instructions: s
     { inlineData: { data: base.toString("base64"), mimeType: "image/jpeg" } },
     "Edit the picture above. It is the finished wraparound cover art of a children's book.\n\n" +
       `MAKE ONLY THESE CHANGES:\n${changes}\n\n` +
+      // Swapping the child tends to drift darker or lighter: the old skin is
+      // gone from the picture by the time the new child is drawn.
+      (from === gender ? "" :
+        "SKIN TONE: before replacing the child, look at the skin on their face, arms and hands. The new child has that exact complexion, with the same lightness, undertone and rosy cheeks, in the same light. Curly or dark hair is not a reason to change it. The new child must not come out darker or lighter, unless a change above asks for a different skin tone.\n\n") +
       "KEEP EVERYTHING ELSE EXACTLY AS IT IS: the same framing and camera, the same art style, colors and light, the same background, and the same characters, faces, clothes and objects in the same places and sizes, unless a change above says otherwise. " +
       "Fill any area that becomes free with a natural continuation of what surrounds it. " +
       "Return the whole picture in the same wide shape, edge to edge, with no text, letters, borders or frames added.",
