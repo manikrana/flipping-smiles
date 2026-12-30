@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { after } from "next/server";
 import { timingSafeEqual } from "node:crypto";
 import { runFulfillmentJobs } from "@/lib/orderFulfillment";
+import { cleanUpPreviewsWhenDue } from "@/lib/previewCleanup";
+import { createServerClient } from "@/lib/supabase/server";
 
 // Called server-to-server by the storefront's Stripe webhook once an order is
 // paid. Authenticated with a shared secret (not the Studio site-password
@@ -31,6 +33,8 @@ export async function POST(req: NextRequest) {
     } catch (err) {
       console.error(`[fulfillment/start] order ${orderId} failed:`, err);
     }
+    // Only on the scheduled wake-up, never while a customer's order is waiting.
+    if (!orderId) await cleanUpPreviewsWhenDue(createServerClient());
   });
 
   return NextResponse.json({ ok: true }, { status: 202 });

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import Image from "next/image";
+import { CookieSettingsButton } from "./CookieBox";
 
 const nav = [
   { label: "Books", href: "/books" },
@@ -67,6 +68,7 @@ export function Footer() {
                     </Link>
                   </li>
                 ))}
+                <li><CookieSettingsButton className="text-sm hover:text-cream transition-colors" /></li>
               </ul>
             </div>
           </div>

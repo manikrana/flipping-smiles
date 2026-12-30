@@ -8,7 +8,8 @@ import { Nav } from "@/components/Nav";
 import { ShippingNotice, noticeActive } from "@/components/ShippingNotice";
 import { Footer } from "@/components/Footer";
 import { PageViewTracker } from "@/components/PageViewTracker";
-import { GoogleTagManagerScript, GoogleTagManagerNoScript } from "@/components/GoogleTagManager";
+import { GoogleTagManager } from "@/components/GoogleTagManager";
+import { CookieBox } from "@/components/CookieBox";
 import { getCartId } from "@/lib/cart";
 import { createServerClient } from "@/lib/supabase/server";
 import { GOOGLE_FONTS_URL, GOOGLE_BOLD_FONTS_URL } from "@/lib/fonts";
@@ -87,14 +88,14 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <link rel="stylesheet" href={GOOGLE_BOLD_FONTS_URL} />
       </head>
       <body className={`min-h-screen bg-cream text-ink antialiased font-sans${HOLIDAY_MODE ? " fs-holiday" : ""}${showNotice ? " has-notice" : ""}`}>
-        <GoogleTagManagerNoScript />
-        <GoogleTagManagerScript />
+        <GoogleTagManager />
         <PageViewTracker />
         {HOLIDAY_MODE && <SiteSnowfall />}
         {showNotice && <ShippingNotice />}
         <Nav cartCount={cartCount} cartTotal={cartTotal} />
         <main>{children}</main>
         <Footer />
+        <CookieBox />
       </body>
     </html>
   );

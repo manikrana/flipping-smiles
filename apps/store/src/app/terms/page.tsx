@@ -7,14 +7,15 @@ export default function TermsPage() {
     <div className="pt-16 min-h-screen bg-white">
       <div className="max-w-2xl mx-auto px-6 py-20">
         <h1 className="font-display text-4xl font-bold text-ink mb-2">Terms of Service</h1>
-        <p className="text-ink/40 text-sm mb-12">Last updated June 14, 2026</p>
+        <p className="text-ink/40 text-sm mb-12">Last updated December 30, 2026</p>
 
         <div className="space-y-10 text-ink/70 text-sm leading-relaxed">
           <section>
             <h2 className="font-display text-xl font-semibold text-ink mb-3">1. Who can use Flipping Smiles</h2>
             <p>
-              You must be at least 18 years old, or the parent or legal guardian of the child whose photo
-              you upload, to use Flipping Smiles. By using our service, you confirm this is the case.
+              You must be at least 18 years old to use Flipping Smiles. To upload a photo, you must be the
+              child&apos;s parent or legal guardian, or have their permission. By using our service, you
+              confirm this is the case.
             </p>
           </section>
 

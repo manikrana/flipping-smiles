@@ -1,102 +1,167 @@
+import type { ReactNode } from "react";
+import { CookieSettingsButton } from "@/components/CookieBox";
+
 export const metadata = {
   title: "Privacy Policy — Flipping Smiles",
 };
 
+const EMAIL = "hello@flippingsmiles.com";
+
+function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+  return (
+    <section id={id} className="scroll-mt-32 space-y-3">
+      <h2 className="font-display text-xl font-semibold text-ink">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+const List = ({ children }: { children: ReactNode }) => <ul className="list-disc pl-5 space-y-1.5">{children}</ul>;
+const Mail = () => <a href={`mailto:${EMAIL}`} className="text-brand-600 underline">{EMAIL}</a>;
+
+// Keep this page true. If a change adds a company, a cookie or something we
+// store, or alters how long we keep it, change this page in the same commit.
+// The 60 days are carried out by apps/studio/src/lib/previewCleanup.ts.
 export default function PrivacyPage() {
   return (
     <div className="pt-16 min-h-screen bg-white">
       <div className="max-w-2xl mx-auto px-6 py-20">
         <h1 className="font-display text-4xl font-bold text-ink mb-2">Privacy Policy</h1>
-        <p className="text-ink/40 text-sm mb-12">Last updated June 14, 2026</p>
+        <p className="text-ink/60 text-sm mb-10">In effect from December 30, 2026</p>
 
-        <div className="space-y-10 text-ink/70 text-sm leading-relaxed">
-          <section>
-            <h2 className="font-display text-xl font-semibold text-ink mb-3">1. What we collect</h2>
-            <p className="mb-3">When you create a book on Flipping Smiles, we collect:</p>
-            <ul className="list-disc pl-5 space-y-1.5">
-              <li>A photo of your child, which you upload</li>
-              <li>Your child&apos;s first name and gender, used to personalize the story</li>
-              <li>Your preferred story language</li>
-              <li>Your email, shipping address, and payment details, if you place an order</li>
-            </ul>
+        <div className="space-y-10 text-ink/80 text-sm leading-relaxed">
+          <section className="rounded-2xl border border-ink/15 p-5">
+            <h2 className="font-display text-xl font-semibold text-ink mb-3">The short version</h2>
+            <List>
+              <li>We use your child&apos;s photo once, to draw their character. We don&apos;t save it.</li>
+              <li>If you don&apos;t order, we delete the preview and the character after 60 days.</li>
+              <li>We don&apos;t sell your information or use your child&apos;s pictures in ads.</li>
+              <li>This site is for parents and other adults, not for children to use.</li>
+              <li>You can ask us to delete everything at any time: <Mail />.</li>
+            </List>
           </section>
 
-          <section>
-            <h2 className="font-display text-xl font-semibold text-ink mb-3">2. How your child&apos;s photo is used</h2>
-            <p className="mb-3">
-              Your child&apos;s photo is used solely to generate a personalized illustrated character for their
-              book. To do this, the photo is sent to our AI image-generation provider (currently Google
-              Gemini) to create a cartoon-style version of your child, which is then placed into the
-              illustrations throughout the story.
+          <Section id="collect" title="1. What we collect">
+            <p>In this policy, &ldquo;we&rdquo; means Flipping Smiles. We collect:</p>
+            <List>
+              <li><strong>About the child:</strong> the photo you upload, their first name, gender and age.</li>
+              <li><strong>What we make from it:</strong> the illustrated character and the book pages.</li>
+              <li><strong>About you:</strong> your email address if you give it to us. If you order, also your name, delivery address and phone number, and any dedication you write.</li>
+              <li><strong>Payment:</strong> Stripe handles your card. We never see or store the full card number.</li>
+              <li><strong>How you use the site:</strong> pages you visit, the site you came from, and basic device details. See <a href="#cookies" className="underline">Cookies and analytics</a>.</li>
+              <li><strong>Your IP address,</strong> to load the site and to limit how many photos one connection can upload.</li>
+            </List>
+            <p>You can also choose a ready-made character and not upload a photo at all.</p>
+          </Section>
+
+          <Section id="photo" title="2. Your child's photo">
+            <p>
+              We send the photo to Google&apos;s Gemini AI service, which turns it into an illustrated character. We
+              don&apos;t save the photo ourselves. From then on we work from the illustration.
             </p>
             <p>
-              We do not use your child&apos;s photo for advertising, marketing, or any purpose other than
-              creating your book. We do not sell or share your child&apos;s photo with any third party except
-              the AI provider used to generate the illustration, and our printing partner if you place an
-              order.
-            </p>
-          </section>
-
-          <section>
-            <h2 className="font-display text-xl font-semibold text-ink mb-3">3. Consent</h2>
-            <p>
-              By uploading a photo, you confirm that you are the parent or legal guardian of the child
-              pictured, or that you have obtained permission from their parent or legal guardian to upload
-              the photo on their behalf (for example, as a relative or friend ordering a gift). You also
-              confirm that you consent, or have obtained consent, for the photo to be processed as
-              described in this policy. If you cannot obtain this permission, please do not upload a
-              child&apos;s photo.
-            </p>
-          </section>
-
-          <section>
-            <h2 className="font-display text-xl font-semibold text-ink mb-3">4. How long we keep data</h2>
-            <p className="mb-3">
-              We do not keep your child&apos;s original photo. It is used once, in memory, to create the
-              illustrated character and is never saved to our storage.
+              We use Google&apos;s paid service. Google says it doesn&apos;t use what we send there to improve its products,
+              and that it keeps a copy for a limited time only to detect misuse and meet legal requirements.
             </p>
             <p>
-              We keep the illustrated character and the pages generated from it for as long as needed to
-              create your book, fulfill your order, and provide support if something goes wrong (such as a
-              reprint). If you would like these illustrations and your order details deleted sooner, contact
-              us at the email below and we will remove them.
+              We don&apos;t use facial recognition to find out who anyone is, and we don&apos;t keep a face scan. We don&apos;t use
+              your child&apos;s photo, character or book in our marketing unless you give us separate written permission.
             </p>
-          </section>
+          </Section>
 
-          <section>
-            <h2 className="font-display text-xl font-semibold text-ink mb-3">5. Third parties we use</h2>
-            <ul className="list-disc pl-5 space-y-1.5">
-              <li><strong>Google Gemini</strong> — to generate cartoon illustrations from your child&apos;s photo</li>
-              <li><strong>Supabase</strong> — to securely store data and files</li>
-              <li><strong>Stripe</strong> — to process payments (we never see or store your card details)</li>
-              <li>A printing and fulfillment partner — to print and ship your physical book</li>
-            </ul>
-          </section>
-
-          <section>
-            <h2 className="font-display text-xl font-semibold text-ink mb-3">6. Your rights</h2>
+          <Section id="permission" title="3. Permission">
             <p>
-              You can ask us to access, correct, or delete any personal data we hold about you or your
-              child at any time, by emailing us at the address below. We will respond promptly.
+              Before uploading a photo, you confirm that you are the child&apos;s parent or legal guardian, or that you
+              have their permission, and that you agree to the photo being used as described here. Please don&apos;t
+              upload a photo without that permission.
             </p>
-          </section>
+          </Section>
 
-          <section>
-            <h2 className="font-display text-xl font-semibold text-ink mb-3">7. Children&apos;s privacy</h2>
-            <p>
-              Flipping Smiles is a service for parents and guardians, not for use directly by children. We rely on
-              the uploading parent or guardian to provide consent on behalf of their child, as described in
-              Section 3.
-            </p>
-          </section>
+          <Section id="use" title="4. How we use information">
+            <List>
+              <li>To make your preview and your book, print it and deliver it</li>
+              <li>To email you about your preview or order, and to answer your questions</li>
+              <li>To send you a reminder or news, if you gave us your email. Every one of these has a way to unsubscribe</li>
+              <li>To fix problems, prevent misuse and improve the site</li>
+              <li>To meet tax and other legal requirements</li>
+            </List>
+          </Section>
 
-          <section>
-            <h2 className="font-display text-xl font-semibold text-ink mb-3">8. Contact us</h2>
+          <Section id="share" title="5. Who we share it with">
+            <p>We don&apos;t sell personal information, and we don&apos;t share it for targeted advertising. These companies handle some of it to provide their service to us:</p>
+            <List>
+              <li><strong>Google:</strong> Gemini draws the pictures, Google Analytics measures visits, and Google Fonts supplies the lettering</li>
+              <li><strong>Supabase and Railway:</strong> store our data and run the site</li>
+              <li><strong>Stripe:</strong> takes payment and holds your order&apos;s contact and delivery details</li>
+              <li><strong>Gelato:</strong> prints and ships your book. It gets the finished book and your delivery details, never the photo</li>
+              <li><strong>Resend:</strong> sends our emails</li>
+            </List>
             <p>
-              If you have questions about this policy or want to exercise your privacy rights, email us at{" "}
-              <a href="mailto:hello@flippingsmiles.com" className="text-brand-500 underline">hello@flippingsmiles.com</a>.
+              We may also share information if the law requires it, or with a new owner if the business is ever sold or
+              reorganized. The promises in this policy would still apply to it. These companies may handle information in
+              the United States and other countries.
             </p>
-          </section>
+          </Section>
+
+          <Section id="keep" title="6. How long we keep it">
+            <List>
+              <li><strong>The photo:</strong> we don&apos;t save it.</li>
+              <li><strong>Previews you don&apos;t order:</strong> we delete the pages, the child&apos;s details and the character 60 days after the preview was last changed.</li>
+              <li><strong>Books you order:</strong> we keep the book and character so we can help with problems or a reprint, until you ask us to delete them.</li>
+              <li><strong>Order and payment records:</strong> as long as tax and other laws require.</li>
+              <li><strong>Your email address:</strong> until you unsubscribe or ask us to delete it, unless we need it for an order.</li>
+            </List>
+            <p>Backup copies can take a little longer to clear.</p>
+          </Section>
+
+          <Section id="cookies" title="7. Cookies and analytics">
+            <p><strong>Needed for the site to work.</strong> These remember your cart and your child&apos;s character for 30 days, and your cookie choice for 6 months. Stripe also uses cookies at checkout to prevent fraud.</p>
+            <p>
+              <strong>Analytics, which you can turn off.</strong> We count visits and clicks ourselves, using a random number
+              that disappears when you close the tab. We also use Google Analytics, which sets cookies that can last up to 2
+              years. Google Analytics is never on the pages where you upload a photo, see your preview or track an order.
+            </p>
+            <p>
+              We don&apos;t use advertising cookies. If your browser sends a Global Privacy Control or Do Not Track signal, we
+              turn analytics off for you. You can change your mind here at any time:
+            </p>
+            <CookieSettingsButton className="rounded-xl border-2 border-brand-500 px-4 py-2 text-sm font-semibold text-ink" />
+          </Section>
+
+          <Section id="rights" title="8. Your choices">
+            <p>
+              You can ask to see, correct or delete the information we have about you or your child, wherever you live.
+              Email <Mail /> from the address you used with us, or include your order link, so we know the request is
+              yours. We&apos;ll reply within 30 days, and we won&apos;t treat you differently for asking.
+            </p>
+            <p>To make a browser forget your child&apos;s character, use &ldquo;Forget this character&rdquo; on the page where you personalize a book.</p>
+          </Section>
+
+          <Section id="children" title="9. Children">
+            <p>
+              Our books are for children, but this site is for adults. You must be 18 or older to use it, and we don&apos;t
+              knowingly collect information from children. What we know about a child comes from the adult making the book.
+              If you think a child has given us information directly, email us and we&apos;ll delete it.
+            </p>
+          </Section>
+
+          <Section id="security" title="10. Security">
+            <p>
+              Pictures and order details are in private storage, and connections to the site are encrypted. No system is
+              perfectly secure. Anyone who has your order link can open it, so share it only with people you trust.
+            </p>
+          </Section>
+
+          <Section id="changes" title="11. Changes to this policy">
+            <p>
+              We&apos;ll post any change here with a new date. If a change affects how we use information we already have about
+              you or your child, we&apos;ll email you first if we have your address.
+            </p>
+          </Section>
+
+          <Section id="contact" title="12. Contact us">
+            <p>Questions or requests: <Mail /></p>
+          </Section>
         </div>
       </div>
     </div>

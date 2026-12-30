@@ -1,5 +1,7 @@
 "use client";
 
+import { analyticsAllowed } from "./cookieChoice";
+
 function getSessionId(): string {
   try {
     const key = "flippingsmiles_sid";
@@ -22,6 +24,7 @@ interface TrackPayload {
 
 export function track(event_name: string, payload: TrackPayload = {}) {
   try {
+    if (!analyticsAllowed()) return;
     const body = {
       event_name,
       session_id: getSessionId(),

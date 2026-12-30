@@ -4,14 +4,17 @@ import { useEffect } from "react";
 import { usePathname } from "next/navigation";
 import { track } from "@/lib/track";
 
+// An order's address opens that family's preview, so its id is never recorded.
+const withoutId = (path: string) => path.replace(/^\/(track|orders)\/[^/]+/, "/$1/[id]");
+
 export function PageViewTracker() {
   const pathname = usePathname();
 
   useEffect(() => {
     track("page_view", {
       properties: {
-        path: pathname.startsWith("/track/") ? "/track/[id]" : pathname,
-        referrer: document.referrer.includes("/track/") ? undefined : document.referrer || undefined,
+        path: withoutId(pathname),
+        referrer: /\/(track|orders)\//.test(document.referrer) ? undefined : document.referrer || undefined,
       },
     });
   }, [pathname]);
