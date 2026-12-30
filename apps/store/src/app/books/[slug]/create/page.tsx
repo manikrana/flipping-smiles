@@ -52,6 +52,23 @@ export default async function CreatePage({ params }: { params: Promise<{ slug: s
 
   const girlCoverUrl = girlCoverPath ? signedMap[girlCoverPath] || null : null;
 
+  // Everything but where it is shown: phones get a small one, wider screens a big one.
+  const coverProps = story.cover_image_url ? {
+    boyUrl: story.cover_image_url,
+    girlUrl: girlCoverUrl,
+    storyId: story.id,
+    title: story.title,
+    subtitle: layout.subtitle,
+    companyName,
+    titlePosition: layout.titlePosition,
+    titleColor: layout.titleColor,
+    subtitleColor: layout.subtitleColor,
+    titleSize: layout.titleSize,
+    subtitleSize: layout.subtitleSize,
+    overlayOpacity: layout.overlayOpacity,
+    fontFamily: layout.fontFamily,
+  } : null;
+
   return (
     <HeroNameProvider initialName={savedHero?.heroName} initialGender={savedHero?.gender} sampleNames={sampleNames(story)} hasOtherArt={!!girlCoverUrl}>
     <div className="relative pt-20 min-h-screen bg-gradient-to-b from-brand-100 via-accent-100 to-cream">
@@ -72,38 +89,35 @@ export default async function CreatePage({ params }: { params: Promise<{ slug: s
         </div>
       </div>
 
-      <div className="relative max-w-lg mx-auto px-6 pt-10 pb-20">
-        <div className="flex items-center gap-3 mb-8">
-          <div className="relative w-12 h-12 rounded-lg overflow-hidden bg-brand-50 shrink-0 shadow-sm" style={{ containerType: "size" }}>
-            {story.cover_image_url ? (
-                <HeroCover
-                  boyUrl={story.cover_image_url}
-                  girlUrl={girlCoverUrl}
-                  context="create_page_cover_reminder"
-                  storyId={story.id}
-                  title={story.title}
-                  subtitle={layout.subtitle}
-                  companyName={companyName}
-                  titlePosition={layout.titlePosition}
-                  titleColor={layout.titleColor}
-                  subtitleColor={layout.subtitleColor}
-                  titleSize={layout.titleSize}
-                  subtitleSize={layout.subtitleSize}
-                  overlayOpacity={layout.overlayOpacity}
-                  fontFamily={layout.fontFamily}
-                />
+      {/* Same two columns as the book page: the cover stays put, the form takes the right. */}
+      <div className="relative max-w-lg lg:max-w-6xl mx-auto px-6 pt-10 pb-20 lg:grid lg:grid-cols-2 lg:gap-12 lg:items-start">
+        {/* Sticks below the nav and the step bar while the longer form scrolls. */}
+        <div className="hidden lg:block sticky top-44 aspect-square rounded-3xl overflow-hidden bg-brand-50 shadow-card-hover" style={{ containerType: "size" }}>
+          {coverProps ? (
+            <HeroCover {...coverProps} context="create_page_cover" />
+          ) : (
+            <div className="w-full h-full flex items-center justify-center text-8xl">📖</div>
+          )}
+        </div>
+
+        <div>
+        <div className="flex items-center gap-3 mb-8 lg:mb-5">
+          <div className="relative lg:hidden w-12 h-12 rounded-lg overflow-hidden bg-brand-50 shrink-0 shadow-sm" style={{ containerType: "size" }}>
+            {coverProps ? (
+                <HeroCover {...coverProps} context="create_page_cover_reminder" />
             ) : (
               <div className="w-full h-full flex items-center justify-center text-xl">📖</div>
             )}
           </div>
           <div>
             <p className="text-xs text-ink/40 font-medium">Personalizing</p>
-            <h1 className="font-display text-lg font-semibold text-ink leading-tight"><HeroText template={story.title} /></h1>
+            <h1 className="font-display text-lg lg:text-2xl font-semibold text-ink leading-tight"><HeroText template={story.title} /></h1>
           </div>
         </div>
 
         <div className="glass rounded-3xl p-7">
           <OrderForm story={story} defaultCharacters={defaultCharacters ?? []} savedHero={savedHero} />
+        </div>
         </div>
       </div>
     </div>
