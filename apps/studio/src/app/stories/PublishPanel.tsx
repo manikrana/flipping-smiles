@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { setStoryStatus } from "./book/actions";
+import { getStoreReadiness, type StoreReadiness } from "./page_test/actions";
 import type { StoryRow, StoryPageRow } from "@/lib/supabase/types";
 import { getGelatoBookPagination, GELATO_MAX_PAGES } from "@kitabee/core";
 
@@ -17,11 +18,40 @@ interface CheckItem {
   passed: boolean;
 }
 
+const missing = (has: { boy: boolean; girl: boolean }) =>
+  [!has.boy && "boy", !has.girl && "girl"].filter(Boolean).join(" and ");
+
+function coverDetail({ covers }: StoreReadiness) {
+  return missing(covers) ? `Missing the ${missing(covers)} cover. Add it in Pages, under Front Cover.` : "Both covers are set";
+}
+
+function sampleDetail(samples: StoreReadiness["samples"], pages: StoryPageRow[]) {
+  if (!samples.length) return `No pages marked. Mark the first few pages as "Sample" in the Pages tab.`;
+  const gaps = pages.flatMap((page) => {
+    const sample = samples.find(({ pageId }) => pageId === page.id);
+    return sample && missing(sample) ? [`page ${page.page_number} (${missing(sample)})`] : [];
+  });
+  return gaps.length ? `Missing pictures: ${gaps.join(", ")}`
+    : `${samples.length} sample page${samples.length === 1 ? " has" : "s have"} a boy and a girl version`;
+}
+
 export function PublishPanel({ story, pages }: Props) {
   const [, startTransition] = useTransition();
   const [status, setStatus] = useState(story.status);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Read fresh each time the tab opens: covers and samples are changed in other tabs.
+  const [store, setStore] = useState<StoreReadiness | null>(null);
+  const [storeError, setStoreError] = useState(false);
+  useEffect(() => {
+    let current = true;
+    getStoreReadiness(story.id).then((found) => current && setStore(found), () => current && setStoreError(true));
+    return () => { current = false; };
+  }, [story.id]);
+  // A deleted page can leave its mark behind; shoppers never see it.
+  const samples = (store?.samples ?? []).filter(({ pageId }) => pages.some((page) => page.id === pageId));
+  const waiting = storeError ? "Couldn't check this. Reload the page to try again." : "Checking…";
 
   const pagesWithImages = pages.filter((p) => p.image_url);
   const approvedPages = pages.filter((p) => p.image_approved);
@@ -63,10 +93,16 @@ export function PublishPanel({ story, pages }: Props) {
       passed: previewPages.length > 0,
     },
     {
-      id: "cover_image",
-      label: "Cover image selected",
-      detail: story.cover_image_url ? "Cover image is set" : "No cover image selected — go to Cover tab",
-      passed: !!story.cover_image_url,
+      id: "covers",
+      label: "Boy and girl covers",
+      detail: store ? coverDetail(store) : waiting,
+      passed: !!store && !missing(store.covers),
+    },
+    {
+      id: "samples",
+      label: "Sample pages have boy and girl versions",
+      detail: store ? sampleDetail(samples, pages) : waiting,
+      passed: samples.length > 0 && samples.every((sample) => !missing(sample)),
     },
     {
       id: "print_page_count",

@@ -111,6 +111,27 @@ export async function getPageSample(storyId: string, pageId: string): Promise<Pa
   };
 }
 
+export type StoreReadiness = {
+  covers: Record<SampleGender, boolean>;
+  /** Pages marked "Sample", with the pictures each one has. */
+  samples: { pageId: string; boy: boolean; girl: boolean }[];
+};
+
+/** What shoppers see on the book's page: a boy and a girl version of the cover and of every sample. */
+export async function getStoreReadiness(storyId: string): Promise<StoreReadiness> {
+  const supabase = createServerClient();
+  const [{ data: story, error }, { marked, pictures }] = await Promise.all([
+    supabase.from("stories").select("cover_image_url, cover_image_url_girl").eq("id", storyId).single(),
+    listSamples(supabase, storyId),
+  ]);
+  if (error) throw new Error(error.message);
+  const has = (pageId: string, gender: SampleGender) => pictures.some((picture) => picture.pageId === pageId && picture.gender === gender);
+  return {
+    covers: { boy: !!story.cover_image_url, girl: !!story.cover_image_url_girl },
+    samples: marked.map((pageId) => ({ pageId, boy: has(pageId, "boy"), girl: has(pageId, "girl") })),
+  };
+}
+
 async function requirePage(supabase: Supabase, storyId: string, pageId: string) {
   const { data } = await supabase.from("story_pages").select("id").eq("id", pageId).eq("story_id", storyId).maybeSingle();
   if (!data) throw new Error("That page isn't in this book.");
