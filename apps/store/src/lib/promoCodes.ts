@@ -5,7 +5,9 @@ export type PromoCode =
   | { code: string; percentOff: number; amountOffCents?: undefined };
 
 const PROMO_CODES = new Map<string, Omit<PromoCode, "code">>([
-  ["HNY20", { amountOffCents: 2000 }], // $20 off
+  ["HNY10", { amountOffCents: 1000 }], // $10 off
+  ["CAMPBELLDESIS", { amountOffCents: 1000 }], // $10 off
+  ["MR100", { percentOff: 100 }], // 100% off the book; shipping still charged (owner orders)
 ]);
 
 export function getPromoCode(input: string): PromoCode | null {
