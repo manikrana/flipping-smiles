@@ -11,6 +11,7 @@ import { trackServer } from "@/lib/track-server";
 import { cartoonizeRatelimit, CARTOONIZE_MAX_ATTEMPTS } from "@/lib/ratelimit";
 import { headers } from "next/headers";
 import { getOrCreateCartId } from "@/lib/cart";
+import { forgetHero, rememberHero } from "@/lib/savedHero";
 
 // Shown to the customer when Google's safety filter keeps refusing the photo.
 // Returned (not thrown) because Next.js hides thrown server-action messages in
@@ -22,6 +23,11 @@ const PHOTO_BLOCK_REASONS = new Set(["IMAGE_SAFETY", "PROHIBITED_CONTENT"]);
 export async function cartoonize(
   formData: FormData
 ): Promise<{ cartoonUrl: string; characterId: string } | { error: string }> {
+  // The photo goes to our AI provider in this call, so permission comes first.
+  if (formData.get("consent") !== "on") {
+    return { error: "Please tick the permission box before uploading a photo." };
+  }
+
   const ip = (await headers()).get("x-forwarded-for")?.split(",")[0].trim() ?? "anonymous";
   const { success } = await cartoonizeRatelimit.limit(ip);
   if (!success) throw new Error(`Too many requests — you can cartoonize ${CARTOONIZE_MAX_ATTEMPTS} photos per hour. Please try again later.`);
@@ -320,5 +326,11 @@ export async function placeOrder(formData: FormData) {
 
   if (orderError) throw new Error(orderError.message);
 
+  if (!useDefaultCharacter) await rememberHero({ characterId, heroName, gender, age });
+
   redirect(`/orders/${order.id}`);
+}
+
+export async function forgetSavedHero(): Promise<void> {
+  await forgetHero();
 }

@@ -7,6 +7,7 @@ import { RichText } from "@/components/RichText";
 import { startPreviewGeneration, generatePreviewPage, exportPreviewPdf, type VerticalAlign } from "./actions";
 import { TrackedImage } from "@/components/TrackedImage";
 import { ShippingNote } from "@/components/ShippingNote";
+import { StickyActionBar } from "@/components/StickyActionBar";
 import { panelBgStyle } from "@/lib/textPanelBg";
 import type { LayoutType, TextStyle, TextPanelBg } from "@/lib/supabase/types";
 
@@ -378,6 +379,7 @@ export function PreviewGenerator({
   orderId,
   existingPages,
   canGenerate,
+  totalPages,
   priceUsd,
   heroName,
   bookSlug,
@@ -388,6 +390,7 @@ export function PreviewGenerator({
   orderId: string;
   existingPages: PreviewPage[];
   canGenerate: boolean;
+  totalPages: number;
   priceUsd: number;
   heroName: string;
   bookSlug: string;
@@ -497,6 +500,7 @@ export function PreviewGenerator({
   }
 
   const allDone = !isGenerating && slots.length > 0 && slots.every((s) => s.history.length > 0);
+  const pagesLeft = totalPages - slots.length;
   const spread = isSpreadLayout(layoutType);
   const split = isSplitLayout(layoutType);
   const wide = spread || split;
@@ -636,16 +640,30 @@ export function PreviewGenerator({
             Download PDF
           </button>
           <a
-            href={`/books/${bookSlug}`}
+            href={`/books/${bookSlug}/create`}
             className="text-sm border border-ink/10 text-ink/50 hover:text-purple-500 hover:border-purple-300 font-medium px-5 py-2.5 rounded-2xl transition-colors"
           >
-            ← Try a different photo
+            ← Change the character
           </a>
         </div>
       )}
 
+      {allDone && canGenerate && pagesLeft > 0 && (
+        <div className="rounded-3xl border-2 border-dashed border-ink/20 px-5 py-6 text-center">
+          <div className="mb-3 flex justify-center gap-2" aria-hidden="true">
+            {Array.from({ length: Math.min(pagesLeft, 4) }, (_, i) => (
+              <span key={i} className="flex h-10 w-16 items-center justify-center rounded-lg bg-ink/10 text-sm">🔒</span>
+            ))}
+          </div>
+          <p className="font-display text-lg font-semibold text-ink">
+            {pagesLeft} more {wide ? (pagesLeft === 1 ? "scene" : "scenes") : (pagesLeft === 1 ? "page" : "pages")} in {heroName}&apos;s story
+          </p>
+          <p className="mt-1 text-sm text-ink/60">We finish the rest once you order.</p>
+        </div>
+      )}
+
       {canGenerate && (
-        <div className="bg-white rounded-3xl border border-ink/5 shadow-card p-6 text-center space-y-4">
+        <div id="order-card" className="bg-white rounded-3xl border border-ink/5 shadow-card p-6 text-center space-y-4">
           <h3 className="text-lg font-bold text-ink">
             Love {heroName}&apos;s adventure?
           </h3>
@@ -663,12 +681,12 @@ export function PreviewGenerator({
             className="flex w-full items-center justify-center gap-2 rounded-2xl bg-brand-500 py-4 text-base font-bold text-white shadow-warm transition-all enabled:hover:scale-[1.02] enabled:hover:bg-brand-600 disabled:cursor-not-allowed disabled:bg-ink/10 disabled:text-ink/60 disabled:shadow-none"
           >
             {isGenerating && <span aria-hidden="true" className="h-4 w-4 animate-spin rounded-full border-2 border-current border-r-transparent motion-reduce:animate-none" />}
-            {checkingOut ? "Adding to cart…" : "Checkout"}
+            {checkingOut ? "Adding to cart…" : `Order ${heroName}'s book`}
           </button>
           {checkoutError && <p role="alert" className="text-sm text-red-600">{checkoutError}</p>}
           <p role="status" className="text-xs text-ink/60">
             {allDone ? "Preview ready. Printed and shipped to your door." : isGenerating
-              ? "Checkout will be available when your preview is ready."
+              ? "You can order as soon as your preview is ready."
               : error ? "Use Try again above to continue." : "Retry the unfinished preview above to continue."}
           </p>
           {allDone && (
@@ -677,6 +695,15 @@ export function PreviewGenerator({
             </a>
           )}
         </div>
+      )}
+
+      {allDone && canGenerate && (
+        <StickyActionBar watchId="order-card">
+          <button type="button" onClick={handleCheckout} disabled={checkingOut}
+            className="w-full rounded-2xl bg-brand-500 px-4 py-3.5 text-sm font-bold text-white disabled:opacity-60">
+            {checkingOut ? "Adding to cart…" : `Order ${heroName}'s book · $${priceUsd}`}
+          </button>
+        </StickyActionBar>
       )}
 
       <style jsx>{`

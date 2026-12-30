@@ -1,8 +1,9 @@
 "use client";
 
 import { useRef, useState, useEffect, useCallback } from "react";
-import { placeOrder, cartoonize } from "./actions";
+import { placeOrder, cartoonize, forgetSavedHero } from "./actions";
 import type { StoryRow } from "@/lib/supabase/types";
+import type { SavedHero } from "@/lib/savedHero";
 import { track } from "@/lib/track";
 import { TrackedImage } from "@/components/TrackedImage";
 import { PhotoCropModal } from "./PhotoCropModal";
@@ -64,12 +65,20 @@ type CartoonResult = {
   characterId: string;
 };
 
-export function OrderForm({ story, defaultCharacters }: { story: StoryRow; defaultCharacters: DefaultCharacter[] }) {
+export function OrderForm({ story, defaultCharacters, savedHero }: {
+  story: StoryRow;
+  defaultCharacters: DefaultCharacter[];
+  savedHero: SavedHero | null;
+}) {
+  const [heroName, setHeroName] = useState(savedHero?.heroName ?? "");
+  const [consent, setConsent] = useState(false);
+  const [consentMissing, setConsentMissing] = useState(false);
+  const consentRef = useRef<HTMLInputElement>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [useDefaultCharacter, setUseDefaultCharacter] = useState(false);
-  const [gender, setGender] = useState<"boy" | "girl">("boy");
+  const [gender, setGender] = useState<"boy" | "girl">(savedHero?.gender ?? "boy");
   const [selectedCharacterId, setSelectedCharacterId] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const photoFileRef = useRef<File | null>(null);
@@ -77,8 +86,12 @@ export function OrderForm({ story, defaultCharacters }: { story: StoryRow; defau
   const [pendingCropFile, setPendingCropFile] = useState<File | null>(null);
 
   // Cartoonize state
-  const [cartoonHistory, setCartoonHistory] = useState<CartoonResult[]>([]);
-  const [selectedCartoonId, setSelectedCartoonId] = useState<string | null>(null);
+  const [cartoonHistory, setCartoonHistory] = useState<CartoonResult[]>(
+    savedHero ? [{ cartoonUrl: savedHero.cartoonUrl, characterId: savedHero.characterId }] : []
+  );
+  const [selectedCartoonId, setSelectedCartoonId] = useState<string | null>(savedHero?.characterId ?? null);
+  // The saved character is showing, and no photo has been added on this visit.
+  const usingSavedHero = !!savedHero && cartoonHistory.length === 1 && cartoonHistory[0].characterId === savedHero.characterId;
   const [isCartoonizing, setIsCartoonizing] = useState(false);
   const [cartoonError, setCartoonError] = useState<string | null>(null);
   const [retriesLeft, setRetriesLeft] = useState(3);
@@ -124,6 +137,18 @@ export function OrderForm({ story, defaultCharacters }: { story: StoryRow; defau
     phraseRef.current = setInterval(() => {
       setPhraseIndex((i) => (i + 1) % FUN_PHRASES.length);
     }, 3000);
+  }
+
+  // The photo is sent to our AI provider as soon as it's framed, so the
+  // permission box has to be ticked before the picker opens, not after.
+  function choosePhoto() {
+    if (!consent) {
+      setConsentMissing(true);
+      consentRef.current?.focus({ preventScroll: true });
+      consentRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+      return;
+    }
+    fileRef.current?.click();
   }
 
   function handlePhoto(e: React.ChangeEvent<HTMLInputElement>) {
@@ -176,8 +201,9 @@ export function OrderForm({ story, defaultCharacters }: { story: StoryRow; defau
     try {
       const fd = new FormData();
       fd.set("photo", photoFileRef.current);
-      fd.set("hero_name", (document.querySelector<HTMLInputElement>('input[name="hero_name"]'))?.value || "Hero");
+      fd.set("hero_name", heroName.trim() || "Hero");
       fd.set("gender", gender);
+      fd.set("consent", consent ? "on" : "");
 
       const result = await cartoonize(fd);
       stopTimers();
@@ -251,7 +277,75 @@ export function OrderForm({ story, defaultCharacters }: { story: StoryRow; defau
         </div>
       )}
 
-      {/* Character source — first so cartoonize runs while parent fills other fields */}
+      {/* Name */}
+      <div>
+        <label className="block text-sm font-semibold text-ink mb-1.5">
+          Child&apos;s name <span className="text-accent-500">*</span>
+        </label>
+        <input
+          name="hero_name"
+          required
+          value={heroName}
+          onChange={(e) => setHeroName(e.target.value)}
+          autoComplete="off"
+          placeholder="e.g. Emma"
+          className="w-full border border-ink/10 rounded-2xl px-4 py-3 text-sm bg-cream focus:outline-none focus:ring-2 focus:ring-brand-400 placeholder:text-ink/30"
+        />
+        <p className="text-xs text-ink/35 mt-1.5">Appears throughout the story.</p>
+      </div>
+
+      {/* Gender */}
+      <div>
+        <label className="block text-sm font-semibold text-ink mb-2">
+          Child&apos;s gender <span className="text-accent-500">*</span>
+        </label>
+        <div className="grid grid-cols-2 gap-3">
+          {[
+            { value: "boy", label: "Boy", emoji: "👦" },
+            { value: "girl", label: "Girl", emoji: "👧" },
+          ].map((g) => (
+            <label
+              key={g.value}
+              className="flex items-center justify-center gap-2 border border-ink/10 rounded-2xl px-4 py-3 cursor-pointer bg-cream has-[:checked]:border-brand-500 has-[:checked]:bg-brand-50 transition-colors"
+            >
+              <input
+                type="radio"
+                name="gender"
+                value={g.value}
+                checked={gender === g.value}
+                onChange={() => { setGender(g.value as "boy" | "girl"); setSelectedCharacterId(null); }}
+                required
+                className="sr-only"
+              />
+              <span>{g.emoji}</span>
+              <span className="text-sm font-medium">{g.label}</span>
+            </label>
+          ))}
+        </div>
+      </div>
+
+      {/* Age */}
+      <div>
+        <label className="block text-sm font-semibold text-ink mb-1.5">
+          Child&apos;s age <span className="text-accent-500">*</span>
+        </label>
+        <div className="relative">
+        <select
+          name="age"
+          required
+          defaultValue={savedHero?.age ?? undefined}
+          className="w-full border border-ink/10 rounded-2xl px-4 py-3 pr-10 text-sm bg-cream focus:outline-none focus:ring-2 focus:ring-brand-400 appearance-none"
+        >
+          {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((a) => (
+            <option key={a} value={a}>{a} year{a !== 1 ? "s" : ""} old</option>
+          ))}
+        </select>
+        <svg className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-ink/30" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" /></svg>
+        </div>
+        <p className="text-xs text-ink/35 mt-1.5">Used to match your child&apos;s size and proportions in the illustrations.</p>
+      </div>
+
+      {/* Character source: last, because a photo is the biggest thing we ask for */}
       <div>
         <label className="block text-sm font-semibold text-ink mb-2">
           Your child&apos;s character <span className="text-accent-500">*</span>
@@ -324,11 +418,30 @@ export function OrderForm({ story, defaultCharacters }: { story: StoryRow; defau
           </div>
         ) : (
           <>
+            <label className={`mb-3 flex items-start gap-3 cursor-pointer rounded-2xl ${consentMissing ? "bg-red-50 p-3 ring-1 ring-red-300" : ""}`}>
+              <input
+                ref={consentRef}
+                type="checkbox"
+                name="consent"
+                required
+                checked={consent}
+                onChange={(e) => { setConsent(e.target.checked); setConsentMissing(false); }}
+                aria-describedby={consentMissing ? "consent-missing" : undefined}
+                className="mt-0.5 accent-brand-500 w-4 h-4 shrink-0"
+              />
+              <span className={`text-xs leading-relaxed ${consentMissing ? "text-red-700" : "text-ink/60"}`}>
+                {consentMissing && <strong id="consent-missing" role="alert" className="block">Please tick this box first.</strong>}
+                I am this child&apos;s parent or legal guardian, or I have permission from their parent or legal
+                guardian to upload this photo, and I consent to it being used to generate a personalized
+                illustration, including processing by our AI providers, as described in our{" "}
+                <a href="/privacy" target="_blank" className="text-brand-600 underline">Privacy Policy</a>.
+              </span>
+            </label>
             {/* Photo upload — always visible when no cartoon generated yet */}
             {cartoonHistory.length === 0 && !isCartoonizing && (
               <>
                 <div
-                  onClick={() => fileRef.current?.click()}
+                  onClick={choosePhoto}
                   className="border-2 border-dashed border-ink/10 rounded-2xl p-6 text-center cursor-pointer hover:border-brand-400 bg-cream transition-colors"
                 >
                   {preview ? (
@@ -349,13 +462,13 @@ export function OrderForm({ story, defaultCharacters }: { story: StoryRow; defau
                   className="hidden"
                   onChange={handlePhoto}
                 />
-                {!preview && <PhotoTipsLink onChoosePhoto={() => fileRef.current?.click()} />}
+                {!preview && <PhotoTipsLink onChoosePhoto={choosePhoto} />}
                 {preview && (
                   <div className="flex items-center gap-3 mt-2">
                     <button
                       type="button"
                       onClick={clearPhoto}
-                      className="text-xs text-ink/30 hover:text-accent-500 transition-colors"
+                      className="text-xs text-ink/60 hover:text-accent-500 transition-colors"
                     >
                       Remove photo
                     </button>
@@ -369,18 +482,18 @@ export function OrderForm({ story, defaultCharacters }: { story: StoryRow; defau
               <div className="bg-cream rounded-2xl p-5 space-y-3">
                 <p className="text-sm font-semibold text-ink">
                   {isCartoonizing && cartoonHistory.length === 0
-                    ? "Creating your character…"
+                    ? `Turning ${heroName.trim() || "your child"} into a storybook hero…`
                     : isCartoonizing
                       ? "Generating another option…"
                       : cartoonHistory.length === 1
-                        ? "Here’s your character!"
+                        ? usingSavedHero ? `Welcome back! Star ${savedHero?.heroName} again?` : `Meet ${heroName.trim() || "your hero"}!`
                         : "Pick your favorite!"}
                 </p>
                 <div className="flex flex-wrap justify-center gap-3">
                   {cartoonHistory.map((c) => (
                     <label
                       key={c.characterId}
-                      className={`w-[calc((100%-1.5rem)/3)] cursor-pointer rounded-2xl border-2 overflow-hidden bg-white transition-all aspect-square ${
+                      className={`${cartoonHistory.length === 1 && !isCartoonizing ? "w-56 max-w-full" : "w-[calc((100%-1.5rem)/3)]"} cursor-pointer rounded-2xl border-2 overflow-hidden bg-white transition-all aspect-square ${
                         selectedCartoonId === c.characterId
                           ? "border-brand-500 ring-2 ring-brand-200"
                           : "border-ink/10 hover:border-ink/20"
@@ -413,7 +526,7 @@ export function OrderForm({ story, defaultCharacters }: { story: StoryRow; defau
                     </label>
                   ))}
                   {isCartoonizing && (
-                    <div className="w-[calc((100%-1.5rem)/3)] rounded-2xl border-2 border-brand-300 aspect-square relative overflow-hidden">
+                    <div className={`${cartoonHistory.length === 0 ? "w-56 max-w-full" : "w-[calc((100%-1.5rem)/3)]"} rounded-2xl border-2 border-brand-300 aspect-square relative overflow-hidden`}>
                       {preview ? (
                         <img
                           key={preview}
@@ -448,7 +561,7 @@ export function OrderForm({ story, defaultCharacters }: { story: StoryRow; defau
                 )}
                 {!isCartoonizing && (
                   <div className="flex items-center gap-3">
-                    {retriesLeft > 0 && (
+                    {retriesLeft > 0 && !usingSavedHero && (
                       <button
                         type="button"
                         onClick={handleCartoonize}
@@ -460,10 +573,19 @@ export function OrderForm({ story, defaultCharacters }: { story: StoryRow; defau
                     <button
                       type="button"
                       onClick={() => { clearPhoto(); setRetriesLeft(3); }}
-                      className="text-xs text-ink/30 hover:text-accent-500 transition-colors"
+                      className="text-xs text-ink/60 hover:text-accent-500 transition-colors"
                     >
                       Use a different photo
                     </button>
+                    {usingSavedHero && (
+                      <button
+                        type="button"
+                        onClick={() => { clearPhoto(); setHeroName(""); void forgetSavedHero(); }}
+                        className="text-xs text-ink/60 hover:text-accent-500 transition-colors"
+                      >
+                        Forget this character
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
@@ -498,70 +620,6 @@ export function OrderForm({ story, defaultCharacters }: { story: StoryRow; defau
         )}
       </div>
 
-      {/* Name */}
-      <div>
-        <label className="block text-sm font-semibold text-ink mb-1.5">
-          Child&apos;s name <span className="text-accent-500">*</span>
-        </label>
-        <input
-          name="hero_name"
-          required
-          placeholder="e.g. Emma"
-          className="w-full border border-ink/10 rounded-2xl px-4 py-3 text-sm bg-cream focus:outline-none focus:ring-2 focus:ring-brand-400 placeholder:text-ink/30"
-        />
-        <p className="text-xs text-ink/35 mt-1.5">Appears throughout the story.</p>
-      </div>
-
-      {/* Gender */}
-      <div>
-        <label className="block text-sm font-semibold text-ink mb-2">
-          Child&apos;s gender <span className="text-accent-500">*</span>
-        </label>
-        <div className="grid grid-cols-2 gap-3">
-          {[
-            { value: "boy", label: "Boy", emoji: "👦" },
-            { value: "girl", label: "Girl", emoji: "👧" },
-          ].map((g) => (
-            <label
-              key={g.value}
-              className="flex items-center justify-center gap-2 border border-ink/10 rounded-2xl px-4 py-3 cursor-pointer bg-cream has-[:checked]:border-brand-500 has-[:checked]:bg-brand-50 transition-colors"
-            >
-              <input
-                type="radio"
-                name="gender"
-                value={g.value}
-                checked={gender === g.value}
-                onChange={() => { setGender(g.value as "boy" | "girl"); setSelectedCharacterId(null); }}
-                required
-                className="sr-only"
-              />
-              <span>{g.emoji}</span>
-              <span className="text-sm font-medium">{g.label}</span>
-            </label>
-          ))}
-        </div>
-      </div>
-
-      {/* Age */}
-      <div>
-        <label className="block text-sm font-semibold text-ink mb-1.5">
-          Child&apos;s age <span className="text-accent-500">*</span>
-        </label>
-        <div className="relative">
-        <select
-          name="age"
-          required
-          className="w-full border border-ink/10 rounded-2xl px-4 py-3 pr-10 text-sm bg-cream focus:outline-none focus:ring-2 focus:ring-brand-400 appearance-none"
-        >
-          {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((a) => (
-            <option key={a} value={a}>{a} year{a !== 1 ? "s" : ""} old</option>
-          ))}
-        </select>
-        <svg className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-ink/30" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" /></svg>
-        </div>
-        <p className="text-xs text-ink/35 mt-1.5">Used to match your child&apos;s size and proportions in the illustrations.</p>
-      </div>
-
       {/* Language */}
       {story.languages.length > 1 && (
         <div>
@@ -582,30 +640,12 @@ export function OrderForm({ story, defaultCharacters }: { story: StoryRow; defau
         <input type="hidden" name="language" value={story.languages[0]} />
       )}
 
-      {/* Consent */}
-      {!useDefaultCharacter && (
-        <label className="flex items-start gap-3 cursor-pointer">
-          <input
-            type="checkbox"
-            name="consent"
-            required={!useDefaultCharacter}
-            className="mt-0.5 accent-brand-500 w-4 h-4 shrink-0"
-          />
-          <span className="text-xs text-ink/50 leading-relaxed">
-            I am this child&apos;s parent or legal guardian, or I have permission from their parent or legal
-            guardian to upload this photo, and I consent to it being used to generate a personalized
-            illustration, including processing by our AI providers, as described in our{" "}
-            <a href="/privacy" target="_blank" className="text-brand-500 underline">Privacy Policy</a>.
-          </span>
-        </label>
-      )}
-
       <button
         type="submit"
         disabled={loading || !canSubmit}
         className="w-full bg-brand-500 hover:bg-brand-600 disabled:opacity-40 text-white font-bold py-4 rounded-2xl text-base transition-all hover:scale-[1.02] shadow-warm"
       >
-        {loading ? "Creating your preview…" : "Try Now for Free →"}
+        {loading ? "Creating your preview…" : canSubmit ? "Looks great, show me the pages →" : "Choose a character to continue"}
       </button>
 
       <p className="text-xs text-center text-ink/35">

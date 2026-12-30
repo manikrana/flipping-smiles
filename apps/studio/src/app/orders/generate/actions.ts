@@ -1,6 +1,6 @@
 "use server";
 
-import { confirmSceneStretch, heroShadowInstruction, PRESERVE_SCENE_GEOMETRY, SCENE_STRETCH_CHECK, cleanPageOutfit, finishedPictureKey, pageOutfitCoversHair, pageOutfitInstruction, pageOutfitJudgePrompt, pageOutfitPreserveException, PAGE_OUTFIT_REFERENCE_NOTE, spreadAspectRatioIssue, sourcePhotoHairPrompt, type SourcePhotoBun } from "@kitabee/core";
+import { confirmSceneStretch, heroShadowInstruction, PRESERVE_SCENE_GEOMETRY, SCENE_STRETCH_CHECK, cleanPageOutfit, finishedPictureKey, pageOutfitCoversHair, pageOutfitInstruction, pageOutfitJudgePrompt, pageOutfitPreserveException, PAGE_OUTFIT_REFERENCE_NOTE, spreadAspectRatioIssue, sourcePhotoHairPrompt, type SourcePhotoBun, pageTestName } from "@kitabee/core";
 
 import { createServerClient } from "@/lib/supabase/server";
 import { signAsset, signAssets, resolveStoragePath } from "@/lib/supabase/assets";
@@ -2068,7 +2068,7 @@ export async function testPageWithAvatar(input: {
 
   const [{ data: page }, { data: character }, { data: variant }] = await Promise.all([
     supabase.from("story_pages").select("id, story_id, image_url, scene_prompt, default_character_description").eq("id", input.pageId).single(),
-    supabase.from("characters").select("id, cartoon_image_url, sheet_url, head_sheet_url, photo_bun_visible").eq("id", input.characterId).single(),
+    supabase.from("characters").select("id, cartoon_image_url, sheet_url, head_sheet_url, photo_bun_visible, is_default").eq("id", input.characterId).single(),
     supabase.from("story_page_age_variants").select("image_url").eq("page_id", input.pageId).eq("age_band", wantedBand).maybeSingle(),
   ]);
   if (!page?.image_url) throw new Error("Generate this page's scene first.");
@@ -2118,7 +2118,7 @@ export async function testPageWithAvatar(input: {
   await log("page_test_fillin");
 
   const webp = await sharp(image).webp({ quality: 92 }).toBuffer();
-  const path = await uploadBufferToStorage(supabase, webp, `page-tests/${page.id}/${Date.now()}.webp`);
+  const path = await uploadBufferToStorage(supabase, webp, `page-tests/${page.id}/${pageTestName(Date.now(), heroGender, character.is_default)}`);
 
   // The picture is already paid for and saved, so a failed check never loses it.
   const check = async (run: Promise<{ isMatch: boolean; reason: string }>) => {

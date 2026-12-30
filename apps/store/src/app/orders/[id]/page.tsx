@@ -67,6 +67,9 @@ export default async function OrderConfirmationPage({ params }: { params: Promis
     ? previewQuery : previewQuery.eq("generation_status", "done"));
   if (previewError) throw previewError;
 
+  const { count: totalPages } = await supabase
+    .from("story_pages").select("id", { count: "exact", head: true }).eq("story_id", story.id);
+
   const previewPages = orderPages ?? [];
   const pageNumbers = previewPages.map((p) => p.page_number);
   const { data: storyPages } = pageNumbers.length > 0
@@ -172,6 +175,7 @@ export default async function OrderConfirmationPage({ params }: { params: Promis
           orderId={id}
           existingPages={existingPages}
           canGenerate={canGenerate}
+          totalPages={totalPages ?? 0}
           priceUsd={story.price_usd}
           heroName={order.hero_name}
           bookSlug={story.slug}

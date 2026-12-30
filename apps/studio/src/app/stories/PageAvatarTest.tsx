@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import { drawsSmallChild, extraAgeBandsFor, mainPictureAges } from "@kitabee/core";
 import { AGE_BANDS } from "./ageBandLabels";
 import { testPageWithAvatar, type PageTestResult } from "../orders/generate/actions";
-import { listPageTests, listTestAvatars, type TestAvatar } from "./page_test/actions";
+import { PageSamplePicker } from "./PageSamplePicker";
+import { listPageTests, listTestAvatars, type PageTest, type TestAvatar } from "./page_test/actions";
 import type { StoryRow } from "@/lib/supabase/types";
 
 type Band = (typeof AGE_BANDS)[number];
@@ -28,7 +29,7 @@ export function PageAvatarTest({ pageId, story, sceneReady, ageVariants, beforeT
   const [band, setBand] = useState<Band>((story.age_max ?? 8) <= 5 && !drawsSmallChild(story) ? "1-4" : "5-8");
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState<PageTestResult | null>(null);
-  const [past, setPast] = useState<{ url: string; createdAt: number }[]>([]);
+  const [past, setPast] = useState<PageTest[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -59,7 +60,7 @@ export function PageAvatarTest({ pageId, story, sceneReady, ageVariants, beforeT
       if (!(await beforeTest())) return;
       const next = await testPageWithAvatar({ pageId, characterId: avatar.id, gender, ageBand: band });
       setResult(next);
-      setPast((prev) => [{ url: next.url, createdAt: Date.now() }, ...prev].slice(0, 6));
+      setPast(await listPageTests(pageId).catch(() => past));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -180,6 +181,8 @@ export function PageAvatarTest({ pageId, story, sceneReady, ageVariants, beforeT
           </div>
         </div>
       )}
+
+      <PageSamplePicker storyId={story.id} pageId={pageId} tests={past} fallbackGender={gender} />
     </section>
   );
 }

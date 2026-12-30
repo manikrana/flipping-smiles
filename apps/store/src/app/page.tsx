@@ -304,7 +304,7 @@ export default async function HomePage() {
                 <h2 className="font-display text-4xl font-bold text-ink mb-2">
                   Choose your adventure
                 </h2>
-                <p className="text-ink/50">Tap a book to start your child&apos;s free preview.</p>
+                <p className="text-ink/50">Tap a book to look inside.</p>
               </div>
               <Link href="/books" className="text-sm font-semibold text-brand-600 hover:text-brand-700 transition-colors shrink-0">
                 See all books →

@@ -42,7 +42,7 @@ export default async function BooksPage() {
               Choose your child&apos;s story
             </h1>
             <p className="text-ink/50 text-lg max-w-xl mx-auto">
-              Every book is personalized with your child&apos;s face, name, and pronouns. Tap a book to start a free preview.
+              Every book is personalized with your child&apos;s face, name, and pronouns. Tap a book to look inside.
             </p>
           </AnimatedSection>
         </div>

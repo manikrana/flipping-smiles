@@ -13,7 +13,7 @@ export function BookCard({ story, companyName }: { story: StoryRow; companyName:
   const layout = { ...DEFAULT_COVER_LAYOUT, ...(story.cover_layout ?? {}) };
   return (
     <Link
-      href={`/books/${story.slug}/create`}
+      href={`/books/${story.slug}`}
       className="group block glass rounded-3xl overflow-hidden transition-transform duration-150 ease-out active:scale-[0.98] hover:-translate-y-1"
     >
       <div className="relative aspect-square bg-brand-100 overflow-hidden" style={{ containerType: "size" }}>
@@ -63,7 +63,7 @@ export function BookCard({ story, companyName }: { story: StoryRow; companyName:
             <ShippingNote />
           </span>
           <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-600 group-hover:text-brand-700 transition-colors">
-            Try Now for Free
+            Look inside
             <span aria-hidden="true">→</span>
           </span>
         </div>
