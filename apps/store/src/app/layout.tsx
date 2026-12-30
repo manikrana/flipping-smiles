@@ -5,6 +5,8 @@ import "./holiday.css";
 import "./store-theme.css";
 import { storeTheme, storeThemeStyle } from "@/lib/storeTheme";
 import { SiteSnowfall } from "@/components/holiday/SiteSnowfall";
+import { SavedCharacterProvider } from "@/components/SavedCharacterProvider";
+import { getSavedHero } from "@/lib/savedHero";
 import { Nav } from "@/components/Nav";
 import { ShippingNotice, noticeActive } from "@/components/ShippingNotice";
 import { Footer } from "@/components/Footer";
@@ -74,7 +76,7 @@ async function getCartSummary(): Promise<{ count: number; total: number }> {
 }
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const { count: cartCount, total: cartTotal } = await getCartSummary();
+  const [{ count: cartCount, total: cartTotal }, savedHero] = await Promise.all([getCartSummary(), getSavedHero()]);
   const showNotice = noticeActive();
   const themeStyle = storeThemeStyle(storeTheme);
   const festive = Boolean(storeTheme.christmas);
@@ -95,8 +97,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <PageViewTracker />
         {festive && <SiteSnowfall />}
         {showNotice && <ShippingNotice />}
-        <Nav cartCount={cartCount} cartTotal={cartTotal} festive={festive} logo={storeTheme.logos?.header} />
-        <main>{children}</main>
+        <SavedCharacterProvider initial={savedHero}>
+          <Nav cartCount={cartCount} cartTotal={cartTotal} festive={festive} logo={storeTheme.logos?.header} />
+          <main>{children}</main>
+        </SavedCharacterProvider>
         <Footer logo={storeTheme.logos?.footer} />
       </body>
     </html>

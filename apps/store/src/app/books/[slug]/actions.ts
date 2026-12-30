@@ -11,7 +11,7 @@ import { trackServer } from "@/lib/track-server";
 import { cartoonizeRatelimit, CARTOONIZE_MAX_ATTEMPTS } from "@/lib/ratelimit";
 import { headers } from "next/headers";
 import { getOrCreateCartId } from "@/lib/cart";
-import { canUseCharacter, characterSelectionProof, forgetHero, rememberHero } from "@/lib/savedHero";
+import { canUseCharacter, characterSelectionProof } from "@/lib/savedHero";
 
 // Shown to the customer when Google's safety filter keeps refusing the photo.
 // Returned (not thrown) because Next.js hides thrown server-action messages in
@@ -249,12 +249,6 @@ Generic Pixar face, anime features, beauty retouching, altered nose, altered hai
 
   if (!signed?.signedUrl) return { error: "We couldn’t load the character. Please try again." };
 
-  await rememberHero({
-    characterId: character.id,
-    heroName,
-    gender: formData.get("gender") === "girl" ? "girl" : "boy",
-    age: null,
-  });
   return { cartoonUrl: signed.signedUrl, characterId: character.id, selectionProof: characterSelectionProof(character.id) };
 }
 
@@ -336,11 +330,5 @@ export async function placeOrder(formData: FormData) {
 
   if (orderError) throw new Error(orderError.message);
 
-  if (!useDefaultCharacter) await rememberHero({ characterId, heroName: heroName.trim().slice(0, 60), gender, age });
-
   redirect(`/orders/${order.id}`);
-}
-
-export async function forgetSavedHero(): Promise<void> {
-  await forgetHero();
 }

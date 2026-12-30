@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { SavedCharacterMenu } from "./SavedCharacterMenu";
 import { ShippingNote } from "./ShippingNote";
 import { StringLights } from "./holiday/StringLights";
 import { SantaHat } from "./holiday/Decorations";
@@ -39,7 +40,7 @@ export function Nav({ cartCount = 0, cartTotal = 0, festive = false, logo }: Nav
           scrolled ? "shadow-[0_16px_40px_-18px_rgba(201,138,46,0.4)]" : ""
         }`}
       >
-        <div className="px-6 h-14 flex items-center justify-between">
+        <div className="px-3 sm:px-6 h-14 flex items-center justify-between">
           {/* Logo */}
           <Link href="/" className="relative flex items-center shrink-0">
             <Image
@@ -48,13 +49,13 @@ export function Nav({ cartCount = 0, cartTotal = 0, festive = false, logo }: Nav
               width={logo ? 246 : 1970}
               height={logo ? 174 : 592}
               priority
-              className="h-[50px] w-auto"
+              className="h-9 w-auto sm:h-[50px]"
             />
             {festive && !logo && <SantaHat />}
           </Link>
 
           {/* Desktop nav */}
-          <nav className="hidden md:flex items-center gap-8">
+          <nav className="hidden lg:flex items-center gap-8">
             {links.map((l) => (
               <Link
                 key={l.href}
@@ -66,8 +67,10 @@ export function Nav({ cartCount = 0, cartTotal = 0, festive = false, logo }: Nav
             ))}
           </nav>
 
+          <SavedCharacterMenu className="ml-auto lg:ml-0 lg:relative" />
+
           {/* Desktop CTA */}
-          <div className="hidden md:flex items-center gap-3">
+          <div className="hidden lg:flex items-center gap-3">
             {cartCount > 0 && (
               <Link
                 href="/cart"
@@ -88,7 +91,7 @@ export function Nav({ cartCount = 0, cartTotal = 0, festive = false, logo }: Nav
 
           {/* Mobile menu toggle */}
           <button
-            className="md:hidden p-2 text-ink/60 hover:text-ink"
+            className="lg:hidden p-2 text-ink/60 hover:text-ink"
             onClick={() => setMenuOpen((o) => !o)}
             aria-label="Menu"
           >
@@ -106,7 +109,7 @@ export function Nav({ cartCount = 0, cartTotal = 0, festive = false, logo }: Nav
 
         {/* Mobile menu */}
         {menuOpen && (
-          <div className="md:hidden border-t border-white/40 px-6 py-4 space-y-3">
+          <div className="lg:hidden border-t border-white/40 px-6 py-4 space-y-3">
             {links.map((l) => (
               <Link
                 key={l.href}

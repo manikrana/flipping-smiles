@@ -1,10 +1,11 @@
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { createServerClient } from "@/lib/supabase/server";
 import { signAssets } from "@/lib/supabase/assets";
 
-const COOKIE = "flippingsmiles_cast";
-const LEGACY_COOKIE = "flippingsmiles_hero";
+const COOKIE = "flippingsmiles_saved_character";
+const LEGACY_COOKIES = ["flippingsmiles_hero", "flippingsmiles_cast"];
 const MAX_AGE = 60 * 60 * 24 * 30;
 const OPTIONS = {
   httpOnly: true,
@@ -21,8 +22,9 @@ type HeroAnswers = {
   age: number | null;
 };
 type CastMember = HeroAnswers & { id: string; role: "child" | "parent" };
-type SavedCast = { primaryId: string; members: CastMember[] };
-export type SavedHero = HeroAnswers & { cartoonUrl: string };
+type SavedCast = { primaryId: string; revision: string; members: CastMember[] };
+export type SavedCharacterProfile = HeroAnswers & { revision: string };
+export type SavedHero = SavedCharacterProfile & { cartoonUrl: string | null };
 
 type Purpose = "cast" | "character-selection";
 
@@ -65,36 +67,66 @@ export function characterSelectionProof(characterId: string): string {
   return seal("character-selection", characterId);
 }
 
+export function hasCharacterProof(characterId: string, proof?: string | null): boolean {
+  return open<string>("character-selection", proof) === characterId;
+}
+
 export async function canUseCharacter(characterId: string, proof?: string | null): Promise<boolean> {
-  return open<string>("character-selection", proof) === characterId
+  return hasCharacterProof(characterId, proof)
     || primaryMember(await readCast())?.characterId === characterId;
 }
 
-/** Stores an illustration reference and the answers for the current child. */
-export async function rememberHero(hero: HeroAnswers): Promise<void> {
-  const store = await cookies();
+type Change =
+  | { action: "remember" | "replace"; hero: HeroAnswers; revision: string | null }
+  | { action: "rename"; name: string; revision: string }
+  | { action: "forget"; revision: string };
+
+export const SAVED_CHARACTER_CHANGED = "The saved character changed. Open the menu again and review the current character.";
+
+export async function changeSavedHero(change: Change): Promise<{ profile: SavedCharacterProfile | null } | null> {
   const cast = await readCast();
-  const id = cast?.primaryId ?? randomUUID();
-  const member: CastMember = { ...hero, id, role: "child" };
-  const members = (cast?.members ?? []).filter((previous) => previous.id !== id);
-  store.set(COOKIE, seal("cast", { primaryId: id, members: [...members, member] }), OPTIONS);
-  if (store.has(LEGACY_COOKIE)) store.delete(LEGACY_COOKIE);
-}
+  const current = primaryMember(cast);
+  if ((cast?.revision ?? null) !== change.revision) return null;
+  if (change.action === "remember" ? current : !current) return null;
 
-export async function forgetHero(): Promise<void> {
   const store = await cookies();
-  store.delete(COOKIE);
-  if (store.has(LEGACY_COOKIE)) store.delete(LEGACY_COOKIE);
+  let profile: SavedCharacterProfile | null = null;
+  if (change.action === "forget") {
+    store.delete(COOKIE);
+  } else {
+    const id = current?.id ?? randomUUID();
+    const hero = change.action === "rename" && current ? { ...current, heroName: change.name } :
+      ("hero" in change ? change.hero : null);
+    if (!hero) return null;
+    const members = (cast?.members ?? []).filter((member) => member.id !== id);
+    members.push({ ...hero, id, role: "child" });
+    const revision = randomUUID();
+    const { characterId, heroName, gender, age } = hero;
+    profile = { characterId, heroName, gender, age, revision };
+    store.set(COOKIE, seal("cast", { primaryId: id, revision, members }), OPTIONS);
+  }
+  for (const name of LEGACY_COOKIES) {
+    if (store.has(name)) store.delete(name);
+  }
+  return { profile };
 }
 
-export async function getSavedHero(): Promise<SavedHero | null> {
-  const hero = primaryMember(await readCast());
-  if (!hero) return null;
-  const supabase = createServerClient();
-  const { data } = await supabase.from("characters").select("cartoon_image_url")
-    .eq("id", hero.characterId).eq("generation_status", "done").eq("is_default", false).maybeSingle();
-  if (!data?.cartoon_image_url) return null;
-  const cartoonUrl = (await signAssets(supabase, [data.cartoon_image_url]))[data.cartoon_image_url];
-  if (!cartoonUrl) return null;
-  return { characterId: hero.characterId, heroName: hero.heroName, gender: hero.gender, age: hero.age, cartoonUrl };
-}
+export const getSavedHero = cache(async (): Promise<SavedHero | null> => {
+  const cast = await readCast();
+  const hero = primaryMember(cast);
+  if (!cast || !hero) return null;
+  const profile = {
+    characterId: hero.characterId, heroName: hero.heroName, gender: hero.gender,
+    age: hero.age, revision: cast.revision,
+  };
+  try {
+    const supabase = createServerClient();
+    const { data } = await supabase.from("characters").select("cartoon_image_url")
+      .eq("id", hero.characterId).eq("generation_status", "done").eq("is_default", false).maybeSingle();
+    const path = data?.cartoon_image_url;
+    const cartoonUrl = path ? (await signAssets(supabase, [path]))[path] ?? null : null;
+    return { ...profile, cartoonUrl };
+  } catch {
+    return { ...profile, cartoonUrl: null };
+  }
+});
