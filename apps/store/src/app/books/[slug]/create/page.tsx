@@ -6,7 +6,7 @@ import Link from "next/link";
 import { OrderForm } from "../OrderForm";
 import { WizardProgress } from "@/components/WizardProgress";
 import { TrackedImage } from "@/components/TrackedImage";
-import { FrontCoverOverlay } from "@/components/FrontCoverOverlay";
+import { HeroCoverOverlay, HeroNameProvider, HeroText } from "@/components/HeroName";
 import { FRONT_COVER_IMAGE_CLASSES } from "@/lib/coverCrop";
 import { DEFAULT_COVER_LAYOUT } from "@/lib/supabase/types";
 import { sampleHeroName, fillHeroName } from "@/lib/heroNames";
@@ -52,6 +52,7 @@ export default async function CreatePage({ params }: { params: Promise<{ slug: s
   }
 
   return (
+    <HeroNameProvider initialName={savedHero?.heroName} initialGender={savedHero?.gender}>
     <div className="relative pt-20 min-h-screen bg-gradient-to-b from-brand-100 via-accent-100 to-cream">
       {/* overflow-hidden isolated to this layer only -- it breaks position:sticky on ancestors */}
       <div className="absolute inset-0 overflow-hidden pointer-events-none">
@@ -83,9 +84,10 @@ export default async function CreatePage({ params }: { params: Promise<{ slug: s
                   className={`w-full h-full ${FRONT_COVER_IMAGE_CLASSES}`}
                 />
                 {/* "boy" matches cover_image_url above -- keep them in sync if a girl cover ever renders here */}
-                <FrontCoverOverlay
-                  title={fillHeroName(story.title, sampleHeroName(story))}
-                  subtitle={fillHeroName(layout.subtitle, sampleHeroName(story))}
+                <HeroCoverOverlay
+                  sampleName={sampleHeroName(story)}
+                  title={story.title}
+                  subtitle={layout.subtitle}
                   companyName={companyName}
                   titlePosition={layout.titlePosition}
                   titleColor={layout.titleColor}
@@ -102,7 +104,7 @@ export default async function CreatePage({ params }: { params: Promise<{ slug: s
           </div>
           <div>
             <p className="text-xs text-ink/40 font-medium">Personalizing</p>
-            <h1 className="font-display text-lg font-semibold text-ink leading-tight">{fillHeroName(story.title, sampleHeroName(story))}</h1>
+            <h1 className="font-display text-lg font-semibold text-ink leading-tight"><HeroText template={story.title} sampleName={sampleHeroName(story)} /></h1>
           </div>
         </div>
 
@@ -111,5 +113,6 @@ export default async function CreatePage({ params }: { params: Promise<{ slug: s
         </div>
       </div>
     </div>
+    </HeroNameProvider>
   );
 }

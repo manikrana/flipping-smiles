@@ -6,7 +6,8 @@ import { RichText } from "./RichText";
 import { ShippingNote } from "./ShippingNote";
 import { TrackedLink } from "./TrackedLink";
 import { track } from "@/lib/track";
-import { BOOK_CTA, BOOK_CTA_LAST_PAGE, BOOK_CTA_NOTE } from "@/lib/bookCta";
+import { bookCta, bookCtaLastPage, BOOK_CTA_NOTE } from "@/lib/bookCta";
+import { HeroNameBox, useHeroName, useHeroText } from "./HeroName";
 import type { BookSample } from "@/lib/bookSamples";
 import type { LayoutType, TextPanelBg, TextStyle } from "@/lib/supabase/types";
 
@@ -14,7 +15,9 @@ interface Props {
   cover: React.ReactNode;
   samples: BookSample[];
   storyId: string;
+  /** Unfilled title, and the name it shows until a parent types one. */
   title: string;
+  sampleName: string;
   priceUsd: number;
   /** Story pages in the whole book, for "10 more scenes to go". */
   totalPages: number;
@@ -69,11 +72,12 @@ export function BookGallery(props: Props) {
 }
 
 function Spread({ sample, storyId, layoutType, textStyle, textPanelBg }: Pick<Props, "storyId" | "layoutType" | "textStyle" | "textPanelBg"> & { sample: BookSample }) {
+  const fill = useHeroText(sample.heroName, sample.gender);
   return (
     <BookSpread
       image={{ context: "book_sample", storyId, alt: `A page from the book with ${sample.heroName} as the hero` }}
       imageUrl={sample.imageUrl}
-      text={sample.text}
+      text={fill(sample.text)}
       textBgUrl={sample.textBgUrl}
       verticalAlign={sample.verticalAlign}
       textStyle={textStyle}
@@ -91,17 +95,22 @@ function Reader({ page, onPage, onClose, wide, ...book }: Props & {
   onPage: (page: number) => void;
   onClose: () => void;
 }) {
-  const { samples, storyId, title, priceUsd, totalPages, createHref, textStyle } = book;
+  const { samples, storyId, sampleName, priceUsd, totalPages, createHref, textStyle } = book;
   const dialog = useRef<HTMLDialogElement>(null);
   const touchX = useRef<number | null>(null);
   const seen = useRef(new Set<number>());
   const sample = samples[page];
+  const { name } = useHeroName();
+  const title = useHeroText(sampleName)(book.title);
+  const fill = useHeroText(sample.heroName, sample.gender);
   const last = page === samples.length - 1;
   const pagesLeft = totalPages - samples.length;
   // The bar opens on the price, then turns the reader's thoughts to their own
   // child. The price stays in view on every page.
   const message = last && pagesLeft > 0
-    ? `${pagesLeft} more ${wide ? "scene" : "page"}${pagesLeft === 1 ? "" : "s"} to go. Who\u2019s the star?`
+    ? `${pagesLeft} more ${wide ? "scene" : "page"}${pagesLeft === 1 ? "" : "s"} to go${name ? `, all starring ${name}.` : ". Who\u2019s the star?"}`
+    // The words are about their child by now, but the pictures aren't yet.
+    : name ? `Add a photo to see ${name} in the pictures.`
     : page > 0 || last ? `This is ${sample.heroName}\u2019s story. Yours stars your child.` : null;
 
   // A native modal dialog keeps keyboard focus inside and closes on Escape.
@@ -131,7 +140,7 @@ function Reader({ page, onPage, onClose, wide, ...book }: Props & {
       ref={dialog}
       aria-label={`Look inside ${title}`}
       onClose={onClose}
-      onKeyDown={(e) => { if (e.key === "ArrowLeft") turn(-1); if (e.key === "ArrowRight") turn(1); }}
+      onKeyDown={(e) => { if (e.target instanceof HTMLInputElement) return; if (e.key === "ArrowLeft") turn(-1); if (e.key === "ArrowRight") turn(1); }}
       className="m-0 h-[100dvh] max-h-none w-screen max-w-none bg-cream p-0 text-ink"
     >
       <div className="flex h-full flex-col">
@@ -140,9 +149,11 @@ function Reader({ page, onPage, onClose, wide, ...book }: Props & {
             <p className="text-xs font-semibold text-brand-600 [@media(max-height:500px)]:hidden">Sample pages</p>
             <h2 className="truncate font-display text-lg font-bold sm:text-2xl [@media(max-height:500px)]:text-base">{title}</h2>
           </div>
+          <div className="ml-auto hidden w-80 shrink-0 sm:block"><HeroNameBox storyId={storyId} placement="reader" compact /></div>
           <button type="button" onClick={onClose} aria-label="Close"
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-ink/10 text-lg hover:bg-ink/20">✕</button>
         </header>
+        <div className="shrink-0 border-b border-ink/10 px-4 py-2.5 sm:hidden"><HeroNameBox storyId={storyId} placement="reader_phone" compact /></div>
 
         <div
           className="min-h-0 flex-1 px-3 py-3 sm:px-8 sm:py-6 [@media(max-height:500px)]:py-2"
@@ -163,7 +174,7 @@ function Reader({ page, onPage, onClose, wide, ...book }: Props & {
               <Spread key={sample.pageId} sample={sample} {...book} />
             </div>
             <p className="hidden min-h-0 overflow-y-auto whitespace-pre-line px-3 text-center text-lg leading-snug max-sm:portrait:block" style={{ fontFamily: textStyle.fontFamily }}>
-              <RichText text={sample.text} fontFamily={textStyle.fontFamily} />
+              <RichText text={fill(sample.text)} fontFamily={textStyle.fontFamily} />
             </p>
           </div>
         </div>
@@ -191,7 +202,7 @@ function Reader({ page, onPage, onClose, wide, ...book }: Props & {
               placement={last ? "reader_last_page" : "reader"}
               className="w-full rounded-2xl bg-brand-500 px-5 py-3.5 text-center text-sm font-bold text-white transition-colors hover:bg-brand-600 sm:w-auto sm:min-w-72 sm:px-8 sm:text-base [@media(max-height:500px)]:py-2.5"
             >
-              {last ? BOOK_CTA_LAST_PAGE : BOOK_CTA}
+              {last ? bookCtaLastPage(name) : bookCta(name)}
             </TrackedLink>
             <p className="text-xs text-ink/80 sm:text-sm">{BOOK_CTA_NOTE}</p>
           </div>

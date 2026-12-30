@@ -2,11 +2,14 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { BOOK_SAMPLES_FOLDER, MAX_BOOK_SAMPLES, parseBookSampleMark, parseBookSampleName } from "@kitabee/core";
 import { resolveStoragePath, signAssets } from "@/lib/supabase/assets";
 import { sampleHeroName } from "@/lib/heroNames";
-import { personalizeText } from "@/lib/personalize";
 import type { VerticalAlign } from "@/components/BookSpread";
 
 export type BookSample = {
-  pageId: string; imageUrl: string; text: string; heroName: string;
+  pageId: string; imageUrl: string;
+  /** Unfilled: still has {{hero_name}} and the pronoun tokens. */
+  text: string;
+  /** The child in the picture, named until a parent types their own. */
+  heroName: string; gender: "boy" | "girl";
   textBgUrl: string | null; verticalAlign: VerticalAlign;
 };
 type Story = { id: string; sample_hero_name?: string | null };
@@ -68,7 +71,8 @@ async function toSamples(
       pageId: page.id,
       imageUrl: signed[path],
       heroName,
-      text: personalizeText(page.text ?? "", heroName, gender),
+      gender,
+      text: page.text ?? "",
       textBgUrl: background ? signed[background] || null : null,
       verticalAlign: page.vertical_align ?? "bottom",
     }];

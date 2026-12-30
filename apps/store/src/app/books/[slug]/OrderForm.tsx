@@ -4,6 +4,7 @@ import { useRef, useState, useEffect, useCallback } from "react";
 import { placeOrder, cartoonize, forgetSavedHero } from "./actions";
 import type { StoryRow } from "@/lib/supabase/types";
 import type { SavedHero } from "@/lib/savedHero";
+import { useHeroName } from "@/components/HeroName";
 import { track } from "@/lib/track";
 import { TrackedImage } from "@/components/TrackedImage";
 import { PhotoCropModal } from "./PhotoCropModal";
@@ -70,7 +71,9 @@ export function OrderForm({ story, defaultCharacters, savedHero }: {
   defaultCharacters: DefaultCharacter[];
   savedHero: SavedHero | null;
 }) {
-  const [heroName, setHeroName] = useState(savedHero?.heroName ?? "");
+  // Shared with the book page, so a name typed there is already filled in.
+  const { typed: heroName, name: tidyName, gender: chosenGender, ready: nameReady, setName: setHeroName, setGender } = useHeroName();
+  const gender = chosenGender ?? "boy";
   const [consent, setConsent] = useState(false);
   const [consentMissing, setConsentMissing] = useState(false);
   const consentRef = useRef<HTMLInputElement>(null);
@@ -78,7 +81,6 @@ export function OrderForm({ story, defaultCharacters, savedHero }: {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [useDefaultCharacter, setUseDefaultCharacter] = useState(false);
-  const [gender, setGender] = useState<"boy" | "girl">(savedHero?.gender ?? "boy");
   const [selectedCharacterId, setSelectedCharacterId] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const photoFileRef = useRef<File | null>(null);
@@ -100,6 +102,15 @@ export function OrderForm({ story, defaultCharacters, savedHero }: {
   const [expandedUrl, setExpandedUrl] = useState<string | null>(null);
   const progressRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const phraseRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  // A different name typed on the book page means a different child: don't
+  // offer them the saved character. Checked once, not on every keystroke.
+  useEffect(() => {
+    if (!nameReady || !savedHero || !tidyName || tidyName.toLowerCase() === savedHero.heroName.trim().toLowerCase()) return;
+    setCartoonHistory([]);
+    setSelectedCartoonId(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nameReady]);
 
   const canSubmit = useDefaultCharacter
     ? !!selectedCharacterId

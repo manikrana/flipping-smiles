@@ -7,9 +7,10 @@ import { BookGallery } from "@/components/BookGallery";
 import { StickyActionBar } from "@/components/StickyActionBar";
 import { TrackedLink } from "@/components/TrackedLink";
 import { loadBookSamples } from "@/lib/bookSamples";
-import { BOOK_CTA, BOOK_CTA_NOTE } from "@/lib/bookCta";
+import { BOOK_CTA_NOTE } from "@/lib/bookCta";
+import { BookCtaLabel } from "@/components/BookCtaLabel";
+import { HeroCoverOverlay, HeroNameBox, HeroNameProvider, HeroText } from "@/components/HeroName";
 import { TrackedImage } from "@/components/TrackedImage";
-import { FrontCoverOverlay } from "@/components/FrontCoverOverlay";
 import { ShippingNote } from "@/components/ShippingNote";
 import { FRONT_COVER_IMAGE_CLASSES } from "@/lib/coverCrop";
 import { DEFAULT_COVER_LAYOUT, DEFAULT_TEXT_PANEL_BG, DEFAULT_TEXT_STYLE } from "@/lib/supabase/types";
@@ -70,9 +71,10 @@ export default async function BookPage({ params }: { params: Promise<{ slug: str
         className={`w-full h-full ${FRONT_COVER_IMAGE_CLASSES}`}
       />
       {/* "boy" matches cover_image_url above -- keep them in sync if a girl cover ever renders here */}
-      <FrontCoverOverlay
-        title={title}
-        subtitle={fillHeroName(layout.subtitle, heroName)}
+      <HeroCoverOverlay
+        sampleName={heroName}
+        title={story.title}
+        subtitle={layout.subtitle}
         companyName={companyName}
         titlePosition={layout.titlePosition}
         titleColor={layout.titleColor}
@@ -88,7 +90,8 @@ export default async function BookPage({ params }: { params: Promise<{ slug: str
   );
 
   return (
-    // Bottom padding on phones keeps the footer clear of the pinned button.
+    <HeroNameProvider>
+    {/* Bottom padding on phones keeps the footer clear of the pinned button. */}
     <div className="relative pt-16 pb-24 lg:pb-0 min-h-screen bg-gradient-to-b from-brand-100 via-accent-100 to-cream overflow-hidden">
       <div className="absolute top-24 -right-32 w-[28rem] h-[28rem] rounded-full bg-brand-400/40 blur-3xl pointer-events-none" />
       <div className="absolute bottom-0 -left-32 w-96 h-96 rounded-full bg-accent-400/35 blur-3xl pointer-events-none" />
@@ -103,7 +106,8 @@ export default async function BookPage({ params }: { params: Promise<{ slug: str
               cover={cover}
               samples={samples}
               storyId={story.id}
-              title={title}
+              title={story.title}
+              sampleName={heroName}
               priceUsd={story.price_usd}
               totalPages={totalPages ?? 0}
               createHref={createHref}
@@ -117,7 +121,7 @@ export default async function BookPage({ params }: { params: Promise<{ slug: str
             <p className="mb-2 text-xs font-semibold text-brand-600 uppercase tracking-widest">
               Ages {story.age_min}–{story.age_max}
             </p>
-            <h1 className="font-display text-3xl lg:text-4xl font-bold text-ink mb-3 leading-tight">{title}</h1>
+            <h1 className="font-display text-3xl lg:text-4xl font-bold text-ink mb-3 leading-tight break-words"><HeroText template={story.title} sampleName={heroName} /></h1>
 
             {SHOW_REVIEWS && (
               <div className="flex items-center gap-3 mb-4">
@@ -126,9 +130,9 @@ export default async function BookPage({ params }: { params: Promise<{ slug: str
               </div>
             )}
 
-            <p className="text-ink/70 leading-relaxed mb-5">{fillHeroName(story.description ?? "", heroName)}</p>
+            <p className="text-ink/70 leading-relaxed mb-5"><HeroText template={story.description ?? ""} sampleName={heroName} /></p>
 
-            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 mb-6">
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 mb-5">
               <span className="inline-flex items-baseline gap-1.5">
                 <span className="text-2xl font-display font-bold text-ink">${story.price_usd}</span>
                 <ShippingNote />
@@ -136,20 +140,28 @@ export default async function BookPage({ params }: { params: Promise<{ slug: str
               <span className="text-sm text-ink/60">hardcover</span>
             </div>
 
-            <div className="glass rounded-3xl p-6 text-center">
-              {demoPhoto && demoCartoon && (
-                <div className="flex items-center justify-center gap-4 mb-4">
-                  <div className="w-20 h-20 rounded-2xl overflow-hidden border-4 border-white shadow-card rotate-[-3deg]">
-                    <TrackedImage context="book_page_demo_photo" src={demoPhoto} alt="A child's photo" className="w-full h-full object-cover" />
+            <div className="mb-5">
+              <HeroNameBox storyId={story.id} placement="page" />
+            </div>
+
+            <div className="glass rounded-3xl p-5 text-center">
+              <div className="mb-4 flex flex-col items-center gap-3 sm:flex-row sm:gap-5 sm:text-left">
+                {demoPhoto && demoCartoon && (
+                  <div className="flex shrink-0 items-center gap-2">
+                    <div className="w-16 h-16 rounded-xl overflow-hidden border-[3px] border-white shadow-card rotate-[-3deg]">
+                      <TrackedImage context="book_page_demo_photo" src={demoPhoto} alt="A child's photo" className="w-full h-full object-cover" />
+                    </div>
+                    <span className="text-xl text-brand-500" aria-hidden="true">→</span>
+                    <div className="w-16 h-16 rounded-xl overflow-hidden border-[3px] border-white shadow-card rotate-[2deg]">
+                      <TrackedImage context="book_page_demo_cartoon" src={demoCartoon} alt="The same child as a storybook character" className="w-full h-full object-cover" />
+                    </div>
                   </div>
-                  <span className="text-2xl text-brand-500" aria-hidden="true">→</span>
-                  <div className="w-20 h-20 rounded-2xl overflow-hidden border-4 border-white shadow-card rotate-[2deg]">
-                    <TrackedImage context="book_page_demo_cartoon" src={demoCartoon} alt="The same child as a storybook character" className="w-full h-full object-cover" />
-                  </div>
+                )}
+                <div>
+                  <h2 className="font-display font-semibold text-xl text-ink mb-0.5">Now picture your child in it</h2>
+                  <p className="text-sm text-ink/70">See up to three pages starring your child.</p>
                 </div>
-              )}
-              <h2 className="font-display font-semibold text-xl text-ink mb-1.5">Now picture your child in it</h2>
-              <p className="text-sm text-ink/60 mb-5">Add a photo and see up to three pages with your child as the hero.</p>
+              </div>
               <TrackedLink
                 id="book-cta"
                 href={createHref}
@@ -158,7 +170,7 @@ export default async function BookPage({ params }: { params: Promise<{ slug: str
                 placement="card"
                 className="inline-flex items-center justify-center w-full bg-brand-500 hover:bg-brand-600 text-white font-bold px-4 py-4 rounded-2xl text-base transition-all hover:scale-[1.02] shadow-warm"
               >
-                {BOOK_CTA}
+                <BookCtaLabel />
               </TrackedLink>
               <p className="text-sm font-medium text-ink/80 mt-3">{BOOK_CTA_NOTE}</p>
               <p className="text-xs text-ink/60 mt-1.5">
@@ -199,11 +211,12 @@ export default async function BookPage({ params }: { params: Promise<{ slug: str
             placement="sticky"
             className="flex-1 rounded-2xl bg-brand-500 px-3 py-3.5 text-center text-sm font-bold text-white"
           >
-            {BOOK_CTA}
+            <BookCtaLabel />
           </TrackedLink>
         </div>
         <p className="mt-1.5 text-center text-xs text-ink/70">{BOOK_CTA_NOTE}</p>
       </StickyActionBar>
     </div>
+    </HeroNameProvider>
   );
 }
