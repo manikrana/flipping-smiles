@@ -3,8 +3,14 @@ import { BOOK_SAMPLES_FOLDER, parseBookSampleName } from "@kitabee/core";
 import { resolveStoragePath, signAssets } from "@/lib/supabase/assets";
 import { sampleHeroName } from "@/lib/heroNames";
 import { personalizeText } from "@/lib/personalize";
+import type { VerticalAlign } from "@/components/BookSpread";
 
-export type BookSample = { pageId: string; imageUrl: string; text: string; heroName: string };
+export type BookSample = {
+  pageId: string; imageUrl: string; text: string; heroName: string;
+  textBgUrl: string | null; verticalAlign: VerticalAlign;
+};
+type PageRow = { id: string; text: string | null; text_bg_url: string | null; vertical_align: VerticalAlign | null };
+type Picked = { page: PageRow; path: string; gender: "boy" | "girl" };
 
 const MAX_SAMPLES = 4;
 
@@ -30,27 +36,41 @@ export async function loadBookSamples(
 
     const { data: pages } = await supabase
       .from("story_pages")
-      .select("id, page_number, text")
+      .select("id, text, text_bg_url, vertical_align")
       .eq("story_id", story.id)
       .in("id", picked.map((sample) => sample.pageId))
       .order("page_number", { ascending: true });
 
-    const shown = (pages ?? []).flatMap((page) => {
+    return await toSamples(supabase, story, ((pages ?? []) as PageRow[]).flatMap((page) => {
       const sample = picked.find((candidate) => candidate.pageId === page.id);
-      return sample ? [{ ...sample, text: page.text as string }] : [];
-    }).slice(0, MAX_SAMPLES);
-    const signed = await signAssets(supabase, shown.map((sample) => sample.path));
-
-    return shown.flatMap(({ pageId, gender, path, text }) => {
-      const heroName = sampleHeroName(story, gender);
-      return signed[path]
-        ? [{ pageId, imageUrl: signed[path], heroName, text: personalizeText(text ?? "", heroName, gender) }]
-        : [];
-    });
+      return sample ? [{ page, path: sample.path, gender: sample.gender }] : [];
+    }).slice(0, MAX_SAMPLES));
   } catch (error) {
     console.error("[book-samples]", (error as Error).message);
     return [];
   }
+}
+
+async function toSamples(
+  supabase: SupabaseClient,
+  story: { id: string; sample_hero_name?: string | null },
+  picked: Picked[],
+): Promise<BookSample[]> {
+  const textBg = (page: PageRow) => (page.text_bg_url ? resolveStoragePath(page.text_bg_url) : null);
+  const signed = await signAssets(supabase, picked.flatMap(({ page, path }) => [path, textBg(page)]).filter((path): path is string => !!path));
+  return picked.flatMap(({ page, path, gender }) => {
+    if (!signed[path]) return [];
+    const heroName = sampleHeroName(story, gender);
+    const background = textBg(page);
+    return [{
+      pageId: page.id,
+      imageUrl: signed[path],
+      heroName,
+      text: personalizeText(page.text ?? "", heroName, gender),
+      textBgUrl: background ? signed[background] || null : null,
+      verticalAlign: page.vertical_align ?? "bottom",
+    }];
+  });
 }
 
 /**
@@ -64,16 +84,13 @@ async function mannequinSamples(
 ): Promise<BookSample[]> {
   const { data } = await supabase
     .from("story_pages")
-    .select("id, text, image_url, preview_eligible")
+    .select("id, text, text_bg_url, vertical_align, image_url, preview_eligible")
     .eq("story_id", story.id)
     .order("page_number", { ascending: true });
   const pages = (data ?? []).slice(0, -1)
     .filter((page) => page.image_url && !page.preview_eligible)
-    .slice(0, MAX_SAMPLES)
-    .map((page) => ({ ...page, path: resolveStoragePath(page.image_url as string) }));
-  const signed = await signAssets(supabase, pages.map((page) => page.path));
-  const heroName = sampleHeroName(story);
-  return pages.flatMap((page) => signed[page.path]
-    ? [{ pageId: page.id as string, imageUrl: signed[page.path], heroName, text: personalizeText(page.text ?? "", heroName, "boy") }]
-    : []);
+    .slice(0, MAX_SAMPLES);
+  return toSamples(supabase, story, pages.map((page) => ({
+    page: page as PageRow, path: resolveStoragePath(page.image_url as string), gender: "boy" as const,
+  })));
 }

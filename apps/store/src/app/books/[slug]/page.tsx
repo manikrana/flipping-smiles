@@ -11,7 +11,7 @@ import { TrackedImage } from "@/components/TrackedImage";
 import { FrontCoverOverlay } from "@/components/FrontCoverOverlay";
 import { ShippingNote } from "@/components/ShippingNote";
 import { FRONT_COVER_IMAGE_CLASSES } from "@/lib/coverCrop";
-import { DEFAULT_COVER_LAYOUT, DEFAULT_TEXT_STYLE } from "@/lib/supabase/types";
+import { DEFAULT_COVER_LAYOUT, DEFAULT_TEXT_PANEL_BG, DEFAULT_TEXT_STYLE } from "@/lib/supabase/types";
 import { sampleHeroName, fillHeroName } from "@/lib/heroNames";
 import { SHOW_REVIEWS } from "@/lib/socialProof";
 
@@ -101,7 +101,12 @@ export default async function BookPage({ params }: { params: Promise<{ slug: str
               cover={cover}
               samples={samples}
               storyId={story.id}
-              fontFamily={(story.text_style ?? DEFAULT_TEXT_STYLE).fontFamily}
+              title={title}
+              priceUsd={story.price_usd}
+              createHref={createHref}
+              layoutType={story.layout_type}
+              textStyle={{ ...DEFAULT_TEXT_STYLE, ...(story.text_style ?? {}) }}
+              textPanelBg={story.text_panel_bg ?? DEFAULT_TEXT_PANEL_BG}
             />
           </div>
 

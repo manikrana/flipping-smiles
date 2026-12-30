@@ -1,155 +1,185 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
-import { TrackedImage } from "./TrackedImage";
+import { BookSpread, isSplitLayout, isSpreadLayout } from "./BookSpread";
 import { RichText } from "./RichText";
+import { ShippingNote } from "./ShippingNote";
+import { TrackedLink } from "./TrackedLink";
 import { track } from "@/lib/track";
 import type { BookSample } from "@/lib/bookSamples";
+import type { LayoutType, TextPanelBg, TextStyle } from "@/lib/supabase/types";
 
-/**
- * The cover followed by a few finished pages, swipeable. Each page is the wide
- * picture with its story text underneath, because text printed on a spread is
- * too small to read at phone width. With no samples it is just the cover.
- */
-export function BookGallery({ cover, samples, storyId, fontFamily }: {
+interface Props {
   cover: React.ReactNode;
   samples: BookSample[];
   storyId: string;
-  fontFamily: string;
-}) {
-  const scroller = useRef<HTMLDivElement>(null);
-  const seen = useRef(new Set<number>());
-  const [current, setCurrent] = useState(0);
-  const [expanded, setExpanded] = useState<number | null>(null);
-  const count = samples.length + 1;
+  title: string;
+  priceUsd: number;
+  createHref: string;
+  layoutType: LayoutType;
+  textStyle: TextStyle;
+  textPanelBg: TextPanelBg;
+}
 
-  useEffect(() => {
-    if (current === 0 || seen.current.has(current)) return;
-    seen.current.add(current);
-    track("book_sample_viewed", { story_id: storyId, properties: { sample: current, of: samples.length } });
-  }, [current, samples.length, storyId]);
+/**
+ * The cover with small sample spreads below it. Either opens a full-screen
+ * reader showing the spreads as they print. With no samples it's just the cover.
+ */
+export function BookGallery(props: Props) {
+  const { cover, samples, storyId } = props;
+  const [page, setPage] = useState<number | null>(null);
+  const frame = "relative block w-full aspect-square bg-brand-50 rounded-3xl overflow-hidden shadow-card-hover";
 
-  useEffect(() => {
-    if (expanded === null) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setExpanded(null); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [expanded]);
-
-  function slides() {
-    return Array.from(scroller.current?.children ?? []) as HTMLElement[];
-  }
-
-  function onScroll() {
-    const box = scroller.current;
-    if (!box) return;
-    // The last slide can't always reach the left edge, so the end counts as it.
-    if (box.scrollLeft + box.clientWidth >= box.scrollWidth - 4) { setCurrent(count - 1); return; }
-    const left = box.scrollLeft + (slides()[0]?.offsetLeft ?? 0);
-    const distances = slides().map((slide) => Math.abs(slide.offsetLeft - left));
-    setCurrent(distances.indexOf(Math.min(...distances)));
-  }
-
-  function goTo(index: number) {
-    const target = slides()[index];
-    const first = slides()[0];
-    if (target && first) scroller.current?.scrollTo({ left: target.offsetLeft - first.offsetLeft, behavior: "smooth" });
-  }
-
-  const coverFrame = "relative aspect-square bg-brand-50 rounded-3xl overflow-hidden shadow-card-hover";
   if (samples.length === 0) {
-    return <div className={coverFrame} style={{ containerType: "size" }}>{cover}</div>;
+    return <div className={frame} style={{ containerType: "size" }}>{cover}</div>;
   }
 
-  const open = expanded === null ? null : samples[expanded];
-
+  const wide = isSpreadLayout(props.layoutType) || isSplitLayout(props.layoutType);
   return (
-    <section aria-label="Look inside the book">
-      <div className="relative">
-        <div
-          ref={scroller}
-          onScroll={onScroll}
-          tabIndex={0}
-          aria-label="Book cover and sample pages"
-          className="-mx-6 flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-px-6 px-6 pb-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:mx-0 lg:scroll-px-0 lg:px-0"
-        >
-          {/* Slightly narrower than the screen, so the next page peeks in. */}
-          <div className={`${coverFrame} w-[88%] shrink-0 snap-start`} style={{ containerType: "size" }}>{cover}</div>
-          {samples.map((sample, i) => (
-            <figure
-              key={sample.pageId}
-              className="fs-keep-white flex aspect-square w-[88%] shrink-0 snap-start flex-col overflow-hidden rounded-3xl bg-white shadow-card-hover"
-            >
-              <button
-                type="button"
-                onClick={() => setExpanded(i)}
-                aria-label={`Enlarge sample page ${i + 1}`}
-                className="block aspect-[2/1] w-full shrink-0"
-              >
-                <TrackedImage
-                  context="book_sample"
-                  storyId={storyId}
-                  src={sample.imageUrl}
-                  alt={`A page from the book with ${sample.heroName} as the hero`}
-                  loading="lazy"
-                  className="h-full w-full object-cover"
-                />
-              </button>
-              <figcaption className="flex min-h-0 flex-1 overflow-y-auto px-5 py-3 text-center text-[#1A1A1A]">
-                <p className="m-auto whitespace-pre-line text-[15px] leading-snug sm:text-lg" style={{ fontFamily }}>
-                  <RichText text={sample.text} fontFamily={fontFamily} />
-                </p>
-              </figcaption>
-            </figure>
-          ))}
-        </div>
-        {current > 0 && <Arrow side="left" onClick={() => goTo(current - 1)} />}
-        {current < count - 1 && <Arrow side="right" onClick={() => goTo(current + 1)} />}
-      </div>
-
-      <div className="flex items-center justify-center">
-        {Array.from({ length: count }, (_, i) => (
+    // On short laptop screens the cover shrinks so the button below it stays visible.
+    <div className="lg:mx-auto lg:max-w-[max(24rem,calc(100vh-15.5rem))]">
+      <button type="button" onClick={() => setPage(0)} aria-label="Open the sample pages" className={frame} style={{ containerType: "size" }}>
+        {cover}
+      </button>
+      {/* Below the cover, not on it: titles can sit at any edge. */}
+      <button type="button" onClick={() => setPage(0)}
+        className="mt-3 w-full rounded-2xl border-2 border-brand-500 px-4 py-3 text-base font-bold text-ink transition-colors hover:bg-brand-500 hover:text-white">
+        Look inside the book
+      </button>
+      <div className="mt-3 grid grid-cols-4 gap-2 sm:gap-3">
+        {samples.map((sample, i) => (
           <button
-            key={i}
+            key={sample.pageId}
             type="button"
-            onClick={() => goTo(i)}
-            aria-label={i === 0 ? "Show the cover" : `Show sample page ${i}`}
-            aria-current={i === current}
-            className="p-1.5"
+            onClick={() => setPage(i)}
+            aria-label={`Open sample page ${i + 1}`}
+            className="overflow-hidden rounded-lg ring-1 ring-ink/15 transition hover:ring-2 hover:ring-brand-500"
+            style={{ aspectRatio: wide ? "2 / 1" : "4 / 3" }}
           >
-            <span className={`block h-2 rounded-full transition-all ${i === current ? "w-6 bg-brand-500" : "w-2 bg-ink/25"}`} />
+            <Spread sample={sample} {...props} />
           </button>
         ))}
       </div>
-      <p className="mt-1 text-center text-xs text-ink/60">
-        Sample pages. In yours, your child is the hero.
-      </p>
-
-      {/* Portal to <body>: glass surfaces trap position:fixed inside them. */}
-      {open && createPortal(
-        <div role="dialog" aria-modal="true" aria-label="Sample page" onClick={() => setExpanded(null)}
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/85 p-4">
-          <img src={open.imageUrl} alt={`A page from the book with ${open.heroName} as the hero`}
-            className="max-h-[85vh] max-w-full rounded-xl" />
-          <button type="button" autoFocus aria-label="Close" onClick={() => setExpanded(null)}
-            className="absolute right-4 top-4 h-11 w-11 text-2xl text-white">✕</button>
-        </div>,
-        document.body,
-      )}
-    </section>
+      {page !== null && <Reader {...props} storyId={storyId} wide={wide} page={page} onPage={setPage} onClose={() => setPage(null)} />}
+    </div>
   );
 }
 
-function Arrow({ side, onClick }: { side: "left" | "right"; onClick: () => void }) {
+function Spread({ sample, storyId, layoutType, textStyle, textPanelBg }: Pick<Props, "storyId" | "layoutType" | "textStyle" | "textPanelBg"> & { sample: BookSample }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label={side === "left" ? "Previous page" : "Next page"}
-      className={`fs-keep-white absolute top-[calc(50%-0.75rem)] hidden h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white text-2xl leading-none text-[#1A1A1A] shadow-card-hover transition-transform hover:scale-105 lg:flex ${side === "left" ? "left-3" : "right-3"}`}
+    <BookSpread
+      image={{ context: "book_sample", storyId, alt: `A page from the book with ${sample.heroName} as the hero` }}
+      imageUrl={sample.imageUrl}
+      text={sample.text}
+      textBgUrl={sample.textBgUrl}
+      verticalAlign={sample.verticalAlign}
+      textStyle={textStyle}
+      textPanelBg={textPanelBg}
+      layoutType={layoutType}
+    />
+  );
+}
+
+const SWIPE_PX = 40;
+
+function Reader({ page, onPage, onClose, wide, ...book }: Props & {
+  wide: boolean;
+  page: number;
+  onPage: (page: number) => void;
+  onClose: () => void;
+}) {
+  const { samples, storyId, title, priceUsd, createHref, textStyle } = book;
+  const dialog = useRef<HTMLDialogElement>(null);
+  const touchX = useRef<number | null>(null);
+  const seen = useRef(new Set<number>());
+  const sample = samples[page];
+
+  // A native modal dialog keeps keyboard focus inside and closes on Escape.
+  useEffect(() => {
+    const element = dialog.current;
+    if (element && !element.open) element.showModal();
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = previous; };
+  }, []);
+
+  useEffect(() => {
+    if (seen.current.has(page)) return;
+    seen.current.add(page);
+    track("book_sample_viewed", { story_id: storyId, properties: { sample: page + 1, of: samples.length } });
+  }, [page, samples.length, storyId]);
+
+  function turn(direction: -1 | 1) {
+    const next = page + direction;
+    if (next >= 0 && next < samples.length) onPage(next);
+  }
+
+  const arrow = "flex h-11 w-11 items-center justify-center rounded-full bg-ink/10 pb-1 text-3xl leading-none text-ink transition-colors hover:bg-ink/20 disabled:opacity-30 disabled:hover:bg-ink/10";
+
+  return (
+    <dialog
+      ref={dialog}
+      aria-label={`Look inside ${title}`}
+      onClose={onClose}
+      onKeyDown={(e) => { if (e.key === "ArrowLeft") turn(-1); if (e.key === "ArrowRight") turn(1); }}
+      className="m-0 h-[100dvh] max-h-none w-screen max-w-none bg-cream p-0 text-ink"
     >
-      <span aria-hidden className="-mt-1">{side === "left" ? "‹" : "›"}</span>
-    </button>
+      <div className="flex h-full flex-col">
+        <header className="flex shrink-0 items-center justify-between gap-4 border-b border-ink/10 px-5 py-3 sm:px-8 [@media(max-height:500px)]:py-1">
+          <div className="min-w-0">
+            <p className="text-xs font-semibold text-brand-600 [@media(max-height:500px)]:hidden">Sample pages</p>
+            <h2 className="truncate font-display text-lg font-bold sm:text-2xl [@media(max-height:500px)]:text-base">{title}</h2>
+          </div>
+          <button type="button" onClick={onClose} aria-label="Close"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-ink/10 text-lg hover:bg-ink/20">✕</button>
+        </header>
+
+        <div
+          className="min-h-0 flex-1 px-3 py-3 sm:px-8 sm:py-6 [@media(max-height:500px)]:py-2"
+          onTouchStart={(e) => { touchX.current = e.touches.length === 1 ? e.touches[0].clientX : null; }}
+          onTouchEnd={(e) => {
+            if (touchX.current === null) return;
+            const moved = e.changedTouches[0].clientX - touchX.current;
+            touchX.current = null;
+            if (Math.abs(moved) > SWIPE_PX) turn(moved < 0 ? 1 : -1);
+          }}
+        >
+          {/* The spread is as large as this space allows at its printed shape. */}
+          <div className="flex h-full flex-col items-center justify-center gap-5" style={{ containerType: "size" }}>
+            <div
+              className="shrink-0 overflow-hidden rounded-lg shadow-card-hover"
+              style={{ aspectRatio: wide ? "2 / 1" : "4 / 3", width: `min(100cqw, ${wide ? 200 : 133.33}cqh)` }}
+            >
+              <Spread key={sample.pageId} sample={sample} {...book} />
+            </div>
+            <p className="hidden min-h-0 overflow-y-auto whitespace-pre-line px-3 text-center text-lg leading-snug max-sm:portrait:block" style={{ fontFamily: textStyle.fontFamily }}>
+              <RichText text={sample.text} fontFamily={textStyle.fontFamily} />
+            </p>
+          </div>
+        </div>
+
+        <div className="flex shrink-0 items-center justify-center gap-4 pb-3 [@media(max-height:500px)]:pb-1">
+          <button type="button" className={arrow} onClick={() => turn(-1)} disabled={page === 0} aria-label="Previous page"><span aria-hidden>‹</span></button>
+          <span aria-live="polite" className="min-w-24 text-center text-sm font-medium">Page {page + 1} of {samples.length}</span>
+          <button type="button" className={arrow} onClick={() => turn(1)} disabled={page === samples.length - 1} aria-label="Next page"><span aria-hidden>›</span></button>
+        </div>
+
+        <footer className="flex shrink-0 items-center justify-between gap-4 border-t border-ink/10 bg-ink/5 px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:px-8 [@media(max-height:500px)]:py-1.5">
+          <div className="flex flex-col sm:flex-row sm:items-baseline sm:gap-2">
+            <span className="font-display text-xl font-bold sm:text-2xl">${priceUsd}</span>
+            <ShippingNote />
+          </div>
+          <TrackedLink
+            href={createHref}
+            event="book_cta_clicked"
+            storyId={storyId}
+            placement="reader"
+            className="rounded-2xl bg-brand-500 px-5 py-3.5 text-center text-sm font-bold text-white transition-colors hover:bg-brand-600 sm:px-8 sm:text-base [@media(max-height:500px)]:py-2.5"
+          >
+            See your child in this book, free
+          </TrackedLink>
+        </footer>
+      </div>
+    </dialog>
   );
 }
