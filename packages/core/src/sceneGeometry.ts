@@ -10,6 +10,18 @@ export function sceneAspectRatioIssue(width: number, height: number, target: num
   return `The ${width} × ${height} image would require too much cropping to fit the ${target}:1 canvas.`;
 }
 
+// With no aspectRatio set, Gemini copies the shape of an input picture, and
+// with several inputs it can pick the wrong one: fill-ins came back 3:2 (the
+// head sheet) or 16:9 (the body sheet) and the scene was stretched to fit. 2:1
+// can't be requested, so the sheets are padded to the scene's shape instead.
+export function paddingToShape(width: number, height: number, ratio: number) {
+  const across = Math.max(0, Math.round(height * ratio) - width);
+  const down = Math.max(0, Math.round(width / ratio) - height);
+  const left = Math.floor(across / 2);
+  const top = Math.floor(down / 2);
+  return { left, right: across - left, top, bottom: down - top };
+}
+
 export const PRESERVE_SCENE_GEOMETRY =
   "Keep the approved canvas proportions and the geometry of the hero and the background. Avoid stretching, squashing, or skewing the illustration.";
 

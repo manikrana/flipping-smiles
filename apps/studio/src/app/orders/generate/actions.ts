@@ -1,6 +1,6 @@
 "use server";
 
-import { confirmSceneStretch, heroShadowInstruction, PRESERVE_SCENE_GEOMETRY, SCENE_STRETCH_CHECK, cleanPageOutfit, finishedPictureKey, pageOutfitCoversHair, pageOutfitInstruction, pageOutfitJudgePrompt, pageOutfitPreserveException, PAGE_OUTFIT_REFERENCE_NOTE, spreadAspectRatioIssue, sourcePhotoHairPrompt, type SourcePhotoBun, pageTestName, COVER_KIDS_FOLDER } from "@kitabee/core";
+import { confirmSceneStretch, heroShadowInstruction, PRESERVE_SCENE_GEOMETRY, SCENE_STRETCH_CHECK, cleanPageOutfit, finishedPictureKey, pageOutfitCoversHair, pageOutfitInstruction, pageOutfitJudgePrompt, pageOutfitPreserveException, PAGE_OUTFIT_REFERENCE_NOTE, spreadAspectRatioIssue, paddingToShape, sourcePhotoHairPrompt, type SourcePhotoBun, pageTestName, COVER_KIDS_FOLDER } from "@kitabee/core";
 
 import { createServerClient } from "@/lib/supabase/server";
 import { signAsset, signAssets, resolveStoragePath } from "@/lib/supabase/assets";
@@ -81,7 +81,8 @@ const MAX_SWAP_ATTEMPTS = 2;
 // default 1K output (1440x720) is only ~90 DPI stretched to fit. At 4K a
 // spread is 5760x2880 (~355 DPI). Cost: 2520 image-output tokens vs 1120 at
 // 1K (~$0.15 vs ~$0.07 per fill-in). No aspectRatio is set on purpose --
-// output follows the template's own aspect ratio.
+// output follows the template's own aspect ratio, as long as the reference
+// sheets have that shape too (see paddingToShape).
 const FILL_IN_IMAGE_SIZE = "4K";
 
 // A 4K fill-in is a ~10MB JPEG, and Gemini caps inline request data at 20MB
@@ -106,6 +107,27 @@ function buildJudgeSystemPrompt(): string {
     `You are an identity-verification judge for children's book illustration QA. You compare a rendered character's face against a reference identity sheet and decide if they are the SAME specific child.\n` +
     `Match on the big, stable features -- face shape, skin tone, hair colour and rough style, eye shape. This is a full image regeneration, not a pixel copy, so minor rendering variance (slightly different angle, lighting, exact hair strand placement, small proportion drift) between attempts is normal and NOT grounds for rejection. Only reject if a different child's defining features are clearly present -- a notably different face shape, hair colour, or skin tone, the kind of difference a parent would immediately notice.`
   );
+}
+
+type InlineImage = Awaited<ReturnType<typeof urlToInlineData>>;
+
+// See paddingToShape. A sheet that can't be read is sent as it is: the shape
+// check after generation still catches a bad result.
+async function sheetInSceneShape(sheetUrl: string, scene: InlineImage): Promise<InlineImage> {
+  const sheet = await urlToInlineData(sheetUrl, "image/png");
+  try {
+    const [target, own] = await Promise.all([scene, sheet].map((image) => sharp(Buffer.from(image.inlineData.data, "base64")).metadata()));
+    const padding = paddingToShape(own.width, own.height, target.width / target.height);
+    if (!Object.values(padding).some(Boolean)) return sheet;
+    const padded = await sharp(Buffer.from(sheet.inlineData.data, "base64"))
+      .flatten({ background: "#ffffff" })
+      .extend({ ...padding, background: "#ffffff" })
+      .png().toBuffer();
+    return { inlineData: { data: padded.toString("base64"), mimeType: "image/png" } };
+  } catch {
+    console.warn("[order-scene] Could not pad a reference sheet to the scene's shape.");
+    return sheet;
+  }
 }
 
 async function fillInHeroIdentity(
@@ -163,6 +185,7 @@ async function fillInHeroIdentity(
   });
 
   const parts: Parameters<typeof model.generateContent>[0] = [];
+  const scene = await urlToInlineData(approvedSceneUrl);
 
   if (selectedHead) {
     parts.push({ inlineData: { data: selectedHead.toString("base64"), mimeType: "image/webp" } });
@@ -172,7 +195,7 @@ async function fillInHeroIdentity(
     parts.push({ inlineData: { data: hairContext.toString("base64"), mimeType: "image/webp" } });
     parts.push("HAIR CONTINUITY VIEW (above): use only to match how the hairstyle sits behind the ears and at the back of the neck. Keep the scene’s own pose.");
   }
-  parts.push(await urlToInlineData(characterSheetUrl, "image/png"));
+  parts.push(await sheetInSceneShape(characterSheetUrl, scene));
   // When a head turnaround exists it is the ONLY face/hair authority. The body
   // sheet's face renders at ~10% of panel height and drifts from the portrait
   // (measured on real orders), so telling the model to also copy the face
@@ -202,13 +225,13 @@ async function fillInHeroIdentity(
   }
 
   if (headSheetUrl && !selectedHead) {
-    parts.push(await urlToInlineData(headSheetUrl, "image/png"));
+    parts.push(await sheetInSceneShape(headSheetUrl, scene));
     parts.push(
       `HEAD TURNAROUND (above): six large views of this child's head -- FRONT, 3/4 LEFT, LEFT PROFILE, BACK, 3/4 RIGHT, RIGHT PROFILE. This is the best reference for how this exact face looks at each angle. Look at which way the blank silhouette's head is turned in the scene, find the closest view on this turnaround, and copy that view's face exactly: same face shape, jaw, cheeks, eyes, brows, nose, lips, ears, hairline and hair. Use it for angle-specific shape (profile nose/chin line, ear, hair at the sides and back); use the portrait for frontal likeness and the body sheet for body proportions and outfit.${usingCostumedSheet ? " ZERO WARDROBE AUTHORITY: ignore any clothing fragments visible at the neck or shoulders; never extend them into the scene." : ""}${pageOutfit ? ` ${PAGE_OUTFIT_REFERENCE_NOTE}` : ""}`
     );
   }
 
-  parts.push(await urlToInlineData(approvedSceneUrl), PRESERVE_SCENE_GEOMETRY);
+  parts.push(scene, PRESERVE_SCENE_GEOMETRY);
   if (geometryFeedback) parts.push(`Correct the previous geometry issue: ${geometryFeedback}`);
   if (!selectedHead && generationQualityEnabled()) parts.push(HAIR_CONSTRAINTS, sourcePhotoHairPrompt(photoBun));
   parts.push(

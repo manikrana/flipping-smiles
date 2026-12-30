@@ -1,6 +1,6 @@
 "use server";
 
-import { confirmSceneStretch, heroShadowInstruction, PRESERVE_SCENE_GEOMETRY, SCENE_STRETCH_CHECK, cleanPageOutfit, pageOutfitCoversHair, pageOutfitInstruction, pageOutfitJudgePrompt, pageOutfitPreserveException, PAGE_OUTFIT_REFERENCE_NOTE, spreadAspectRatioIssue, sourcePhotoHairPrompt, type SourcePhotoBun, parseRichLine, storyBoldWeight, toRichRuns, wrapRichLine, type RichChar } from "@kitabee/core";
+import { confirmSceneStretch, heroShadowInstruction, PRESERVE_SCENE_GEOMETRY, SCENE_STRETCH_CHECK, cleanPageOutfit, pageOutfitCoversHair, pageOutfitInstruction, pageOutfitJudgePrompt, pageOutfitPreserveException, PAGE_OUTFIT_REFERENCE_NOTE, spreadAspectRatioIssue, paddingToShape, sourcePhotoHairPrompt, type SourcePhotoBun, parseRichLine, storyBoldWeight, toRichRuns, wrapRichLine, type RichChar } from "@kitabee/core";
 
 import { personalizeText } from "@/lib/personalize";
 import { createServerClient } from "@/lib/supabase/server";
@@ -81,6 +81,27 @@ function buildJudgeSystemPrompt(): string {
   );
 }
 
+type InlineImage = Awaited<ReturnType<typeof urlToInlineData>>;
+
+// See paddingToShape. A sheet that can't be read is sent as it is: the shape
+// check after generation still catches a bad result.
+async function sheetInSceneShape(sheetUrl: string, scene: InlineImage): Promise<InlineImage> {
+  const sheet = await urlToInlineData(sheetUrl, "image/png");
+  try {
+    const [target, own] = await Promise.all([scene, sheet].map((image) => sharp(Buffer.from(image.inlineData.data, "base64")).metadata()));
+    const padding = paddingToShape(own.width, own.height, target.width / target.height);
+    if (!Object.values(padding).some(Boolean)) return sheet;
+    const padded = await sharp(Buffer.from(sheet.inlineData.data, "base64"))
+      .flatten({ background: "#ffffff" })
+      .extend({ ...padding, background: "#ffffff" })
+      .png().toBuffer();
+    return { inlineData: { data: padded.toString("base64"), mimeType: "image/png" } };
+  } catch {
+    console.warn("[order-scene] Could not pad a reference sheet to the scene's shape.");
+    return sheet;
+  }
+}
+
 async function fillInHeroIdentity(
   characterImageUrl: string,
   cartoonHeadshotUrl: string | null,
@@ -114,8 +135,9 @@ async function fillInHeroIdentity(
   });
 
   const parts: Parameters<typeof model.generateContent>[0] = [];
+  const scene = await urlToInlineData(approvedSceneUrl);
 
-  parts.push(await urlToInlineData(characterImageUrl, "image/png"));
+  parts.push(await sheetInSceneShape(characterImageUrl, scene));
   // When a head turnaround exists it is the ONLY face/hair authority. The body
   // sheet's face renders at ~10% of panel height and drifts from the portrait
   // (measured on real orders), so telling the model to also copy the face
@@ -153,13 +175,13 @@ async function fillInHeroIdentity(
   }
 
   if (headSheetUrl) {
-    parts.push(await urlToInlineData(headSheetUrl, "image/png"));
+    parts.push(await sheetInSceneShape(headSheetUrl, scene));
     parts.push(
       `HEAD TURNAROUND (above): six large views of this child's head -- FRONT, 3/4 LEFT, LEFT PROFILE, BACK, 3/4 RIGHT, RIGHT PROFILE. This is the best reference for how this exact face looks at each angle. Look at which way the blank silhouette's head is turned in the scene, find the closest view on this turnaround, and copy that view's face exactly: same face shape, jaw, cheeks, eyes, brows, nose, lips, ears, hairline and hair. Use it for angle-specific shape (profile nose/chin line, ear, hair at the sides and back); use the portrait for frontal likeness and the body sheet for body proportions and outfit.${usingCostumedSheet ? " ZERO WARDROBE AUTHORITY: ignore any clothing fragments visible at the neck or shoulders; never extend them into the scene." : ""}${pageOutfit ? ` ${PAGE_OUTFIT_REFERENCE_NOTE}` : ""}`
     );
   }
 
-  parts.push(await urlToInlineData(approvedSceneUrl), PRESERVE_SCENE_GEOMETRY);
+  parts.push(scene, PRESERVE_SCENE_GEOMETRY);
   if (geometryFeedback) parts.push(`Correct the previous geometry issue: ${geometryFeedback}`);
   parts.push(
     `SCENE IMAGE: contains one character rendered as a blank, featureless, pure white silhouette (no face, hair, or clothing detail). ` +

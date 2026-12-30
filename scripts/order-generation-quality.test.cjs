@@ -58,7 +58,9 @@ async function runGeneration(options) {
   const gems = {
     NANO_BANANA_2_MODEL: "test-image-model",
     GeminiNoImageError: class extends Error {},
-    urlToInlineData: async (url) => ({ inlineData: { data: image.toString("base64"), mimeType: "image/webp" }, url }),
+    urlToInlineData: async (url) => ({
+      inlineData: { data: (url === "body" && options.bodySheet ? options.bodySheet : image).toString("base64"), mimeType: "image/webp" }, url,
+    }),
     extractImageBuffer: (response) => response.image,
     getGemini: () => ({
       getGenerativeModel: (config) => ({
@@ -457,6 +459,21 @@ test("bad spread geometry retries before vision checks, while a near-ratio sprea
   assert.match(result.events.find(({ stage }) => stage === "scene geometry").reason, /160 × 120/);
   assert.ok(result.genParts[1].some((part) => typeof part === "string" && part.includes("Correct the previous geometry issue")));
   assert.equal(result.logged.filter((call) => call === "order_anatomy_judge_page").length, 1);
+});
+
+test("every sheet sent with a scene has the scene's shape", async () => {
+  const { paddingToShape } = core;
+  for (const [width, height] of [[1264, 848], [1376, 768], [1024, 1024], [3000, 1000]]) {
+    const pad = paddingToShape(width, height, 2);
+    const ratio = (width + pad.left + pad.right) / (height + pad.top + pad.bottom);
+    assert.ok(Math.abs(ratio - 2) < 0.01, `${width}x${height} became ${ratio}`);
+    assert.ok(Object.values(pad).every((side) => side >= 0), "sheets are padded, never cropped");
+  }
+  const bodySheet = await sharp(await fixture()).resize(192, 108, { fit: "fill" }).webp().toBuffer();
+  const { genParts } = await runGeneration({ spread: true, bodySheet, hairVerdicts: [hairReply()] });
+  const sheetSent = genParts[0].find((part) => part.inlineData?.mimeType === "image/png");
+  const { width, height } = await sharp(Buffer.from(sheetSent.inlineData.data, "base64")).metadata();
+  assert.deepEqual([width, height], [216, 108], "the 16:9 body sheet goes out as 2:1");
 });
 
 test("confirmed visible stretch retries, while normal perspective passes", async () => {
