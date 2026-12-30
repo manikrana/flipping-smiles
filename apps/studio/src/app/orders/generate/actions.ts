@@ -2052,6 +2052,8 @@ export type PageTestResult = {
   outfit: string | null;
   outfitSource: "page" | "book" | "none";
   outfitCheck: { passed: boolean; reason: string } | null;
+  /** Set when the picture came back too tall or narrow for a spread. Orders retry these. */
+  shapeIssue: string | null;
   likenessCheck: { passed: boolean; reason: string };
   usedAgeBand: AgeBand;
 };
@@ -2146,6 +2148,7 @@ export async function testPageWithAvatar(input: {
     outfit: pageOutfit ?? (costumedPath ? bookCostume : null),
     outfitSource: pageOutfit ? "page" : costumedPath ? "book" : "none",
     outfitCheck,
+    shapeIssue: spreadSceneDir(story.layout_type) ? spreadAspectRatioIssue(await sharp(image).metadata()) : null,
     likenessCheck,
     usedAgeBand: variant?.image_url ? wantedBand : "5-8",
   };

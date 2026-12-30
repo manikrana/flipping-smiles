@@ -203,6 +203,7 @@ export function PageAvatarTest({ pageId, story, sceneReady, ageVariants, beforeT
             </span>
             {result.outfit ?? "chosen to suit the scene, so it can differ each time."}
           </p>
+          {result.shapeIssue && <p className="text-xs text-amber-700">⚠ Shape: {result.shapeIssue} Don&apos;t use this one as a sample.</p>}
           {([["Outfit", result.outfitCheck], ["Likeness", result.likenessCheck]] as const).map(([name, check]) => check && (
             <p key={name} className={`text-xs ${check.passed ? "text-green-700" : "text-amber-700"}`}>
               {check.passed ? "✓" : "⚠"} {name}: {check.reason}

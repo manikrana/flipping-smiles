@@ -2,7 +2,7 @@
 
 import { BOOK_SAMPLES_FOLDER, COVER_KIDS_FOLDER, bookSampleMarkName, bookSampleName, parseBookSampleMark, parseBookSampleName, parsePageTestName, pageTestName, type SampleGender } from "@kitabee/core";
 import { createServerClient } from "@/lib/supabase/server";
-import { signAssets } from "@/lib/supabase/assets";
+import { resolveStoragePath, signAssets } from "@/lib/supabase/assets";
 
 export type TestAvatar = { id: string; label: string; gender: "boy" | "girl" | null; imageUrl: string };
 
@@ -182,10 +182,14 @@ export async function finishFixedTestUpload(input: {
     const sharp = (await import("sharp")).default;
     const picture = Buffer.from(await fixed.data.arrayBuffer());
     const size = await sharp(picture).metadata().catch(() => null);
-    const wanted = await sharp(Buffer.from(await before.data.arrayBuffer())).metadata();
+    const tested = await sharp(Buffer.from(await before.data.arrayBuffer())).metadata();
+    // The approved scene's shape is right even when the test came back in another one.
+    const { data: page } = await supabase.from("story_pages").select("image_url").eq("id", input.pageId).single();
+    const scene = page?.image_url ? (await assets.download(resolveStoragePath(page.image_url))).data : null;
+    const wanted = scene ? await sharp(Buffer.from(await scene.arrayBuffer())).metadata() : tested;
     if (!size?.width || !size.height) throw new Error("That file isn't a picture. Use a JPG, PNG or WebP.");
     if (Math.abs(size.width / size.height - wanted.width! / wanted.height!) > 0.02) {
-      throw new Error(`This picture is ${size.width} x ${size.height}. It needs the same shape as the one it fixes (${wanted.width} x ${wanted.height}).`);
+      throw new Error(`This picture is ${size.width} x ${size.height}. It needs the same shape as this page's scene (${wanted.width} x ${wanted.height}).`);
     }
     const webp = await sharp(picture).resize({ width: 2400, withoutEnlargement: true }).webp({ quality: 90 }).toBuffer();
     const name = pageTestName(Date.now(), original.gender ?? input.gender, original.readyMade);
