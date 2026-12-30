@@ -200,7 +200,7 @@ function Reader({ page, onPage, onClose, wide, ...book }: Props & {
               <ShippingNote />
             </p>
           </div>
-          <div className="flex shrink-0 flex-col items-center gap-1.5 sm:flex-row-reverse sm:gap-5">
+          <div className="flex shrink-0 flex-col items-center gap-1.5 lg:flex-row-reverse lg:gap-5">
             <TrackedLink
               href={createHref}
               event="book_cta_clicked"
@@ -210,7 +210,7 @@ function Reader({ page, onPage, onClose, wide, ...book }: Props & {
             >
               {last ? bookCtaLastPage(name) : bookCta(name)}
             </TrackedLink>
-            <p className="text-xs text-ink/80 sm:text-sm">{BOOK_CTA_NOTE}</p>
+            <p className="text-xs text-ink/80 lg:text-sm [@media(max-height:500px)]:hidden">{BOOK_CTA_NOTE}</p>
           </div>
         </footer>
       </div>
