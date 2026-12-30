@@ -1,6 +1,6 @@
 "use server";
 
-import { BOOK_SAMPLES_FOLDER, bookSampleName, parseBookSampleName, parsePageTestName, type SampleGender } from "@kitabee/core";
+import { BOOK_SAMPLES_FOLDER, COVER_KIDS_FOLDER, bookSampleMarkName, bookSampleName, parseBookSampleMark, parseBookSampleName, parsePageTestName, type SampleGender } from "@kitabee/core";
 import { createServerClient } from "@/lib/supabase/server";
 import { signAssets } from "@/lib/supabase/assets";
 
@@ -8,8 +8,8 @@ export type TestAvatar = { id: string; label: string; gender: "boy" | "girl" | n
 
 const MAX_AVATARS = 24;
 
-/** Finished avatars only: ready-made ones, or those of children with a paid order. */
-export async function listTestAvatars(source: "default" | "orders"): Promise<TestAvatar[]> {
+/** Finished avatars only: this book's cover kid, ready-made ones, or those of children with a paid order. */
+export async function listTestAvatars(source: "cover" | "default" | "orders", storyId: string): Promise<TestAvatar[]> {
   const supabase = createServerClient();
   const finished = () => supabase
     .from("characters")
@@ -17,6 +17,12 @@ export async function listTestAvatars(source: "default" | "orders"): Promise<Tes
     .eq("generation_status", "done")
     .not("cartoon_image_url", "is", null)
     .not("sheet_url", "is", null);
+
+  if (source === "cover") {
+    const { data, error } = await finished().like("cartoon_image_url", `${COVER_KIDS_FOLDER}/${storyId}/%`).order("created_at", { ascending: false }).limit(4);
+    if (error) throw new Error(error.message);
+    return withPictures(supabase, data.map((c) => ({ ...c, label: "Cover kid", gender: c.default_gender })));
+  }
 
   if (source === "default") {
     const { data, error } = await finished().eq("is_default", true).order("created_at", { ascending: false }).limit(MAX_AVATARS);
@@ -74,31 +80,69 @@ export async function listPageTests(pageId: string): Promise<PageTest[]> {
   });
 }
 
-async function samplePaths(supabase: ReturnType<typeof createServerClient>, storyId: string, pageId: string) {
-  const folder = `${BOOK_SAMPLES_FOLDER}/${storyId}`;
-  const { data, error } = await supabase.storage.from("assets").list(folder, { limit: 100 });
+type Supabase = ReturnType<typeof createServerClient>;
+
+async function listSamples(supabase: Supabase, storyId: string) {
+  const { data, error } = await supabase.storage.from("assets").list(`${BOOK_SAMPLES_FOLDER}/${storyId}`, { limit: 200 });
   if (error) throw new Error(error.message);
-  return data.filter((file) => parseBookSampleName(file.name)?.pageId === pageId).map((file) => `${folder}/${file.name}`);
+  const names = data.map((file) => file.name);
+  return {
+    marked: names.flatMap((name) => parseBookSampleMark(name) ?? []),
+    pictures: names.flatMap((name) => {
+      const picture = parseBookSampleName(name);
+      return picture ? [{ ...picture, path: `${BOOK_SAMPLES_FOLDER}/${storyId}/${name}` }] : [];
+    }),
+  };
 }
 
-/** The picture shoppers see for this page on the book's page in the Store, if any. */
-export async function getPageSample(storyId: string, pageId: string): Promise<string | null> {
+export type PageSample = { marked: boolean; pictureUrl: string | null; markedCount: number };
+
+/** Whether this page is a sample on the Store's book page, and its picture. */
+export async function getPageSample(storyId: string, pageId: string): Promise<PageSample> {
   const supabase = createServerClient();
-  const [path] = await samplePaths(supabase, storyId, pageId);
-  return path ? (await signAssets(supabase, [path]))[path] || null : null;
+  const { marked, pictures } = await listSamples(supabase, storyId);
+  const path = pictures.find((picture) => picture.pageId === pageId)?.path;
+  return {
+    marked: marked.includes(pageId),
+    pictureUrl: path ? (await signAssets(supabase, [path]))[path] || null : null,
+    markedCount: marked.length,
+  };
 }
 
-/** Copies a test picture to the Store's book page, replacing this page's earlier one. */
-export async function showTestOnBookPage(input: {
+async function requirePage(supabase: Supabase, storyId: string, pageId: string) {
+  const { data } = await supabase.from("story_pages").select("id").eq("id", pageId).eq("story_id", storyId).maybeSingle();
+  if (!data) throw new Error("That page isn't in this book.");
+}
+
+async function mark(supabase: Supabase, storyId: string, pageId: string) {
+  const { error } = await supabase.storage.from("assets").upload(
+    `${BOOK_SAMPLES_FOLDER}/${storyId}/${bookSampleMarkName(pageId)}`, Buffer.from("sample"), { contentType: "text/plain", upsert: true });
+  if (error) throw new Error(error.message);
+}
+
+/** Turning a page off keeps its picture, so it can come back for free. */
+export async function setPageSample(storyId: string, pageId: string, on: boolean): Promise<PageSample> {
+  const supabase = createServerClient();
+  if (on) {
+    await requirePage(supabase, storyId, pageId);
+    await mark(supabase, storyId, pageId);
+  } else {
+    const { error } = await supabase.storage.from("assets").remove([`${BOOK_SAMPLES_FOLDER}/${storyId}/${bookSampleMarkName(pageId)}`]);
+    if (error) throw new Error(error.message);
+  }
+  return getPageSample(storyId, pageId);
+}
+
+/** Uses a test picture as this page's sample, replacing its earlier one. */
+export async function saveTestAsSample(input: {
   storyId: string; pageId: string; testName: string; gender: SampleGender; hasPermission: boolean;
-}): Promise<string> {
+}): Promise<PageSample> {
   const test = parsePageTestName(input.testName);
   if (!test) throw new Error("That test picture can't be used.");
   // The privacy policy promises customers' children never appear in marketing.
   if (!test.readyMade && !input.hasPermission) throw new Error("This needs the permission of the child's parent.");
   const supabase = createServerClient();
-  const { data: page } = await supabase.from("story_pages").select("id").eq("id", input.pageId).eq("story_id", input.storyId).maybeSingle();
-  if (!page) throw new Error("That page isn't in this book.");
+  await requirePage(supabase, input.storyId, input.pageId);
 
   const assets = supabase.storage.from("assets");
   const { data: picture, error } = await assets.download(`page-tests/${input.pageId}/${input.testName}`);
@@ -107,19 +151,13 @@ export async function showTestOnBookPage(input: {
   const { error: uploadError } = await assets.upload(path, Buffer.from(await picture.arrayBuffer()), { contentType: "image/webp", upsert: true });
   if (uploadError) throw new Error(uploadError.message);
 
-  // Boy and girl versions have different names: keep only the one just picked.
-  const older = (await samplePaths(supabase, input.storyId, input.pageId)).filter((other) => other !== path);
+  // Boy and girl versions have different file names: keep only the one just picked.
+  const older = (await listSamples(supabase, input.storyId)).pictures
+    .filter((other) => other.pageId === input.pageId && other.path !== path).map((other) => other.path);
   if (older.length) {
     const { error: removeError } = await assets.remove(older);
     if (removeError) throw new Error(removeError.message);
   }
-  return (await signAssets(supabase, [path]))[path] ?? "";
-}
-
-export async function removePageSample(storyId: string, pageId: string): Promise<void> {
-  const supabase = createServerClient();
-  const paths = await samplePaths(supabase, storyId, pageId);
-  if (!paths.length) return;
-  const { error } = await supabase.storage.from("assets").remove(paths);
-  if (error) throw new Error(error.message);
+  await mark(supabase, input.storyId, input.pageId);
+  return getPageSample(input.storyId, input.pageId);
 }

@@ -10,6 +10,7 @@ import { finishSpreadUpload, startSpreadUpload } from "./backgrounds/pageUploadA
 import { showSamePicture } from "./backgrounds/samePictureActions";
 import { PictureUploadButton } from "./PictureUploadButton";
 import { PageAvatarTest } from "./PageAvatarTest";
+import { getPageSample, setPageSample, type PageSample } from "./page_test/actions";
 import { togglePageCharacter } from "./page_cast/actions";
 import { TokenizeText } from "@/components/TokenizeText";
 import { compositePageText } from "./backgrounds/text/actions";
@@ -142,6 +143,30 @@ export function StoryPagePanel({
   const [girlGenerating, setGirlGenerating] = useState(false);
   const [approved, setApproved] = useState(page.image_approved);
   const [previewEligible, setPreviewEligible] = useState(page.preview_eligible);
+  // "Sample" pages are what every shopper sees on the book page; "Preview"
+  // pages are the ones made with their own child.
+  const [sample, setSample] = useState<PageSample | null>(null);
+  const [savingSample, setSavingSample] = useState(false);
+  const [sampleError, setSampleError] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    getPageSample(story.id, page.id).then((next) => { if (!cancelled) setSample(next); })
+      .catch((e) => { if (!cancelled) setSampleError((e as Error).message); });
+    return () => { cancelled = true; };
+  }, [story.id, page.id]);
+
+  async function toggleSample() {
+    if (!sample) return;
+    setSavingSample(true);
+    setSampleError(null);
+    try {
+      setSample(await setPageSample(story.id, page.id, !sample.marked));
+    } catch (e) {
+      setSampleError((e as Error).message);
+    } finally {
+      setSavingSample(false);
+    }
+  }
 
   const [textImageUrl, setTextImageUrl] = useState<string | null>(page.text_image_url);
   const [textBgUrl, setTextBgUrl] = useState<string | null>(page.text_bg_url);
@@ -1044,6 +1069,7 @@ When I give you a scene idea, output the scene prompt in the correct format.`;
                 });
               }}
               disabled={!boyUrl}
+              title="Preview: made with the customer's own child, after they add a photo"
               className={`px-3 py-2 rounded-lg border text-sm font-medium transition-colors disabled:opacity-40 ${
                 previewEligible
                   ? "bg-purple-50 border-purple-400 text-purple-700"
@@ -1052,6 +1078,19 @@ When I give you a scene idea, output the scene prompt in the correct format.`;
             >
               {previewEligible ? "Preview ✓" : "Preview"}
             </button>
+            <button
+              onClick={toggleSample}
+              disabled={!boyUrl || !sample || savingSample}
+              title="Sample: shown to every shopper on the book page, before they add a photo"
+              className={`px-3 py-2 rounded-lg border text-sm font-medium transition-colors disabled:opacity-40 ${
+                sample?.marked
+                  ? "bg-sky-50 border-sky-400 text-sky-700"
+                  : "bg-white border-gray-300 text-gray-500 hover:border-gray-400"
+              }`}
+            >
+              {sample?.marked ? "Sample ✓" : "Sample"}
+            </button>
+            {sampleError && <span role="alert" className="text-xs text-red-600">{sampleError}</span>}
             {/* Split layout: existing bleed button */}
             {!isSpread && panelBg.type === "scene_bleed" && boyUrl && (
               <button
@@ -1097,6 +1136,8 @@ When I give you a scene idea, output the scene prompt in the correct format.`;
         ageVariants={ageVariantUrls}
         beforeTest={saveOutfit}
         onOpen={setLightboxUrl}
+        sample={sample}
+        onSample={setSample}
       />
 
       {/* ── Section 3: Layout preview ─────────────────────── */}

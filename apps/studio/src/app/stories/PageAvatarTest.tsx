@@ -5,7 +5,8 @@ import { drawsSmallChild, extraAgeBandsFor, mainPictureAges } from "@kitabee/cor
 import { AGE_BANDS } from "./ageBandLabels";
 import { testPageWithAvatar, type PageTestResult } from "../orders/generate/actions";
 import { PageSamplePicker } from "./PageSamplePicker";
-import { listPageTests, listTestAvatars, type PageTest, type TestAvatar } from "./page_test/actions";
+import { listPageTests, listTestAvatars, type PageSample, type PageTest, type TestAvatar } from "./page_test/actions";
+import { createCoverKid } from "./page_test/coverKidActions";
 import type { StoryRow } from "@/lib/supabase/types";
 
 type Band = (typeof AGE_BANDS)[number];
@@ -18,11 +19,16 @@ interface Props {
   /** Saves any outfit still being typed. False means it failed, so don't test. */
   beforeTest: () => Promise<boolean>;
   onOpen: (url: string) => void;
+  sample: PageSample | null;
+  onSample: (sample: PageSample) => void;
 }
 
 /** Fills the page's white figure with an avatar that already exists. */
-export function PageAvatarTest({ pageId, story, sceneReady, ageVariants, beforeTest, onOpen }: Props) {
-  const [source, setSource] = useState<"default" | "orders">("default");
+export function PageAvatarTest({ pageId, story, sceneReady, ageVariants, beforeTest, onOpen, sample, onSample }: Props) {
+  const [source, setSource] = useState<"cover" | "default" | "orders">("cover");
+  const [storeQuality, setStoreQuality] = useState(false);
+  const [makingKid, setMakingKid] = useState(false);
+  const [kidVersion, setKidVersion] = useState(0);
   const [avatars, setAvatars] = useState<TestAvatar[] | null>(null);
   const [avatarId, setAvatarId] = useState<string | null>(null);
   const [gender, setGender] = useState<"boy" | "girl">("boy");
@@ -36,11 +42,17 @@ export function PageAvatarTest({ pageId, story, sceneReady, ageVariants, beforeT
     let cancelled = false;
     setAvatars(null);
     setAvatarId(null);
-    listTestAvatars(source)
-      .then((list) => { if (!cancelled) setAvatars(list); })
+    listTestAvatars(source, story.id)
+      .then((list) => {
+        if (cancelled) return;
+        setAvatars(list);
+        if (source !== "cover" || !list.length) return;
+        setAvatarId(list[0].id);
+        if (list[0].gender) setGender(list[0].gender);
+      })
       .catch((e) => { if (!cancelled) { setAvatars([]); setError(e instanceof Error ? e.message : String(e)); } });
     return () => { cancelled = true; };
-  }, [source]);
+  }, [source, story.id, kidVersion]);
 
   useEffect(() => {
     let cancelled = false;
@@ -58,13 +70,26 @@ export function PageAvatarTest({ pageId, story, sceneReady, ageVariants, beforeT
     setError(null);
     try {
       if (!(await beforeTest())) return;
-      const next = await testPageWithAvatar({ pageId, characterId: avatar.id, gender, ageBand: band });
+      const next = await testPageWithAvatar({ pageId, characterId: avatar.id, gender, ageBand: band, storeQuality });
       setResult(next);
       setPast(await listPageTests(pageId).catch(() => past));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
       setRunning(false);
+    }
+  }
+
+  async function makeCoverKid() {
+    setMakingKid(true);
+    setError(null);
+    try {
+      await createCoverKid(story.id, gender);
+      setKidVersion((version) => version + 1);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setMakingKid(false);
     }
   }
 
@@ -82,13 +107,16 @@ export function PageAvatarTest({ pageId, story, sceneReady, ageVariants, beforeT
 
       <div>
         <div className="flex gap-1.5 mb-2">
+          <button type="button" className={pill(source === "cover")} aria-pressed={source === "cover"} onClick={() => setSource("cover")}>Cover kid</button>
           <button type="button" className={pill(source === "default")} aria-pressed={source === "default"} onClick={() => setSource("default")}>Ready-made</button>
           <button type="button" className={pill(source === "orders")} aria-pressed={source === "orders"} onClick={() => setSource("orders")}>From orders</button>
         </div>
         {avatars === null ? (
           <p className="text-xs text-gray-400">Loading avatars…</p>
         ) : avatars.length === 0 ? (
-          <p className="text-xs text-gray-400">No finished avatars here yet.</p>
+          <p className="text-xs text-gray-400">
+            {source === "cover" ? "No avatar of the child on this cover yet. Make one so your sample pages show the same kid." : "No finished avatars here yet."}
+          </p>
         ) : (
           <div className="flex flex-wrap gap-2">
             {avatars.map((a) => (
@@ -105,6 +133,15 @@ export function PageAvatarTest({ pageId, story, sceneReady, ageVariants, beforeT
                 <span className="block truncate text-[10px] text-gray-500 px-1 py-0.5">{a.label}</span>
               </button>
             ))}
+          </div>
+        )}
+        {source === "cover" && avatars !== null && (
+          <div className="mt-2 flex flex-wrap items-center gap-3">
+            <button type="button" onClick={makeCoverKid} disabled={makingKid || running}
+              className="text-xs font-semibold px-3 py-1.5 rounded-lg border border-brand-400 text-brand-700 hover:bg-brand-50 disabled:opacity-50">
+              {makingKid ? "Making the avatar…" : avatars.length ? `Make another from the ${gender} cover` : `Make avatar from the ${gender} cover`}
+            </button>
+            <span className="text-xs text-gray-400">{makingKid ? "This takes a minute or two." : "Usually about $0.30. Once per book."}</span>
           </div>
         )}
       </div>
@@ -127,6 +164,11 @@ export function PageAvatarTest({ pageId, story, sceneReady, ageVariants, beforeT
         <p className="text-xs text-amber-700">This page has no {band} version yet, so the test will use the 5-8 one. The button beside &quot;Age bands&quot; above makes it.</p>
       )}
 
+      <label className="flex items-center gap-2 text-xs text-gray-600">
+        <input type="checkbox" checked={storeQuality} onChange={(e) => setStoreQuality(e.target.checked)} />
+        Sharp version for the store (4K). Use this for sample pages.
+      </label>
+
       <div className="flex flex-wrap items-center gap-3">
         <button
           type="button"
@@ -140,7 +182,7 @@ export function PageAvatarTest({ pageId, story, sceneReady, ageVariants, beforeT
           {running ? "This takes about a minute."
             : !sceneReady ? "Generate the scene first."
             : !avatar ? "Pick an avatar to start."
-            : "One image, about $0.07. The first test of a book costume adds about $0.09."}
+            : `One image, about $${storeQuality ? "0.15" : "0.07"}. The first test of a book costume adds about $0.09.`}
         </span>
       </div>
 
@@ -182,7 +224,7 @@ export function PageAvatarTest({ pageId, story, sceneReady, ageVariants, beforeT
         </div>
       )}
 
-      <PageSamplePicker storyId={story.id} pageId={pageId} tests={past} fallbackGender={gender} />
+      <PageSamplePicker storyId={story.id} pageId={pageId} tests={past} fallbackGender={gender} sample={sample} onSample={onSample} />
     </section>
   );
 }

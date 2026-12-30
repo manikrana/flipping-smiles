@@ -56,6 +56,8 @@ export const GEMINI_CALL_COST_USD: Record<string, number> = {
   costumed_sheet_generate: 0.09,
   // 1K output, one attempt.
   page_test_fillin: 0.07,
+  // 4K output, one attempt: the same test at store quality.
+  page_sample_fillin: 0.15,
   character_sheet: 0.12,
   character_head_sheet: 0.12,
 };

@@ -5,7 +5,7 @@ require "json"
 require "net/http"
 require "uri"
 
-EXCLUDED_PREFIXES = %w[marketing reference-images lora-training].freeze
+EXCLUDED_PREFIXES = %w[marketing reference-images lora-training book-samples].freeze
 
 supabase_url = ENV.fetch("SUPABASE_URL").sub(%r{/$}, "")
 service_key = ENV.fetch("SUPABASE_SERVICE_ROLE_KEY")

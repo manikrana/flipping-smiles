@@ -22,6 +22,7 @@ export type GeminiCallType =
   | "costumed_sheet_judge"
   // Studio's "Test with an avatar" on a story page.
   | "page_test_fillin"
+  | "page_sample_fillin"
   | "order_head_angle"
   | "order_hair_reference_judge"
   | "order_hair_judge"

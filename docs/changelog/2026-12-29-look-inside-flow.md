@@ -8,7 +8,10 @@
 - **The character** is shown large, and the button reads "Looks great, show me the pages".
 - **Same child, another book.** The last character made in a browser is offered again (30-day httpOnly cookie, `lib/savedHero.ts`). "Forget this character" clears it. No photo is stored.
 - **Preview** says how many more scenes are in the book, and the order button is pinned on phones.
-- **Studio, Pages tab:** "Sample on the book page" copies an avatar test to `book-samples/{storyId}/` in storage. A test made with a child's avatar needs a tick that their parent gave permission. A book with no samples shows only its cover.
+- **Studio, Pages tab:** a "Sample" button beside "Preview". Sample pages are what every shopper sees on the book page; Preview pages are made with the customer's own child. The store shows up to 4 sample pages, in story order, once each has a picture. Marks and pictures live in `book-samples/{storyId}/` in storage.
+- **Same kid as the cover.** "Test with an avatar" has a "Cover kid" tab that makes an avatar from the book's cover (`cover-kids/{storyId}/`, usually about $0.30, once per book), and a "Sharp version for the store" option (4K, about $0.15 a page). A sample made with a real child's avatar needs a tick that their parent gave permission.
+- **Local development only:** marked pages without a picture show the white mannequin scene.
+- `scripts/delete-supabase-orphans.rb` now skips `book-samples`, which the database doesn't reference.
 
 **Analytics.** New events: `book_sample_viewed`, `book_cta_clicked` (with `placement`: card, sticky or reader). `order_started` now means someone reached the form from the book page, so its numbers can't be compared with earlier ones.
 

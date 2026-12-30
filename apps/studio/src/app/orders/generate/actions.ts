@@ -1,6 +1,6 @@
 "use server";
 
-import { confirmSceneStretch, heroShadowInstruction, PRESERVE_SCENE_GEOMETRY, SCENE_STRETCH_CHECK, cleanPageOutfit, finishedPictureKey, pageOutfitCoversHair, pageOutfitInstruction, pageOutfitJudgePrompt, pageOutfitPreserveException, PAGE_OUTFIT_REFERENCE_NOTE, spreadAspectRatioIssue, sourcePhotoHairPrompt, type SourcePhotoBun, pageTestName } from "@kitabee/core";
+import { confirmSceneStretch, heroShadowInstruction, PRESERVE_SCENE_GEOMETRY, SCENE_STRETCH_CHECK, cleanPageOutfit, finishedPictureKey, pageOutfitCoversHair, pageOutfitInstruction, pageOutfitJudgePrompt, pageOutfitPreserveException, PAGE_OUTFIT_REFERENCE_NOTE, spreadAspectRatioIssue, sourcePhotoHairPrompt, type SourcePhotoBun, pageTestName, COVER_KIDS_FOLDER } from "@kitabee/core";
 
 import { createServerClient } from "@/lib/supabase/server";
 import { signAsset, signAssets, resolveStoragePath } from "@/lib/supabase/assets";
@@ -2061,6 +2061,8 @@ export async function testPageWithAvatar(input: {
   characterId: string;
   gender: "boy" | "girl";
   ageBand: string;
+  /** Sharp enough for the Store's full-screen sample pages. Costs more. */
+  storeQuality?: boolean;
 }): Promise<PageTestResult> {
   const supabase = createServerClient();
   const heroGender = input.gender === "girl" ? "girl" : "boy";
@@ -2113,12 +2115,13 @@ export async function testPageWithAvatar(input: {
     bodyUrl, sceneUrl, heroGender, undefined, sceneContext, !!costumedPath, portraitUrl, headSheetUrl,
     head?.reference, head?.hairContext, photoBun, undefined,
     heroShadowInstruction({ storyId: page.story_id, kind: "page", scenePrompt: sceneContext }),
-    pageOutfit, "1K",
+    pageOutfit, input.storeQuality ? "4K" : "1K",
   );
-  await log("page_test_fillin");
+  await log(input.storeQuality ? "page_sample_fillin" : "page_test_fillin");
 
-  const webp = await sharp(image).webp({ quality: 92 }).toBuffer();
-  const path = await uploadBufferToStorage(supabase, webp, `page-tests/${page.id}/${pageTestName(Date.now(), heroGender, character.is_default)}`);
+  const webp = await sharp(image).resize({ width: 2400, withoutEnlargement: true }).webp({ quality: 88 }).toBuffer();
+  const madeUp = character.is_default || !!character.cartoon_image_url?.startsWith(`${COVER_KIDS_FOLDER}/`);
+  const path = await uploadBufferToStorage(supabase, webp, `page-tests/${page.id}/${pageTestName(Date.now(), heroGender, madeUp)}`);
 
   // The picture is already paid for and saved, so a failed check never loses it.
   const check = async (run: Promise<{ isMatch: boolean; reason: string }>) => {
