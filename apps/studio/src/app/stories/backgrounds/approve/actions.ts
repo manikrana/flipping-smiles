@@ -2,7 +2,7 @@
 
 import { extraAgeBandsFor } from "@kitabee/core";
 import { createServerClient } from "@/lib/supabase/server";
-import { signAsset } from "@/lib/supabase/assets";
+import { resolveStoragePath, signAsset } from "@/lib/supabase/assets";
 import { revalidatePath } from "next/cache";
 import { getGemini, NANO_BANANA_2_MODEL, extractImageBuffer, urlToInlineData } from "@/lib/gemini";
 import { STYLE_TOKEN, STYLE_TOKEN_SHARP, FORBIDDEN_STYLES, DISSOLVE_FUNCTION } from "@/lib/scenePromptParts";
@@ -242,7 +242,7 @@ export async function generateSpreadScene(
 
   const { data: page } = await supabase
     .from("story_pages")
-    .select("id, scene_prompt, image_url")
+    .select("id, scene_prompt, image_url, continuity_reference_page_id")
     .eq("id", pageId)
     .eq("story_id", storyId)
     .single();
@@ -397,6 +397,38 @@ export async function generateSpreadScene(
   // entirely in the text prompt above.
   const parts: Parameters<typeof model.generateContent>[0] = [];
 
+  // Use the base illustration, without the printed text or a personalized child.
+  // Fail before generation if a selected reference can't be supplied.
+  const sharp = (await import("sharp")).default;
+  const referenceId = page.continuity_reference_page_id;
+  if (referenceId) {
+    if (referenceId === pageId) throw new Error("Choose a different page for continuity.");
+    const { data: reference, error } = await supabase
+      .from("story_pages")
+      .select("image_url")
+      .eq("id", referenceId)
+      .eq("story_id", storyId)
+      .single();
+    if (error || !reference?.image_url) {
+      throw new Error("Continuity reference unavailable. Select an illustrated page in this story or clear the reference.");
+    }
+    const { data: image, error: downloadError } = await supabase.storage
+      .from("assets")
+      .download(resolveStoragePath(reference.image_url));
+    if (downloadError || !image) throw new Error("Could not download the continuity reference. Please retry.");
+    const jpeg = await sharp(Buffer.from(await image.arrayBuffer()))
+      .resize({ width: 2048, withoutEnlargement: true })
+      .jpeg({ quality: 90 })
+      .toBuffer();
+    parts.push({ inlineData: { data: jpeg.toString("base64"), mimeType: "image/jpeg" } });
+    parts.push(
+      "ENVIRONMENT REFERENCE ONLY. Preserve the same physical setting, camera viewpoint, architecture, " +
+      "furniture placement, relative positions of windows and doors, materials, colors and lighting " +
+      "unless the new scene explicitly changes them. Follow the new scene for action, poses and cast. " +
+      "Ignore all figures in the reference, including the white placeholder. Do not copy or duplicate them."
+    );
+  }
+
   for (const char of castChars.filter((c) => c.sheet_url).slice(0, 6)) {
     parts.push(await urlToInlineData(char.sheet_url!));
     // cast_characters.description ends with the story's generic render
@@ -413,8 +445,6 @@ export async function generateSpreadScene(
 
   const result = await model.generateContent(parts);
   const geminiBuffer = extractImageBuffer(result.response);
-
-  const sharp = (await import("sharp")).default;
 
   // The prompt asks Gemini for an asymmetric zone split (the scene zone is
   // 60% of the width, and characters are explicitly allowed to bleed a bit
