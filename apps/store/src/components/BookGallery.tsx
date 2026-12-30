@@ -6,6 +6,7 @@ import { RichText } from "./RichText";
 import { ShippingNote } from "./ShippingNote";
 import { TrackedLink } from "./TrackedLink";
 import { track } from "@/lib/track";
+import { BOOK_CTA, BOOK_CTA_LAST_PAGE, BOOK_CTA_NOTE } from "@/lib/bookCta";
 import type { BookSample } from "@/lib/bookSamples";
 import type { LayoutType, TextPanelBg, TextStyle } from "@/lib/supabase/types";
 
@@ -15,6 +16,8 @@ interface Props {
   storyId: string;
   title: string;
   priceUsd: number;
+  /** Story pages in the whole book, for "10 more scenes to go". */
+  totalPages: number;
   createHref: string;
   layoutType: LayoutType;
   textStyle: TextStyle;
@@ -88,11 +91,18 @@ function Reader({ page, onPage, onClose, wide, ...book }: Props & {
   onPage: (page: number) => void;
   onClose: () => void;
 }) {
-  const { samples, storyId, title, priceUsd, createHref, textStyle } = book;
+  const { samples, storyId, title, priceUsd, totalPages, createHref, textStyle } = book;
   const dialog = useRef<HTMLDialogElement>(null);
   const touchX = useRef<number | null>(null);
   const seen = useRef(new Set<number>());
   const sample = samples[page];
+  const last = page === samples.length - 1;
+  const pagesLeft = totalPages - samples.length;
+  // The bar opens on the price, then turns the reader's thoughts to their own
+  // child. The price stays in view on every page.
+  const message = last && pagesLeft > 0
+    ? `${pagesLeft} more ${wide ? "scene" : "page"}${pagesLeft === 1 ? "" : "s"} to go. Who\u2019s the star?`
+    : page > 0 || last ? `This is ${sample.heroName}\u2019s story. Yours stars your child.` : null;
 
   // A native modal dialog keeps keyboard focus inside and closes on Escape.
   useEffect(() => {
@@ -164,20 +174,27 @@ function Reader({ page, onPage, onClose, wide, ...book }: Props & {
           <button type="button" className={arrow} onClick={() => turn(1)} disabled={page === samples.length - 1} aria-label="Next page"><span aria-hidden>›</span></button>
         </div>
 
-        <footer className="flex shrink-0 items-center justify-between gap-4 border-t border-ink/10 bg-ink/5 px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:px-8 [@media(max-height:500px)]:py-1.5">
-          <div className="flex flex-col sm:flex-row sm:items-baseline sm:gap-2">
-            <span className="font-display text-xl font-bold sm:text-2xl">${priceUsd}</span>
-            <ShippingNote />
+        <footer className="flex shrink-0 flex-col gap-2.5 border-t border-ink/10 bg-ink/5 px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:px-8 [@media(max-height:500px)]:py-1.5">
+          {/* Fixed height on phones, so the page above doesn't jump as the message changes. */}
+          <div aria-live="polite" className="flex min-h-11 items-center justify-between gap-3 sm:min-h-0 sm:flex-col sm:items-start sm:justify-center sm:gap-0.5">
+            {message && <p className="font-display text-base font-semibold leading-snug sm:text-xl [@media(max-height:500px)]:text-sm">{message}</p>}
+            <p className={`flex shrink-0 items-baseline ${message ? "flex-col sm:flex-row sm:gap-1.5" : "gap-2"}`}>
+              <span className={message ? "text-sm font-bold" : "font-display text-xl font-bold sm:text-2xl"}>${priceUsd}</span>
+              <ShippingNote />
+            </p>
           </div>
-          <TrackedLink
-            href={createHref}
-            event="book_cta_clicked"
-            storyId={storyId}
-            placement="reader"
-            className="rounded-2xl bg-brand-500 px-5 py-3.5 text-center text-sm font-bold text-white transition-colors hover:bg-brand-600 sm:px-8 sm:text-base [@media(max-height:500px)]:py-2.5"
-          >
-            See your child in this book, free
-          </TrackedLink>
+          <div className="flex shrink-0 flex-col items-center gap-1.5 sm:flex-row-reverse sm:gap-5">
+            <TrackedLink
+              href={createHref}
+              event="book_cta_clicked"
+              storyId={storyId}
+              placement={last ? "reader_last_page" : "reader"}
+              className="w-full rounded-2xl bg-brand-500 px-5 py-3.5 text-center text-sm font-bold text-white transition-colors hover:bg-brand-600 sm:w-auto sm:min-w-72 sm:px-8 sm:text-base [@media(max-height:500px)]:py-2.5"
+            >
+              {last ? BOOK_CTA_LAST_PAGE : BOOK_CTA}
+            </TrackedLink>
+            <p className="text-xs text-ink/80 sm:text-sm">{BOOK_CTA_NOTE}</p>
+          </div>
         </footer>
       </div>
     </dialog>

@@ -7,6 +7,7 @@ import { BookGallery } from "@/components/BookGallery";
 import { StickyActionBar } from "@/components/StickyActionBar";
 import { TrackedLink } from "@/components/TrackedLink";
 import { loadBookSamples } from "@/lib/bookSamples";
+import { BOOK_CTA, BOOK_CTA_NOTE } from "@/lib/bookCta";
 import { TrackedImage } from "@/components/TrackedImage";
 import { FrontCoverOverlay } from "@/components/FrontCoverOverlay";
 import { ShippingNote } from "@/components/ShippingNote";
@@ -42,9 +43,10 @@ export default async function BookPage({ params }: { params: Promise<{ slug: str
   const coverPath = story.cover_image_url ? resolveStoragePath(story.cover_image_url) : null;
   // The photo -> character pair is the one the homepage already uses.
   const demoPaths = ["marketing/hero/photo.jpg", "marketing/hero/cartoon.jpg"];
-  const [signedMap, samples] = await Promise.all([
+  const [signedMap, samples, { count: totalPages }] = await Promise.all([
     signAssets(supabase, coverPath ? [coverPath, ...demoPaths] : demoPaths),
     loadBookSamples(supabase, story),
+    supabase.from("story_pages").select("id", { count: "exact", head: true }).eq("story_id", story.id),
   ]);
   if (coverPath) story.cover_image_url = signedMap[coverPath] || story.cover_image_url;
   const [demoPhoto, demoCartoon] = demoPaths.map((path) => signedMap[path]);
@@ -87,7 +89,7 @@ export default async function BookPage({ params }: { params: Promise<{ slug: str
 
   return (
     // Bottom padding on phones keeps the footer clear of the pinned button.
-    <div className="relative pt-16 pb-20 lg:pb-0 min-h-screen bg-gradient-to-b from-brand-100 via-accent-100 to-cream overflow-hidden">
+    <div className="relative pt-16 pb-24 lg:pb-0 min-h-screen bg-gradient-to-b from-brand-100 via-accent-100 to-cream overflow-hidden">
       <div className="absolute top-24 -right-32 w-[28rem] h-[28rem] rounded-full bg-brand-400/40 blur-3xl pointer-events-none" />
       <div className="absolute bottom-0 -left-32 w-96 h-96 rounded-full bg-accent-400/35 blur-3xl pointer-events-none" />
       <div className="relative max-w-6xl mx-auto px-6 py-10 lg:py-12">
@@ -103,6 +105,7 @@ export default async function BookPage({ params }: { params: Promise<{ slug: str
               storyId={story.id}
               title={title}
               priceUsd={story.price_usd}
+              totalPages={totalPages ?? 0}
               createHref={createHref}
               layoutType={story.layout_type}
               textStyle={{ ...DEFAULT_TEXT_STYLE, ...(story.text_style ?? {}) }}
@@ -155,9 +158,9 @@ export default async function BookPage({ params }: { params: Promise<{ slug: str
                 placement="card"
                 className="inline-flex items-center justify-center w-full bg-brand-500 hover:bg-brand-600 text-white font-bold px-4 py-4 rounded-2xl text-base transition-all hover:scale-[1.02] shadow-warm"
               >
-                See your child in this book, free
+                {BOOK_CTA}
               </TrackedLink>
-              <p className="text-xs text-ink/60 mt-3">No card needed. You only pay if you love it.</p>
+              <p className="text-sm font-medium text-ink/80 mt-3">{BOOK_CTA_NOTE}</p>
               <p className="text-xs text-ink/60 mt-1.5">
                 🔒 We never keep your child&apos;s photo.{" "}
                 <Link href="/privacy" className="underline underline-offset-2 hover:text-ink">Privacy</Link>
@@ -185,7 +188,10 @@ export default async function BookPage({ params }: { params: Promise<{ slug: str
 
       <StickyActionBar watchId="book-cta">
         <div className="flex items-center gap-4">
-          <span className="font-display text-lg font-bold text-ink">${story.price_usd}</span>
+          <span className="flex flex-col leading-tight">
+            <span className="font-display text-lg font-bold text-ink">${story.price_usd}</span>
+            <ShippingNote />
+          </span>
           <TrackedLink
             href={createHref}
             event="book_cta_clicked"
@@ -193,9 +199,10 @@ export default async function BookPage({ params }: { params: Promise<{ slug: str
             placement="sticky"
             className="flex-1 rounded-2xl bg-brand-500 px-3 py-3.5 text-center text-sm font-bold text-white"
           >
-            See your child in this book, free
+            {BOOK_CTA}
           </TrackedLink>
         </div>
+        <p className="mt-1.5 text-center text-xs text-ink/70">{BOOK_CTA_NOTE}</p>
       </StickyActionBar>
     </div>
   );
