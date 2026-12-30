@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img">
+  <title>Flipping Smiles page-flip signature</title>
+  <rect x="0" y="0" width="128" height="128" rx="0" fill="#382535"/>
+  <g transform="translate(-23.27 -25.6) scale(.582)">
+    <path d="M76 153 C106 150 129 154 150 165 C171 154 194 150 224 153 M94 165 C117 164 134 167 150 174 C166 167 183 164 206 165" fill="none" stroke="#FFD45E" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M190 152Q209 149 224 153Q222 142 216 134Q210 147 190 152Z" fill="#FF8075"/>
+  </g>
+</svg>

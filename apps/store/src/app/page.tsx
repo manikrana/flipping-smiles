@@ -9,7 +9,7 @@ import { HeroTransformation } from "@/components/HeroTransformation";
 import { Wordmark } from "@/components/Wordmark";
 import { fillHeroName, sampleHeroName } from "@/lib/heroNames";
 import { DEFAULT_COVER_LAYOUT } from "@/lib/supabase/types";
-import { HOLIDAY_MODE, HOLIDAY_HERO_STORY_SLUG } from "@/lib/holiday";
+import { storeTheme } from "@/lib/storeTheme";
 import { SHOW_REVIEWS } from "@/lib/socialProof";
 import { SnowCap } from "@/components/holiday/SnowCap";
 import { HeroBackdrop } from "@/components/holiday/HeroBackdrop";
@@ -115,19 +115,20 @@ export default async function HomePage() {
 
   // The holiday hero uses a matching demo portrait and personalized cover.
   let holidayBook: React.ComponentProps<typeof HolidayHeroBook> | null = null;
-  if (HOLIDAY_MODE) {
+  const christmas = storeTheme.christmas;
+  if (christmas) {
     const { data: xmas } = await supabase
       .from("stories")
       .select("*")
-      .eq("slug", HOLIDAY_HERO_STORY_SLUG)
+      .eq("slug", christmas.storySlug)
       .single();
     if (xmas) {
       const name = sampleHeroName(xmas);
       const layout = { ...DEFAULT_COVER_LAYOUT, ...(xmas.cover_layout ?? {}) };
       const title = fillHeroName(xmas.title, name);
       holidayBook = {
-        characterUrl: "/holiday/hero-christmas-character.webp",
-        coverUrl: "/holiday/hero-christmas-cover.webp",
+        characterUrl: christmas.character,
+        coverUrl: christmas.cover,
         storyId: xmas.id,
         storySlug: xmas.slug,
         storyTitle: title,
@@ -148,15 +149,15 @@ export default async function HomePage() {
       };
     }
   }
-  const festive = HOLIDAY_MODE;
+  const festive = Boolean(christmas);
 
   return (
     <div>
 
       {/* ── Hero ─────────────────────────────────────────────────────────────── */}
-      <section className="relative min-h-screen flex items-center pt-16 overflow-hidden bg-cream">
-        {festive ? (
-          <HeroBackdrop />
+      <section className="relative min-h-screen flex items-center pt-16 overflow-hidden bg-cream store-hero">
+        {christmas ? (
+          <HeroBackdrop src={christmas.backdrop} />
         ) : (
           <>
             <div className="absolute top-32 -right-32 w-[32rem] h-[32rem] rounded-full bg-brand-400/25 blur-3xl pointer-events-none" />
@@ -401,7 +402,7 @@ export default async function HomePage() {
       <section className="relative bg-brand-500 py-24">
         <div className="max-w-3xl mx-auto px-6 text-center">
           <AnimatedSection>
-            <Wordmark className="text-5xl text-white block mb-6" />
+            <Wordmark className="text-5xl text-white block mb-6" reversed />
             <h2 className="font-display text-4xl sm:text-5xl font-bold text-white mb-5 leading-tight">
               Ready to make your child<br />the hero of the story?
             </h2>

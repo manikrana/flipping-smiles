@@ -4,11 +4,11 @@ import Image from "next/image";
 // site, public/holiday/hero-night-village.jpg). Shades darken it where the
 // text sits: the left side on desktop, the lower half on phones (where the
 // text stacks under the book), plus a little at the top for the nav.
-export function HeroBackdrop() {
+export function HeroBackdrop({ src }: { src: string }) {
   return (
     <div aria-hidden="true" className="absolute inset-0 pointer-events-none">
       <Image
-        src="/holiday/hero-night-village.jpg"
+        src={src}
         alt=""
         fill
         priority

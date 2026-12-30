@@ -1,0 +1,33 @@
+/* Role-based styling shared by the opt-in Store themes. */
+.fs-themed .store-hero,
+.fs-themed .bg-gradient-to-b.from-brand-50,
+.fs-themed .bg-gradient-to-b.from-brand-100,
+.fs-themed .bg-gradient-to-b.from-brand-200,
+.fs-themed .bg-gradient-to-br.from-brand-400.to-brand-600 {
+  background-image: var(--store-gradient);
+}
+
+.fs-themed :is(section, footer).bg-ink {
+  background-color: var(--store-dark);
+  color: #fff7e8;
+}
+
+.fs-themed :is(a, button).bg-brand-500,
+.fs-themed.fs-holiday :is(a, button).bg-ink {
+  color: var(--store-on-action);
+}
+
+.fs-themed:not(.fs-holiday) .bg-white:not(.fs-keep-white) {
+  background-color: var(--store-card);
+}
+
+.fs-themed .magic-title {
+  background-image:
+    linear-gradient(110deg, transparent 40%, rgb(var(--color-brand-200) / .9) 50%, transparent 60%),
+    linear-gradient(180deg, rgb(var(--color-brand-500)), rgb(var(--color-brand-600)));
+}
+
+.fs-themed :is(a, button, input, textarea, select):focus-visible {
+  outline: 2px solid var(--store-focus);
+  outline-offset: 3px;
+}

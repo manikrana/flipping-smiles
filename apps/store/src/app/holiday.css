@@ -1,12 +1,4 @@
-/* ── Holiday "Midnight Snow" theme (Christmas 2026) ───────────────────────────
-   Site-wide while HOLIDAY_MODE is on (src/lib/holiday.ts puts .fs-holiday on
-   <body>). The store's ink and cream colors are CSS variables (globals.css),
-   so swapping them turns every bg-cream page navy and every text-ink/x and
-   border-ink/x light, at the same opacities. The rules below cover what the
-   swap alone can't: white cards and inputs, the honey page gradients, dark
-   sections and buttons, and glass. Stripe's card form is themed separately
-   (STRIPE_APPEARANCE in src/lib/holiday.ts). */
-
+/* Midnight Snow layout and decorations. Store themes supply optional surface colors. */
 body.fs-holiday {
   --color-ink: 246 239 226;   /* text: warm cream  #F6EFE2 */
   --color-cream: 15 24 48;    /* page: midnight    #0F1830 */
@@ -22,27 +14,27 @@ body.fs-holiday {
 /* Dark buttons would vanish on navy: make them gold */
 .fs-holiday a.bg-ink,
 .fs-holiday button.bg-ink {
-  background-color: #c98a2e;
+  background-color: rgb(var(--color-brand-500, 201 138 46));
 }
 .fs-holiday a.bg-ink:hover,
 .fs-holiday button.bg-ink:hover {
-  background-color: #a96f20;
+  background-color: rgb(var(--color-brand-600, 169 111 32));
 }
 
 /* White surfaces become navy cards */
-.fs-holiday .bg-white:not(.fs-keep-white) { background-color: #1c2a52; }
-.fs-holiday .bg-white\/80 { background-color: rgba(28, 42, 82, 0.8); }
-.fs-holiday .bg-white\/70 { background-color: rgba(28, 42, 82, 0.7); }
+.fs-holiday .bg-white:not(.fs-keep-white) { background-color: var(--store-card, #1c2a52); }
+.fs-holiday .bg-white\/80 { background-color: color-mix(in srgb, var(--store-card, #1c2a52) 80%, transparent); }
+.fs-holiday .bg-white\/70 { background-color: color-mix(in srgb, var(--store-card, #1c2a52) 70%, transparent); }
 .fs-holiday section.bg-white,
-.fs-holiday .min-h-screen.bg-white { background-color: #152044; }
+.fs-holiday .min-h-screen.bg-white { background-color: var(--store-raised, #152044); }
 .fs-holiday .bg-brand-50,
-.fs-holiday .hover\:bg-brand-50:hover { background-color: rgba(201, 138, 46, 0.14); }
+.fs-holiday .hover\:bg-brand-50:hover { background-color: rgb(var(--color-brand-500, 201 138 46) / .14); }
 /* Selected options in forms (e.g. Upload a photo / Boy / Girl): gold tint + outline */
 .fs-holiday .has-\[\:checked\]\:bg-brand-50:has(:checked) {
-  background-color: rgba(201, 138, 46, 0.22);
-  box-shadow: inset 0 0 0 1px rgba(233, 178, 92, 0.9);
+  background-color: rgb(var(--color-brand-500, 201 138 46) / .22);
+  box-shadow: inset 0 0 0 1px rgb(var(--color-brand-500, 233 178 92) / .9);
 }
-.fs-holiday .has-\[\:checked\]\:border-brand-500:has(:checked) { border-color: #e0a24a; }
+.fs-holiday .has-\[\:checked\]\:border-brand-500:has(:checked) { border-color: rgb(var(--color-brand-500, 224 162 74)); }
 
 /* Step bar on create / preview / cart: sit below the string lights */
 .fs-holiday .sticky.top-20 {
@@ -73,12 +65,12 @@ body.fs-holiday {
 .fs-holiday .bg-brand-400\/25,
 .fs-holiday .bg-brand-400\/35,
 .fs-holiday .bg-brand-400\/40,
-.fs-holiday .bg-brand-400\/50 { background-color: rgba(214, 58, 50, 0.2); }
+.fs-holiday .bg-brand-400\/50 { background-color: rgb(var(--color-accent-400, 214 58 50) / .2); }
 .fs-holiday .bg-accent-400\/20,
 .fs-holiday .bg-accent-400\/30,
 .fs-holiday .bg-accent-400\/35,
 .fs-holiday .bg-accent-400\/40,
-.fs-holiday .bg-accent-200\/40 { background-color: rgba(64, 150, 110, 0.14); }
+.fs-holiday .bg-accent-200\/40 { background-color: rgb(var(--color-brand-400, 64 150 110) / .14); }
 .fs-holiday .bg-white\/25.blur-3xl { background-color: rgba(255, 255, 255, 0.08); }
 
 /* Frosted glass on navy (cards and the nav pill) */

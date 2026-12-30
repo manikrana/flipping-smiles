@@ -4,7 +4,6 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { ShippingNote } from "./ShippingNote";
-import { HOLIDAY_MODE } from "@/lib/holiday";
 import { StringLights } from "./holiday/StringLights";
 import { SantaHat } from "./holiday/Decorations";
 import { SnowCap } from "./holiday/SnowCap";
@@ -16,11 +15,16 @@ const links = [
   { href: "/track", label: "Track Order" },
 ];
 
-export function Nav({ cartCount = 0, cartTotal = 0 }: { cartCount?: number; cartTotal?: number }) {
+type NavProps = {
+  cartCount?: number;
+  cartTotal?: number;
+  festive?: boolean;
+  logo?: string;
+};
+
+export function Nav({ cartCount = 0, cartTotal = 0, festive = false, logo }: NavProps) {
   const [scrolled, setScrolled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  // Holiday season: string lights under the pill + Santa hat on the logo.
-  const festive = HOLIDAY_MODE;
 
   useEffect(() => {
     const handler = () => setScrolled(window.scrollY > 20);
@@ -39,14 +43,14 @@ export function Nav({ cartCount = 0, cartTotal = 0 }: { cartCount?: number; cart
           {/* Logo */}
           <Link href="/" className="relative flex items-center shrink-0">
             <Image
-              src="/brand/logo-horizontal.png"
+              src={logo ?? "/brand/logo-horizontal.png"}
               alt="Flipping Smiles"
-              width={1970}
-              height={592}
+              width={logo ? 246 : 1970}
+              height={logo ? 174 : 592}
               priority
               className="h-[50px] w-auto"
             />
-            {festive && <SantaHat />}
+            {festive && !logo && <SantaHat />}
           </Link>
 
           {/* Desktop nav */}

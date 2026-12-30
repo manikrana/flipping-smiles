@@ -1,3 +1,4 @@
+import { storeTheme } from "@/lib/storeTheme";
 import { createServerClient } from "@/lib/supabase/server";
 import { signAssets, resolveStoragePath } from "@/lib/supabase/assets";
 import { getCartId } from "@/lib/cart";
@@ -101,7 +102,7 @@ export default async function CartPage() {
           </p>
         </div>
 
-        <CartForm items={items} companyName={companyName} shippingEnabled={liveShippingEnabled()} />
+        <CartForm items={items} companyName={companyName} shippingEnabled={liveShippingEnabled()} appearance={storeTheme.stripe} />
       </div>
     </div>
   );
