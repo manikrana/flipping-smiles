@@ -7,6 +7,8 @@
 - **Same as print.** The layout numbers for both pages moved from Studio's `lib/printText.ts` to `packages/core/src/frontPages.ts`. Print, Studio's previews and checkout all draw from them. The one change to the layout: text that is mostly capitals now wraps sooner, because it could run off the page.
 - **Limits:** 200 characters and 8 printed lines. English and Western European letters only; print silently drops emoji and other scripts, so they are refused with a message.
 - **Price** is added on the server in `loadCartOrders`, from the saved words. Promo codes that take off a fixed amount are unchanged.
+- **Summary** lists each book, its dedication and any promo code on separate lines, instead of a subtotal.
+- **No live blur on the card** (`glass-still`): in Chrome a light strip could appear across its top as the pointer moved.
 - **Print** uses the parent's words when there are any, otherwise the story's own dedication. Studio's order page shows them. In the Christmas book that page holds the story's opening lines, so a parent's words replace them.
 
 **Analytics.** `dedication_added` and `dedication_removed`, never the words.

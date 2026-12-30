@@ -78,7 +78,7 @@ export function DedicationCard({ orderId, heroName, title, fontFamily, dedicatio
   const busy = disabled || saving;
   const pages = { text: typed.trim() ? typed : dedication.usual, fontFamily, outlined: !typed.trim() };
   return (
-    <section aria-labelledby={`${id}-title`} className="glass rounded-3xl p-5 space-y-4">
+    <section aria-labelledby={`${id}-title`} className="glass glass-still rounded-3xl p-5 space-y-4">
       <div className="flex items-baseline justify-between gap-3">
         <h2 id={`${id}-title`} className="font-semibold text-ink">
           {dedication.saved ? `Your dedication to ${heroName}` : `Add your own words for ${heroName}`}

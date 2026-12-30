@@ -90,6 +90,10 @@ body.fs-holiday {
 .fs-holiday .glass::before {
   background: linear-gradient(115deg, rgba(255, 255, 255, 0.14) 0%, transparent 28%, transparent 72%, rgba(255, 255, 255, 0.06) 100%);
 }
+/* Without the live blur, the navy it would have produced */
+.fs-holiday .glass-still {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.04)), #072066;
+}
 .fs-holiday header .glass {
   background: rgba(15, 24, 48, 0.62);
   border-color: rgba(255, 255, 255, 0.14);

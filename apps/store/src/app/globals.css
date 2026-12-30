@@ -64,6 +64,13 @@
     pointer-events: none;
   }
 
+  /* No live blur. Chrome can smear a card's own bright content (white book
+     pages) into its blur as parts of it redraw, e.g. when the pointer moves. */
+  .glass-still {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
   .glass-dark {
     position: relative;
     isolation: isolate;

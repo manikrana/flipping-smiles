@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { loadStripe, type StripeAddressElementChangeEvent, type StripeAddressElementOptions } from "@stripe/stripe-js";
@@ -146,7 +146,13 @@ function Checkout({ items, companyName, shippingEnabled }: CartFormProps) {
   }, []);
   const dedicationCount = items.filter((item) => item.dedication?.saved).length;
   const itemAmounts = items.map((item) => usdToCents(item.amountUsd));
+  const dedicationCents = items.map((item) => (item.dedication?.saved ? DEDICATION_PRICE_CENTS : 0));
   const quote = priceCart(itemAmounts, promo);
+  // The book on its own; its dedication has its own line in the summary.
+  const bookPrice = (index: number) => ({
+    originalCents: itemAmounts[index] - dedicationCents[index],
+    priceCents: Math.max(0, quote.linePayments[index] - dedicationCents[index]),
+  });
   const shipping = shippingOptions.find((option) => option.service === shippingService);
   const totalCents = quote.totalCents + (shipping?.cents ?? 0);
   const needsShippingQuote = shippingEnabled && !shipping;
@@ -334,7 +340,7 @@ function Checkout({ items, companyName, shippingEnabled }: CartFormProps) {
             <p className="font-semibold text-ink truncate">{items[0].heroName}&apos;s Book</p>
             <p className="text-xs text-ink/40 mt-0.5">{items[0].storyTitle} · Hardcover, printed &amp; shipped</p>
           </div>
-          <CartBookPrice originalCents={itemAmounts[0]} priceCents={quote.linePayments[0]} className="text-xl font-bold" />
+          <CartBookPrice {...bookPrice(0)} className="text-xl font-bold" />
           <button
             type="button"
             onClick={() => handleRemove(items[0].id)}
@@ -353,7 +359,7 @@ function Checkout({ items, companyName, shippingEnabled }: CartFormProps) {
                 <p className="font-semibold text-ink text-sm truncate">{item.heroName}&apos;s Book</p>
                 <p className="text-xs text-ink/40 truncate">{item.storyTitle}</p>
               </div>
-              <CartBookPrice originalCents={itemAmounts[index]} priceCents={quote.linePayments[index]} className="font-semibold" />
+              <CartBookPrice {...bookPrice(index)} className="font-semibold" />
               <button
                 type="button"
                 onClick={() => handleRemove(item.id)}
@@ -465,18 +471,19 @@ function Checkout({ items, companyName, shippingEnabled }: CartFormProps) {
         <dl aria-live="polite" className="glass rounded-3xl p-5 space-y-2 text-sm text-ink">
           {(promo || shippingEnabled || dedicationCount > 0) && (
             <>
-              <div className="flex justify-between gap-3">
-                <dt>Subtotal</dt>
-                <dd className="flex items-baseline gap-1.5">
-                  {formatUsd(quote.subtotalCents)}
-                  {shippingEnabled && <ShippingNote />}
-                </dd>
-              </div>
-              {dedicationCount > 0 && <div className="flex justify-between gap-3 text-ink/70">
-                <dt>Includes your {dedicationCount === 1 ? "dedication" : `${dedicationCount} dedications`}</dt>
-                <dd>{formatUsd(DEDICATION_PRICE_CENTS * dedicationCount)}</dd>
-              </div>}
-              {promo && <div className="flex justify-between gap-3 text-brand-700">
+              {items.map((item, index) => (
+                <Fragment key={item.id}>
+                  <div className="flex justify-between gap-3">
+                    <dt>{item.heroName}&apos;s Book</dt>
+                    <dd>{formatUsd(bookPrice(index).originalCents)}</dd>
+                  </div>
+                  {dedicationCents[index] > 0 && <div className="flex justify-between gap-3">
+                    <dt>{items.length === 1 ? "Your dedication" : `Your dedication to ${item.heroName}`}</dt>
+                    <dd>{formatUsd(dedicationCents[index])}</dd>
+                  </div>}
+                </Fragment>
+              ))}
+              {promo && <div className="flex justify-between gap-3">
                 <dt>Promo code {promo.code}</dt><dd>−{formatUsd(quote.discountCents)}</dd>
               </div>}
             </>
