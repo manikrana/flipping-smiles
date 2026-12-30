@@ -52,8 +52,10 @@ export default function PrivacyPage() {
           <section>
             <h2 className="font-display text-xl font-semibold text-ink mb-3">4. How long we keep data</h2>
             <p className="mb-3">
-              We do not keep your child&apos;s original photo. It is used once, in memory, to create the
-              illustrated character and is never saved to our storage.
+              Your child&apos;s original photo is processed in memory to create the illustrated character.
+              We do not save the photo in our storage or in your browser. Once the character is ready,
+              this browser remembers the illustrated character for 30 days so you can use it in another
+              book. Select “Forget saved character” when personalizing a book to remove that shortcut.
             </p>
             <p>
               We keep the illustrated character and the pages generated from it for as long as needed to
