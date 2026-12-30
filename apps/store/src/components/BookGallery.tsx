@@ -15,9 +15,8 @@ interface Props {
   cover: React.ReactNode;
   samples: BookSample[];
   storyId: string;
-  /** Unfilled title, and the name it shows until a parent types one. */
+  /** Unfilled: still has {{hero_name}}. */
   title: string;
-  sampleName: string;
   priceUsd: number;
   /** Story pages in the whole book, for "10 more scenes to go". */
   totalPages: number;
@@ -72,11 +71,17 @@ export function BookGallery(props: Props) {
 }
 
 function Spread({ sample, storyId, layoutType, textStyle, textPanelBg }: Pick<Props, "storyId" | "layoutType" | "textStyle" | "textPanelBg"> & { sample: BookSample }) {
-  const fill = useHeroText(sample.heroName, sample.gender);
+  const fill = useHeroText();
+  const { name, art, hasOtherArt, sampleNames } = useHeroName();
+  const other = art === "girl" ? "boy" : "girl";
+  const imageUrl = sample.images[art] ?? sample.images[other]!;
+  const otherUrl = sample.images[other];
   return (
+    <>
+    {name && hasOtherArt && otherUrl && otherUrl !== imageUrl && <img src={otherUrl} alt="" aria-hidden className="hidden" />}
     <BookSpread
-      image={{ context: "book_sample", storyId, alt: `A page from the book with ${sample.heroName} as the hero` }}
-      imageUrl={sample.imageUrl}
+      image={{ context: "book_sample", storyId, alt: `A page from the book starring ${sampleNames[art]}` }}
+      imageUrl={imageUrl}
       text={fill(sample.text)}
       textBgUrl={sample.textBgUrl}
       verticalAlign={sample.verticalAlign}
@@ -84,6 +89,7 @@ function Spread({ sample, storyId, layoutType, textStyle, textPanelBg }: Pick<Pr
       textPanelBg={textPanelBg}
       layoutType={layoutType}
     />
+    </>
   );
 }
 
@@ -95,14 +101,14 @@ function Reader({ page, onPage, onClose, wide, ...book }: Props & {
   onPage: (page: number) => void;
   onClose: () => void;
 }) {
-  const { samples, storyId, sampleName, priceUsd, totalPages, createHref, textStyle } = book;
+  const { samples, storyId, priceUsd, totalPages, createHref, textStyle } = book;
   const dialog = useRef<HTMLDialogElement>(null);
   const touchX = useRef<number | null>(null);
   const seen = useRef(new Set<number>());
   const sample = samples[page];
-  const { name } = useHeroName();
-  const title = useHeroText(sampleName)(book.title);
-  const fill = useHeroText(sample.heroName, sample.gender);
+  const { name, art, sampleNames } = useHeroName();
+  const fill = useHeroText();
+  const title = fill(book.title);
   const last = page === samples.length - 1;
   const pagesLeft = totalPages - samples.length;
   // The bar opens on the price, then turns the reader's thoughts to their own
@@ -111,7 +117,7 @@ function Reader({ page, onPage, onClose, wide, ...book }: Props & {
     ? `${pagesLeft} more ${wide ? "scene" : "page"}${pagesLeft === 1 ? "" : "s"} to go${name ? `, all starring ${name}.` : ". Who\u2019s the star?"}`
     // The words are about their child by now, but the pictures aren't yet.
     : name ? `Add a photo to see ${name} in the pictures.`
-    : page > 0 || last ? `This is ${sample.heroName}\u2019s story. Yours stars your child.` : null;
+    : page > 0 || last ? `This is ${sampleNames[art]}\u2019s story. Yours stars your child.` : null;
 
   // A native modal dialog keeps keyboard focus inside and closes on Escape.
   useEffect(() => {

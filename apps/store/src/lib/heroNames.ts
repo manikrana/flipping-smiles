@@ -46,3 +46,8 @@ export function sampleHeroName(
 export function fillHeroName(text: string, name: string, gender: "boy" | "girl" = "boy"): string {
   return personalizeText(text, name, gender);
 }
+
+/** Names for the sample child. A book's own sample name goes with its main (boy) cover. */
+export function sampleNames(story: { id: string; sample_hero_name?: string | null }): { boy: string; girl: string } {
+  return { boy: sampleHeroName(story, "boy"), girl: pickDefaultHeroName(story.id, "girl") };
+}

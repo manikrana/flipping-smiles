@@ -5,11 +5,9 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { OrderForm } from "../OrderForm";
 import { WizardProgress } from "@/components/WizardProgress";
-import { TrackedImage } from "@/components/TrackedImage";
-import { HeroCoverOverlay, HeroNameProvider, HeroText } from "@/components/HeroName";
-import { FRONT_COVER_IMAGE_CLASSES } from "@/lib/coverCrop";
+import { HeroCover, HeroNameProvider, HeroText } from "@/components/HeroName";
 import { DEFAULT_COVER_LAYOUT } from "@/lib/supabase/types";
-import { sampleHeroName, fillHeroName } from "@/lib/heroNames";
+import { sampleNames } from "@/lib/heroNames";
 import { getSavedHero } from "@/lib/savedHero";
 
 export const dynamic = "force-dynamic";
@@ -41,7 +39,8 @@ export default async function CreatePage({ params }: { params: Promise<{ slug: s
     .map((c) => c.cartoon_image_url)
     .filter((p): p is string => !!p);
   const coverPath = story.cover_image_url ? resolveStoragePath(story.cover_image_url) : null;
-  const pathsToSign = coverPath ? [...charPaths, coverPath] : charPaths;
+  const girlCoverPath = story.cover_image_url_girl ? resolveStoragePath(story.cover_image_url_girl) : null;
+  const pathsToSign = [...charPaths, coverPath, girlCoverPath].filter((path): path is string => !!path);
   const [signedMap, savedHero] = await Promise.all([signAssets(supabase, pathsToSign), getSavedHero()]);
   const defaultCharacters = (rawDefaultCharacters ?? []).map((c) => ({
     ...c,
@@ -51,8 +50,10 @@ export default async function CreatePage({ params }: { params: Promise<{ slug: s
     story.cover_image_url = signedMap[coverPath] ?? story.cover_image_url;
   }
 
+  const girlCoverUrl = girlCoverPath ? signedMap[girlCoverPath] || null : null;
+
   return (
-    <HeroNameProvider initialName={savedHero?.heroName} initialGender={savedHero?.gender}>
+    <HeroNameProvider initialName={savedHero?.heroName} initialGender={savedHero?.gender} sampleNames={sampleNames(story)} hasOtherArt={!!girlCoverUrl}>
     <div className="relative pt-20 min-h-screen bg-gradient-to-b from-brand-100 via-accent-100 to-cream">
       {/* overflow-hidden isolated to this layer only -- it breaks position:sticky on ancestors */}
       <div className="absolute inset-0 overflow-hidden pointer-events-none">
@@ -75,17 +76,11 @@ export default async function CreatePage({ params }: { params: Promise<{ slug: s
         <div className="flex items-center gap-3 mb-8">
           <div className="relative w-12 h-12 rounded-lg overflow-hidden bg-brand-50 shrink-0 shadow-sm" style={{ containerType: "size" }}>
             {story.cover_image_url ? (
-              <>
-                <TrackedImage
+                <HeroCover
+                  boyUrl={story.cover_image_url}
+                  girlUrl={girlCoverUrl}
                   context="create_page_cover_reminder"
                   storyId={story.id}
-                  src={story.cover_image_url}
-                  alt={fillHeroName(story.title, sampleHeroName(story))}
-                  className={`w-full h-full ${FRONT_COVER_IMAGE_CLASSES}`}
-                />
-                {/* "boy" matches cover_image_url above -- keep them in sync if a girl cover ever renders here */}
-                <HeroCoverOverlay
-                  sampleName={sampleHeroName(story)}
                   title={story.title}
                   subtitle={layout.subtitle}
                   companyName={companyName}
@@ -97,14 +92,13 @@ export default async function CreatePage({ params }: { params: Promise<{ slug: s
                   overlayOpacity={layout.overlayOpacity}
                   fontFamily={layout.fontFamily}
                 />
-              </>
             ) : (
               <div className="w-full h-full flex items-center justify-center text-xl">📖</div>
             )}
           </div>
           <div>
             <p className="text-xs text-ink/40 font-medium">Personalizing</p>
-            <h1 className="font-display text-lg font-semibold text-ink leading-tight"><HeroText template={story.title} sampleName={sampleHeroName(story)} /></h1>
+            <h1 className="font-display text-lg font-semibold text-ink leading-tight"><HeroText template={story.title} /></h1>
           </div>
         </div>
 

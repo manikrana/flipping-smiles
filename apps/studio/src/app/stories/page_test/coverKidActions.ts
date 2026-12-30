@@ -21,7 +21,7 @@ export async function createCoverKid(storyId: string, gender: "boy" | "girl"): P
   const { data: story } = await supabase.from("stories")
     .select("sample_hero_name, cover_image_url, cover_image_url_girl").eq("id", storyId).single();
   const cover = gender === "girl" ? story?.cover_image_url_girl : story?.cover_image_url;
-  if (!story || !cover) throw new Error(`This book has no ${gender} cover yet.`);
+  if (!story || !cover) throw new Error(`This book has no ${gender} cover yet. Make one under Front Cover first.`);
 
   const response = await fetch(await signAsset(supabase, resolveStoragePath(cover)));
   if (!response.ok) throw new Error("Couldn't read the cover.");

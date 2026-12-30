@@ -37,17 +37,20 @@ export function PageSamplePicker({ storyId, pageId, tests, fallbackGender, sampl
     }
   }
 
-  if (!sample || (!sample.marked && !sample.pictureUrl && !tests.length)) return null;
+  const hasPicture = !!(sample?.pictures.boy || sample?.pictures.girl);
+  const hasBoth = !!(sample?.pictures.boy && sample?.pictures.girl);
+  if (!sample || (!sample.marked && !hasPicture && !tests.length)) return null;
   const needsPermission = !!picked && !picked.readyMade;
   const status = !sample.marked ? "Not a sample page. Press \"Sample\" above to mark it."
-    : !sample.pictureUrl ? "Marked, but shoppers won't see it until you choose a picture below."
-    : "✓ Showing on the book page.";
+    : !hasPicture ? "Marked, but shoppers won't see it until you choose a picture below."
+    : hasBoth ? "✓ Showing on the book page, with a boy and a girl version."
+    : `Showing on the book page. Add a ${sample.pictures.boy ? "girl" : "boy"} version so it matches either child. The store switches once every sample page and the girl cover are ready.`;
 
   return (
     <div className="border-t border-gray-100 pt-4 space-y-3">
       <div>
         <h4 className="text-sm font-semibold text-gray-700">Sample picture</h4>
-        <p className={`text-xs mt-0.5 ${sample.marked ? (sample.pictureUrl ? "text-green-700" : "text-amber-700") : "text-gray-500"}`}>{status}</p>
+        <p className={`text-xs mt-0.5 ${sample.marked ? (hasBoth ? "text-green-700" : "text-amber-700") : "text-gray-500"}`}>{status}</p>
         {sample.markedCount > MAX_BOOK_SAMPLES && (
           <p className="text-xs text-amber-700 mt-0.5">
             {sample.markedCount} pages are marked. The store shows the first {MAX_BOOK_SAMPLES} that have a picture.
@@ -55,8 +58,17 @@ export function PageSamplePicker({ storyId, pageId, tests, fallbackGender, sampl
         )}
       </div>
 
-      {sample.pictureUrl && (
-        <img src={sample.pictureUrl} alt="This page's sample picture" className={`h-20 rounded-md border border-gray-200 ${sample.marked ? "" : "opacity-50"}`} />
+      {hasPicture && (
+        <div className="flex flex-wrap gap-3">
+          {(["boy", "girl"] as const).map((version) => (
+            <figure key={version}>
+              {sample.pictures[version]
+                ? <img src={sample.pictures[version]} alt={`This page's ${version} sample`} className={`h-20 rounded-md border border-gray-200 ${sample.marked ? "" : "opacity-50"}`} />
+                : <div className="flex h-20 w-40 items-center justify-center rounded-md border border-dashed border-gray-300 text-xs text-gray-500">None yet</div>}
+              <figcaption className="mt-1 text-xs text-gray-500">{version === "boy" ? "Boy" : "Girl"}</figcaption>
+            </figure>
+          ))}
+        </div>
       )}
 
       {tests.length > 0 && (
@@ -83,7 +95,7 @@ export function PageSamplePicker({ storyId, pageId, tests, fallbackGender, sampl
         <button type="button" disabled={busy || (needsPermission && !permission)}
           onClick={() => save(picked)}
           className="text-sm font-semibold px-4 py-2 rounded-lg bg-brand-500 hover:bg-brand-600 text-white disabled:opacity-50">
-          {busy ? "Saving…" : `Use as sample picture (${picked.gender ?? fallbackGender})`}
+          {busy ? "Saving…" : `Use as ${picked.gender ?? fallbackGender} sample picture`}
         </button>
       )}
       {error && <p role="alert" className="text-xs text-red-700">{error}</p>}

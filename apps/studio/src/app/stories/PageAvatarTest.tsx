@@ -141,7 +141,7 @@ export function PageAvatarTest({ pageId, story, sceneReady, ageVariants, beforeT
               className="text-xs font-semibold px-3 py-1.5 rounded-lg border border-brand-400 text-brand-700 hover:bg-brand-50 disabled:opacity-50">
               {makingKid ? "Making the avatar…" : avatars.length ? `Make another from the ${gender} cover` : `Make avatar from the ${gender} cover`}
             </button>
-            <span className="text-xs text-gray-400">{makingKid ? "This takes a minute or two." : "Usually about $0.30. Once per book."}</span>
+            <span className="text-xs text-gray-400">{makingKid ? "This takes a minute or two." : "Usually about $0.30. Once for the boy, once for the girl."}</span>
           </div>
         )}
       </div>

@@ -16,6 +16,7 @@ export type Database = {
           age_max: number;
           languages: string[];
           cover_image_url: string | null;
+          cover_image_url_girl?: string | null;
           cover_layout: CoverLayout | null;
           price_usd: number;
           status: "draft" | "ready";

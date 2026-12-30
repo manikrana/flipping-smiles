@@ -4,6 +4,8 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState } from 
 import { FrontCoverOverlay, type FrontCoverOverlayProps } from "./FrontCoverOverlay";
 import { personalizeText } from "@/lib/personalize";
 import { track } from "@/lib/track";
+import { FRONT_COVER_IMAGE_CLASSES } from "@/lib/coverCrop";
+import { TrackedImage } from "./TrackedImage";
 
 type Gender = "boy" | "girl";
 type HeroName = {
@@ -14,6 +16,11 @@ type HeroName = {
   gender: Gender | null;
   /** True once any name typed earlier in this tab has been read back. */
   ready: boolean;
+  /** Which sample child the cover and pages show. */
+  art: Gender;
+  /** The other child's cover and pages are ready to switch to. */
+  hasOtherArt: boolean;
+  sampleNames: Record<Gender, string>;
   setName: (name: string) => void;
   setGender: (gender: Gender) => void;
 };
@@ -25,9 +32,13 @@ const KEY = "flippingsmiles_name";
 const MAX_LENGTH = 24;
 
 /** Keeps the child's name as a parent moves from the book page to the photo form. */
-export function HeroNameProvider({ initialName = "", initialGender = null, children }: {
+export function HeroNameProvider({ initialName = "", initialGender = null, sampleNames, defaultArt = "boy", hasOtherArt, children }: {
   initialName?: string;
   initialGender?: Gender | null;
+  sampleNames: Record<Gender, string>;
+  defaultArt?: Gender;
+  /** Only true when the whole set exists, so a book never mixes two children. */
+  hasOtherArt: boolean;
   children: React.ReactNode;
 }) {
   const [typed, setTyped] = useState(initialName);
@@ -54,6 +65,9 @@ export function HeroNameProvider({ initialName = "", initialGender = null, child
       name: typed.trim().replace(/\s+/g, " "),
       gender,
       ready,
+      art: gender && hasOtherArt ? gender : defaultArt,
+      hasOtherArt,
+      sampleNames,
       setName: (next) => {
         // These characters have a meaning in story text ({{tokens}}, **bold**).
         const clean = next.replace(/[{}*_$<>]/g, "").slice(0, MAX_LENGTH);
@@ -62,7 +76,7 @@ export function HeroNameProvider({ initialName = "", initialGender = null, child
       },
       setGender: (next) => { setGenderState(next); save(typed, next); },
     };
-  }, [typed, gender, ready]);
+  }, [typed, gender, ready, sampleNames, defaultArt, hasOtherArt]);
 
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
@@ -73,24 +87,39 @@ export function useHeroName(): HeroName {
   return value;
 }
 
-/** Book text with the typed name, or the sample child's until there is one. */
-export function useHeroText(sampleName: string, sampleGender: Gender = "boy"): (template: string) => string {
-  const { name, gender } = useHeroName();
-  return (template) => personalizeText(template, name || sampleName, name ? gender ?? sampleGender : sampleGender);
+/** Fills book text with the typed name, or the sample child's until there is one. */
+export function useHeroText(): (template: string) => string {
+  const { name, gender, art, sampleNames } = useHeroName();
+  return (template) => personalizeText(template, name || sampleNames[art], name ? gender ?? art : art);
 }
 
-export function HeroText({ template, sampleName }: { template: string; sampleName: string }) {
-  return <>{useHeroText(sampleName)(template)}</>;
+export function HeroText({ template }: { template: string }) {
+  return <>{useHeroText()(template)}</>;
 }
 
-/** Cover title that follows the typed name. Takes the unfilled title and subtitle. */
-export function HeroCoverOverlay({ sampleName, ...overlay }: FrontCoverOverlayProps & { sampleName: string }) {
-  const fill = useHeroText(sampleName);
-  return <FrontCoverOverlay {...overlay} title={fill(overlay.title)} subtitle={fill(overlay.subtitle)} />;
+/** The cover, with the title and the child on it following the name box. */
+export function HeroCover({ boyUrl, girlUrl, context, storyId, ...overlay }: FrontCoverOverlayProps & {
+  boyUrl: string;
+  girlUrl: string | null;
+  context: string;
+  storyId: string;
+}) {
+  const { name, art, hasOtherArt } = useHeroName();
+  const fill = useHeroText();
+  const url = (art === "girl" && girlUrl) || boyUrl;
+  const other = url === boyUrl ? girlUrl : boyUrl;
+  return (
+    <>
+      <TrackedImage context={context} storyId={storyId} src={url} alt={fill(overlay.title)} className={`w-full h-full ${FRONT_COVER_IMAGE_CLASSES}`} />
+      {/* Fetched once someone starts typing, so the switch is instant. */}
+      {name && hasOtherArt && other && <img src={other} alt="" aria-hidden className="hidden" />}
+      <FrontCoverOverlay {...overlay} title={fill(overlay.title)} subtitle={fill(overlay.subtitle)} />
+    </>
+  );
 }
 
 export function HeroNameBox({ storyId, placement, compact = false }: { storyId: string; placement: string; compact?: boolean }) {
-  const { typed, name, gender, setName, setGender } = useHeroName();
+  const { typed, name, gender, art, setName, setGender } = useHeroName();
   const reported = useRef(false);
   const id = `hero-name-${placement}`;
 
@@ -136,6 +165,7 @@ export function HeroNameBox({ storyId, placement, compact = false }: { storyId: 
         <p aria-live="polite" className="mt-2 text-sm text-ink/70">
           {!name ? "Type a name and watch the book change."
             : !gender ? `Is ${name} a girl or a boy?`
+            : gender !== art ? `The pictures show a sample child. Add a photo to see ${name}.`
             : `Look inside to read ${name}\u2019s story.`}
         </p>
       )}

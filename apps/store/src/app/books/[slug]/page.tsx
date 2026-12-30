@@ -9,12 +9,11 @@ import { TrackedLink } from "@/components/TrackedLink";
 import { loadBookSamples } from "@/lib/bookSamples";
 import { BOOK_CTA_NOTE } from "@/lib/bookCta";
 import { BookCtaLabel } from "@/components/BookCtaLabel";
-import { HeroCoverOverlay, HeroNameBox, HeroNameProvider, HeroText } from "@/components/HeroName";
+import { HeroCover, HeroNameBox, HeroNameProvider, HeroText } from "@/components/HeroName";
 import { TrackedImage } from "@/components/TrackedImage";
 import { ShippingNote } from "@/components/ShippingNote";
-import { FRONT_COVER_IMAGE_CLASSES } from "@/lib/coverCrop";
 import { DEFAULT_COVER_LAYOUT, DEFAULT_TEXT_PANEL_BG, DEFAULT_TEXT_STYLE } from "@/lib/supabase/types";
-import { sampleHeroName, fillHeroName } from "@/lib/heroNames";
+import { sampleNames } from "@/lib/heroNames";
 import { SHOW_REVIEWS } from "@/lib/socialProof";
 
 export const dynamic = "force-dynamic";
@@ -37,19 +36,22 @@ export default async function BookPage({ params }: { params: Promise<{ slug: str
   if (error || !story) notFound();
   const layout = { ...DEFAULT_COVER_LAYOUT, ...(story.cover_layout ?? {}) };
 
-  const heroName = sampleHeroName(story);
-  const title = fillHeroName(story.title, heroName);
   const createHref = `/books/${story.slug}/create`;
 
   const coverPath = story.cover_image_url ? resolveStoragePath(story.cover_image_url) : null;
+  const girlCoverPath = story.cover_image_url_girl ? resolveStoragePath(story.cover_image_url_girl) : null;
   // The photo -> character pair is the one the homepage already uses.
   const demoPaths = ["marketing/hero/photo.jpg", "marketing/hero/cartoon.jpg"];
   const [signedMap, samples, { count: totalPages }] = await Promise.all([
-    signAssets(supabase, coverPath ? [coverPath, ...demoPaths] : demoPaths),
+    signAssets(supabase, [coverPath, girlCoverPath, ...demoPaths].filter((path): path is string => !!path)),
     loadBookSamples(supabase, story),
     supabase.from("story_pages").select("id", { count: "exact", head: true }).eq("story_id", story.id),
   ]);
   if (coverPath) story.cover_image_url = signedMap[coverPath] || story.cover_image_url;
+  const girlCoverUrl = girlCoverPath ? signedMap[girlCoverPath] || null : null;
+  // Tapping "Girl" swaps the cover and every page together, or nothing at all.
+  const bothChildren = !!girlCoverUrl && samples.every((sample) => sample.images.boy && sample.images.girl);
+  const onlyGirl = samples.length > 0 && samples.every((sample) => !sample.images.boy);
   const [demoPhoto, demoCartoon] = demoPaths.map((path) => signedMap[path]);
 
   // fire-and-forget server-side event — never awaited, never blocks render
@@ -62,17 +64,11 @@ export default async function BookPage({ params }: { params: Promise<{ slug: str
   ).catch(() => {});
 
   const cover = story.cover_image_url ? (
-    <>
-      <TrackedImage
+      <HeroCover
+        boyUrl={story.cover_image_url}
+        girlUrl={girlCoverUrl}
         context="book_cover_detail"
         storyId={story.id}
-        src={story.cover_image_url}
-        alt={title}
-        className={`w-full h-full ${FRONT_COVER_IMAGE_CLASSES}`}
-      />
-      {/* "boy" matches cover_image_url above -- keep them in sync if a girl cover ever renders here */}
-      <HeroCoverOverlay
-        sampleName={heroName}
         title={story.title}
         subtitle={layout.subtitle}
         companyName={companyName}
@@ -84,13 +80,12 @@ export default async function BookPage({ params }: { params: Promise<{ slug: str
         overlayOpacity={layout.overlayOpacity}
         fontFamily={layout.fontFamily}
       />
-    </>
   ) : (
     <div className="w-full h-full flex items-center justify-center text-8xl">📖</div>
   );
 
   return (
-    <HeroNameProvider>
+    <HeroNameProvider sampleNames={sampleNames(story)} defaultArt={onlyGirl ? "girl" : "boy"} hasOtherArt={bothChildren}>
     {/* Bottom padding on phones keeps the footer clear of the pinned button. */}
     <div className="relative pt-16 pb-24 lg:pb-0 min-h-screen bg-gradient-to-b from-brand-100 via-accent-100 to-cream overflow-hidden">
       <div className="absolute top-24 -right-32 w-[28rem] h-[28rem] rounded-full bg-brand-400/40 blur-3xl pointer-events-none" />
@@ -107,7 +102,6 @@ export default async function BookPage({ params }: { params: Promise<{ slug: str
               samples={samples}
               storyId={story.id}
               title={story.title}
-              sampleName={heroName}
               priceUsd={story.price_usd}
               totalPages={totalPages ?? 0}
               createHref={createHref}
@@ -121,7 +115,7 @@ export default async function BookPage({ params }: { params: Promise<{ slug: str
             <p className="mb-2 text-xs font-semibold text-brand-600 uppercase tracking-widest">
               Ages {story.age_min}–{story.age_max}
             </p>
-            <h1 className="font-display text-3xl lg:text-4xl font-bold text-ink mb-3 leading-tight break-words"><HeroText template={story.title} sampleName={heroName} /></h1>
+            <h1 className="font-display text-3xl lg:text-4xl font-bold text-ink mb-3 leading-tight break-words"><HeroText template={story.title} /></h1>
 
             {SHOW_REVIEWS && (
               <div className="flex items-center gap-3 mb-4">
@@ -130,7 +124,7 @@ export default async function BookPage({ params }: { params: Promise<{ slug: str
               </div>
             )}
 
-            <p className="text-ink/70 leading-relaxed mb-5"><HeroText template={story.description ?? ""} sampleName={heroName} /></p>
+            <p className="text-ink/70 leading-relaxed mb-5"><HeroText template={story.description ?? ""} /></p>
 
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 mb-5">
               <span className="inline-flex items-baseline gap-1.5">

@@ -21,7 +21,7 @@ export async function listTestAvatars(source: "cover" | "default" | "orders", st
   if (source === "cover") {
     const { data, error } = await finished().like("cartoon_image_url", `${COVER_KIDS_FOLDER}/${storyId}/%`).order("created_at", { ascending: false }).limit(4);
     if (error) throw new Error(error.message);
-    return withPictures(supabase, data.map((c) => ({ ...c, label: "Cover kid", gender: c.default_gender })));
+    return withPictures(supabase, data.map((c) => ({ ...c, label: c.default_gender === "girl" ? "Cover girl" : "Cover boy", gender: c.default_gender })));
   }
 
   if (source === "default") {
@@ -95,16 +95,18 @@ async function listSamples(supabase: Supabase, storyId: string) {
   };
 }
 
-export type PageSample = { marked: boolean; pictureUrl: string | null; markedCount: number };
+export type PageSample = { marked: boolean; pictures: Record<SampleGender, string | null>; markedCount: number };
 
-/** Whether this page is a sample on the Store's book page, and its picture. */
+/** Whether this page is a sample on the Store's book page, and its boy and girl pictures. */
 export async function getPageSample(storyId: string, pageId: string): Promise<PageSample> {
   const supabase = createServerClient();
   const { marked, pictures } = await listSamples(supabase, storyId);
-  const path = pictures.find((picture) => picture.pageId === pageId)?.path;
+  const mine = pictures.filter((picture) => picture.pageId === pageId);
+  const signed = await signAssets(supabase, mine.map((picture) => picture.path));
+  const urlFor = (gender: SampleGender) => signed[mine.find((picture) => picture.gender === gender)?.path ?? ""] || null;
   return {
     marked: marked.includes(pageId),
-    pictureUrl: path ? (await signAssets(supabase, [path]))[path] || null : null,
+    pictures: { boy: urlFor("boy"), girl: urlFor("girl") },
     markedCount: marked.length,
   };
 }
@@ -133,7 +135,7 @@ export async function setPageSample(storyId: string, pageId: string, on: boolean
   return getPageSample(storyId, pageId);
 }
 
-/** Uses a test picture as this page's sample, replacing its earlier one. */
+/** Uses a test picture as this page's boy or girl sample, replacing that one only. */
 export async function saveTestAsSample(input: {
   storyId: string; pageId: string; testName: string; gender: SampleGender; hasPermission: boolean;
 }): Promise<PageSample> {
@@ -151,13 +153,6 @@ export async function saveTestAsSample(input: {
   const { error: uploadError } = await assets.upload(path, Buffer.from(await picture.arrayBuffer()), { contentType: "image/webp", upsert: true });
   if (uploadError) throw new Error(uploadError.message);
 
-  // Boy and girl versions have different file names: keep only the one just picked.
-  const older = (await listSamples(supabase, input.storyId)).pictures
-    .filter((other) => other.pageId === input.pageId && other.path !== path).map((other) => other.path);
-  if (older.length) {
-    const { error: removeError } = await assets.remove(older);
-    if (removeError) throw new Error(removeError.message);
-  }
   await mark(supabase, input.storyId, input.pageId);
   return getPageSample(input.storyId, input.pageId);
 }

@@ -1,20 +1,19 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { BOOK_SAMPLES_FOLDER, MAX_BOOK_SAMPLES, parseBookSampleMark, parseBookSampleName } from "@kitabee/core";
 import { resolveStoragePath, signAssets } from "@/lib/supabase/assets";
-import { sampleHeroName } from "@/lib/heroNames";
 import type { VerticalAlign } from "@/components/BookSpread";
 
 export type BookSample = {
-  pageId: string; imageUrl: string;
+  pageId: string;
+  /** The same page starring the sample boy and the sample girl. At least one. */
+  images: { boy: string | null; girl: string | null };
   /** Unfilled: still has {{hero_name}} and the pronoun tokens. */
   text: string;
-  /** The child in the picture, named until a parent types their own. */
-  heroName: string; gender: "boy" | "girl";
   textBgUrl: string | null; verticalAlign: VerticalAlign;
 };
-type Story = { id: string; sample_hero_name?: string | null };
+type Story = { id: string };
 type PageRow = { id: string; image_url: string | null; text: string | null; text_bg_url: string | null; vertical_align: VerticalAlign | null };
-type Picked = { page: PageRow; path: string; gender: "boy" | "girl" };
+type Picked = { page: PageRow; boy: string | null; girl: string | null };
 
 /**
  * Pages marked "Sample" in Studio, in story order, once they have a finished
@@ -45,10 +44,13 @@ export async function loadBookSamples(supabase: SupabaseClient, story: Story): P
     if (marked.length) query = query.in("id", marked);
     const { data: pages } = await query;
 
-    return await toSamples(supabase, story, ((pages ?? []) as PageRow[]).flatMap((page): Picked[] => {
-      const picture = pictures.find((candidate) => candidate.pageId === page.id);
-      if (picture && marked.length) return [{ page, path: picture.path, gender: picture.gender }];
-      return mannequins && page.image_url ? [{ page, path: resolveStoragePath(page.image_url), gender: "boy" }] : [];
+    return await toSamples(supabase, ((pages ?? []) as PageRow[]).flatMap((page): Picked[] => {
+      const pathFor = (gender: "boy" | "girl") =>
+        pictures.find((picture) => picture.pageId === page.id && picture.gender === gender)?.path ?? null;
+      const [boy, girl] = [pathFor("boy"), pathFor("girl")];
+      // The white figure stands in for either child.
+      const figure = mannequins && page.image_url ? resolveStoragePath(page.image_url) : null;
+      return boy || girl || figure ? [{ page, boy: boy ?? figure, girl: girl ?? figure }] : [];
     }).slice(0, MAX_BOOK_SAMPLES));
   } catch (error) {
     console.error("[book-samples]", (error as Error).message);
@@ -56,24 +58,19 @@ export async function loadBookSamples(supabase: SupabaseClient, story: Story): P
   }
 }
 
-async function toSamples(
-  supabase: SupabaseClient,
-  story: Story,
-  picked: Picked[],
-): Promise<BookSample[]> {
+async function toSamples(supabase: SupabaseClient, picked: Picked[]): Promise<BookSample[]> {
   const textBg = (page: PageRow) => (page.text_bg_url ? resolveStoragePath(page.text_bg_url) : null);
-  const signed = await signAssets(supabase, picked.flatMap(({ page, path }) => [path, textBg(page)]).filter((path): path is string => !!path));
-  return picked.flatMap(({ page, path, gender }) => {
-    if (!signed[path]) return [];
-    const heroName = sampleHeroName(story, gender);
-    const background = textBg(page);
+  const paths = picked.flatMap(({ page, boy, girl }) => [boy, girl, textBg(page)]).filter((path): path is string => !!path);
+  const signed = await signAssets(supabase, [...new Set(paths)]);
+  const url = (path: string | null) => (path ? signed[path] || null : null);
+  return picked.flatMap(({ page, boy, girl }) => {
+    const images = { boy: url(boy), girl: url(girl) };
+    if (!images.boy && !images.girl) return [];
     return [{
       pageId: page.id,
-      imageUrl: signed[path],
-      heroName,
-      gender,
+      images,
       text: page.text ?? "",
-      textBgUrl: background ? signed[background] || null : null,
+      textBgUrl: url(textBg(page)),
       verticalAlign: page.vertical_align ?? "bottom",
     }];
   });
