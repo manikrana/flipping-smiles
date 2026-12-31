@@ -108,3 +108,23 @@ export async function sendAdminNewOrderNotification({
     `,
   });
 }
+
+export async function sendReviewInvitation(to: string, requestId: string, token: string, postalAddress: string) {
+  const url = new URL(`/review/${token}`, process.env.REVIEW_STORE_ORIGIN || "https://www.flippingsmiles.com");
+  const preferences = new URL(url);
+  preferences.searchParams.set("preferences", "1");
+  const unsubscribeUrl = preferences.toString();
+  const { error } = await getResend().emails.send({
+    from: FROM,
+    to,
+    subject: "How was your Flipping Smiles book?",
+    text: [
+      "We’d love to hear how your book turned out. An honest review helps other families decide if it’s right for them.",
+      `Leave a review: ${url}`,
+      "You can write a few words or add an optional photo of the book. Please keep children’s faces, names, voices and addresses out of any media.",
+      `Stop future review requests: ${unsubscribeUrl}`,
+      postalAddress,
+    ].join("\n\n"),
+  }, { idempotencyKey: `book-review/${requestId}` });
+  if (error) throw new Error("Resend rejected the review request.");
+}

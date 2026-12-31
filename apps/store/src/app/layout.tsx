@@ -1,3 +1,4 @@
+import { headers } from "next/headers";
 import type { Metadata } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
@@ -78,6 +79,7 @@ async function getCartSummary(): Promise<{ count: number; total: number }> {
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const [{ count: cartCount, total: cartTotal }, savedHero] = await Promise.all([getCartSummary(), getSavedHero()]);
+  const privateReview = (await headers()).get("x-store-private-review") === "1";
   const showNotice = noticeActive();
   const themeStyle = storeThemeStyle(storeTheme);
   const festive = Boolean(storeTheme.christmas);
@@ -93,9 +95,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <link rel="stylesheet" href={GOOGLE_BOLD_FONTS_URL} />
       </head>
       <body style={themeStyle} className={`min-h-screen bg-cream text-ink antialiased font-sans${festive ? " fs-holiday" : ""}${themeStyle ? " fs-themed" : ""}${showNotice ? " has-notice" : ""}`}>
-        <GoogleTagManagerNoScript />
-        <GoogleTagManagerScript />
-        <PageViewTracker />
+        {!privateReview && <><GoogleTagManagerNoScript /><GoogleTagManagerScript /><PageViewTracker /></>}
         {festive && <SiteSnowfall />}
         {showNotice && <ShippingNotice />}
         <SavedCharacterProvider initial={savedHero}>

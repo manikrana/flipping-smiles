@@ -14,7 +14,7 @@ import { TrackedImage } from "@/components/TrackedImage";
 import { ShippingNote } from "@/components/ShippingNote";
 import { DEFAULT_COVER_LAYOUT, DEFAULT_TEXT_PANEL_BG, DEFAULT_TEXT_STYLE } from "@/lib/supabase/types";
 import { sampleNames } from "@/lib/heroNames";
-import { SHOW_REVIEWS } from "@/lib/socialProof";
+import { BookReviews } from "@/components/BookReviews";
 
 export const dynamic = "force-dynamic";
 
@@ -117,12 +117,6 @@ export default async function BookPage({ params }: { params: Promise<{ slug: str
             </p>
             <h1 className="font-display text-3xl lg:text-4xl font-bold text-ink mb-3 leading-tight break-words"><HeroText template={story.title} /></h1>
 
-            {SHOW_REVIEWS && (
-              <div className="flex items-center gap-3 mb-4">
-                <span className="text-brand-500">★★★★★</span>
-                <span className="text-sm text-ink/40">4.9 · Loved by 500+ families</span>
-              </div>
-            )}
 
             <p className="text-ink/70 leading-relaxed mb-5"><HeroText template={story.description ?? ""} /></p>
 
@@ -191,6 +185,8 @@ export default async function BookPage({ params }: { params: Promise<{ slug: str
           </div>
         </div>
       </div>
+
+      <BookReviews storyId={story.id} />
 
       <StickyActionBar watchId="book-cta">
         <div className="flex items-center gap-4">

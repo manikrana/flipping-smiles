@@ -1,3 +1,4 @@
+import type { ReviewFunctions, ReviewTables } from "@kitabee/core";
 import type { BookShippingQuote } from "@kitabee/core";
 
 export type AdminFulfillmentJobKind =
@@ -229,6 +230,7 @@ type OrderRow_ = {
   status: string;
   stripe_payment_intent_id: string | null;
   delivery_details_in_stripe: boolean;
+  contact_email?: string | null;
   shipping_quote: BookShippingQuote | null;
   pdf_url: string | null;
   cover_image_url: string | null;
@@ -358,7 +360,7 @@ export const DEFAULT_TEXT_STYLE: TextStyle = {
 
 export type Database = {
   public: {
-    Tables: {
+    Tables: ReviewTables & {
       order_fulfillment_jobs: {
         Row: FulfillmentJob;
         Insert: Pick<FulfillmentJob, "order_id" | "kind">;
@@ -543,7 +545,7 @@ export type Database = {
       };
     };
     Views: Record<string, never>;
-    Functions: {
+    Functions: ReviewFunctions & {
       claim_order_fulfillment_job: {
         Args: { p_kind: FulfillmentJob["kind"]; p_order_id?: string };
         Returns: FulfillmentJob[];

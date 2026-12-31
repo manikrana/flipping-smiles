@@ -20,6 +20,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <Link href="/characters" className="hover:text-gray-900">Characters</Link>
             <Link href="/default-characters" className="hover:text-gray-900">Default Characters</Link>
             <Link href="/orders" className="hover:text-gray-900">Orders</Link>
+            <Link href="/reviews" className="hover:text-gray-900">Reviews</Link>
             <Link href="/analytics" className="hover:text-gray-900">Analytics</Link>
             <Link href="/settings" className="hover:text-gray-900">Settings</Link>
           </nav>

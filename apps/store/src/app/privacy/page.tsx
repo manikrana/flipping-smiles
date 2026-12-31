@@ -67,6 +67,16 @@ export default function PrivacyPage() {
           </section>
 
           <section>
+            <h2 className="font-display text-xl font-semibold text-ink mb-3">Book reviews</h2>
+            <p>
+              After delivery, we may email you a private link to review your book. Written reviews are
+              optional, and you can separately choose whether to share book photos or video. Only
+              reviewed material you gave us permission to publish can appear publicly. Use the preference
+              link in your invitation to stop review requests, or contact us to remove published media.
+            </p>
+          </section>
+
+          <section>
             <h2 className="font-display text-xl font-semibold text-ink mb-3">5. Third parties we use</h2>
             <ul className="list-disc pl-5 space-y-1.5">
               <li><strong>Google Gemini</strong> — to generate cartoon illustrations from your child&apos;s photo</li>
