@@ -56,6 +56,7 @@ const grandHotel = localFont({
 });
 
 export const metadata: Metadata = {
+  icons: { icon: { url: "/brand/browser-icon.svg", type: "image/svg+xml" } },
   title: "Flipping Smiles — Personalized Books for Kids",
   description: "Upload a photo, pick a story, and watch your child become the Pixar-style hero of their very own hardcover book.",
 };
