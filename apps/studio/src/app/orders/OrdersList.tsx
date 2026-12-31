@@ -27,6 +27,7 @@ export type OrderItem = {
   created_at: string;
   story: { id: string; title: string } | null;
   needs_attention?: boolean;
+  review_eligible?: boolean;
   cartoon_url?: string | null;
 };
 
@@ -126,6 +127,14 @@ export function OrdersList({ orders }: Props) {
         className="rounded-md border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50">
         {label}
       </button>
+    );
+  }
+
+  function reviewLink(order: OrderItem) {
+    return order.review_eligible && (
+      <Link href={`/orders/${order.id}#review-invitation`} className="text-xs font-medium text-brand-700 hover:underline">
+        Review invitation
+      </Link>
     );
   }
 
@@ -297,7 +306,9 @@ export function OrdersList({ orders }: Props) {
                       month: "short", day: "numeric", year: "numeric",
                     })}
                   </td>
-                  <td className="px-4 py-3 text-right">{archiveButton(order)}</td>
+                  <td className="px-4 py-3 text-right">
+                    <div className="flex items-center justify-end gap-2">{reviewLink(order)}{archiveButton(order)}</div>
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -357,6 +368,7 @@ export function OrdersList({ orders }: Props) {
                   {!selectMode && (
                     <div className="flex items-center justify-end gap-3 px-4 pb-3">
                       {order.status === "payment_submitted" && <ConfirmPaymentButton orderId={order.id} />}
+                      {reviewLink(order)}
                       {archiveButton(order)}
                     </div>
                   )}

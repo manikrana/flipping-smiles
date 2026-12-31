@@ -3,7 +3,6 @@
 import { parseOrderId } from "@kitabee/core";
 import { redirect } from "next/navigation";
 import { createServerClient } from "@/lib/supabase/server";
-import { sendDueReviewInvitations } from "@/lib/reviewInvites";
 
 function finish(message: string): never {
   redirect(`/reviews?notice=${encodeURIComponent(message)}`);
@@ -33,23 +32,4 @@ export async function moderateReview(form: FormData) {
     featured: publish && form.get("featured") === "on",
   }).eq("id", id);
   finish(writeError ? "Could not update the review." : publish ? "Review published." : "Review hidden.");
-}
-
-export async function confirmReviewDelivery(form: FormData) {
-  const id = parseOrderId(form.get("order_id"));
-  if (!id || form.get("confirmed") !== "on") finish("Enter the order ID and confirm delivery.");
-  const { data, error } = await createServerClient().rpc("confirm_review_delivery", { p_order_id: id });
-  finish(error ? "Could not confirm delivery." : data
-    ? "Delivery confirmed. The request is queued if it hasn’t already been sent."
-    : "No eligible shipped or delivered order was found.");
-}
-
-export async function sendDueReviewRequests() {
-  let result;
-  try {
-    result = await sendDueReviewInvitations();
-  } catch {
-    finish("Could not process review requests.");
-  }
-  finish(result.enabled ? `Processed ${result.processed} due requests.` : "Review emails are disabled.");
 }
