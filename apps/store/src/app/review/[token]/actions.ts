@@ -8,7 +8,7 @@ import {
 import { createServerClient } from "@/lib/supabase/server";
 import { getOpenReviewRequest, getReviewBooks, getReviewRequest } from "@/lib/bookReviews";
 
-type Upload = { key: string; contents: Buffer; type: "image/webp" | "video/mp4" };
+type Upload = { family: boolean; key: string; contents: Buffer; type: "image/webp" | "video/mp4" };
 
 function text(form: FormData, field: string) {
   const value = form.get(field);
@@ -37,6 +37,17 @@ export async function submitBookReview(token: string, orderId: string, form: For
   if (videos.length > 1 || videos.some((file) => file.size > REVIEW_VIDEO_MAX_BYTES)) {
     return { error: "Choose one MP4 video, 5 MB or smaller." };
   }
+  const reactions = uploads(form, "family_media");
+  const reaction = reactions[0];
+  const familyConsent = form.get("family_consent") === "on";
+  if (reactions.length > 1) return { error: "Choose one family reaction photo or video." };
+  if (reaction && !familyConsent) return { error: "A parent or guardian must give permission to publish the family reaction." };
+  if (reaction?.type === "video/mp4" && videos.length) return { error: "Choose one video per review." };
+  if (reaction) {
+    const limit = reaction.type === "video/mp4" ? REVIEW_VIDEO_MAX_BYTES : REVIEW_PHOTO_MAX_BYTES;
+    if (reaction.size > limit) return { error: "Choose a family photo up to 2 MB or an MP4 video up to 5 MB." };
+  }
+
   if ((photos.length || videos.length) && !mediaConsent) return { error: "Give permission to publish the media or remove it." };
 
   const supabase = createServerClient();
@@ -50,24 +61,29 @@ export async function submitBookReview(token: string, orderId: string, form: For
     if (!book || book.reviewed) return { error: "This book has already been reviewed or is unavailable." };
 
     const pending: Upload[] = [];
-    for (const photo of photos) {
+    const familyPhoto = reaction && reaction.type !== "video/mp4" ? reaction : undefined;
+    for (const photo of familyPhoto ? [...photos, familyPhoto] : photos) {
+      const family = photo === familyPhoto;
       if (!["image/jpeg", "image/png", "image/webp"].includes(photo.type)) {
         return { error: "Choose JPEG, PNG or WebP photos." };
       }
       try {
         const contents = await sharp(Buffer.from(await photo.arrayBuffer()), { limitInputPixels: 20_000_000 })
           .rotate().resize(1400, 1400, { fit: "inside", withoutEnlargement: true }).webp({ quality: 82 }).toBuffer();
-        pending.push({ key: `${id}/${randomUUID()}.webp`, contents, type: "image/webp" });
+        pending.push({ family, key: `${id}/${family ? "family-" : ""}${randomUUID()}.webp`, contents, type: "image/webp" });
       } catch {
         return { error: "We couldn’t read one of the photos. Try a smaller JPEG or PNG." };
       }
     }
-    if (videos[0]) {
-      const contents = Buffer.from(await videos[0].arrayBuffer());
-      if (videos[0].type !== "video/mp4" || contents.length < 16 || contents.toString("ascii", 4, 8) !== "ftyp") {
+    const familyVideo = reaction?.type === "video/mp4" ? reaction : undefined;
+    const video = familyVideo ?? videos[0];
+    if (video) {
+      const family = video === familyVideo;
+      const contents = Buffer.from(await video.arrayBuffer());
+      if (video.type !== "video/mp4" || contents.length < 16 || contents.toString("ascii", 4, 8) !== "ftyp") {
         return { error: "Choose an MP4 video." };
       }
-      pending.push({ key: `${id}/${randomUUID()}.mp4`, contents, type: "video/mp4" });
+      pending.push({ family, key: `${id}/${family ? "family-" : ""}${randomUUID()}.mp4`, contents, type: "video/mp4" });
     }
     for (const upload of pending) {
       const { error } = await bucket.upload(upload.key, upload.contents, { contentType: upload.type, upsert: false, cacheControl: "0" });
@@ -76,11 +92,13 @@ export async function submitBookReview(token: string, orderId: string, form: For
     }
 
     submissionUncertain = true;
-    const { data, error } = await supabase.rpc("submit_verified_book_review", {
+    const { data, error } = await supabase.rpc("submit_verified_book_review_with_testimonial", {
       p_token: token, p_order_id: id, p_rating: rating, p_display_name: displayName, p_body: body,
-      p_photo_paths: saved.filter((upload) => upload.type === "image/webp").map(({ key }) => key),
-      p_video_path: saved.find((upload) => upload.type === "video/mp4")?.key ?? null,
+      p_photo_paths: saved.filter((upload) => !upload.family && upload.type === "image/webp").map(({ key }) => key),
+      p_video_path: saved.find((upload) => !upload.family && upload.type === "video/mp4")?.key ?? null,
       p_media_consent: mediaConsent,
+      p_family_media_path: saved.find((upload) => upload.family)?.key ?? null,
+      p_family_consent: Boolean(reaction && familyConsent),
     });
     if (error) throw new Error("Review submission failed.");
     submissionUncertain = false;

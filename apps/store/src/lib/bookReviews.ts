@@ -41,26 +41,41 @@ export async function getOpenReviewRequest(token: string) {
 type VisibleReview = Pick<BookReview, "id" | "rating" | "display_name" | "body"> & {
   photos: string[];
   video: string | null;
+  familyReaction: { url: string; kind: "photo" | "video" } | null;
 };
 
 export async function getPublishedReviews(storyId?: string): Promise<VisibleReview[]> {
   try {
     const supabase = createServerClient();
     const query = supabase.from("book_reviews")
-      .select("id, rating, display_name, body, show_media, photo_paths, video_path")
+      .select("id, rating, display_name, body, show_media, photo_paths, video_path, show_family_media, family_media_path, family_media_consent_at")
       .eq("status", "published").order("created_at", { ascending: false });
     const { data, error } = await (storyId ? query.eq("story_id", storyId).limit(20) : query.eq("featured", true).limit(3));
     // The Store remains usable while one service is deployed ahead of the migration.
     if (error || !data?.length) return [];
-    const paths = data.flatMap((review) => review.show_media
-      ? [...review.photo_paths, ...(review.video_path ? [review.video_path] : [])] : []);
+    const visible = data.map((review) => ({
+      id: review.id,
+      rating: review.rating,
+      display_name: review.display_name,
+      body: review.body,
+      photos: review.show_media ? review.photo_paths : [],
+      video: review.show_media ? review.video_path : null,
+      reaction: review.show_family_media && review.family_media_consent_at ? review.family_media_path : null,
+    }));
+    const paths = visible.flatMap(({ photos, video, reaction }) => [
+      ...photos, ...[video, reaction].filter((path): path is string => Boolean(path)),
+    ]);
     const signed = paths.length ? (await supabase.storage.from(REVIEW_BUCKET).createSignedUrls(paths, 600)).data : [];
     const urls = new Map(signed?.map(({ path, signedUrl }) => [path, signedUrl]));
-    return data.map(({ id, rating, display_name, body, show_media, photo_paths, video_path }) => ({
-      id, rating, display_name, body,
-      photos: show_media ? photo_paths.map((path) => urls.get(path)).filter((url): url is string => Boolean(url)) : [],
-      video: show_media && video_path ? urls.get(video_path) ?? null : null,
-    }));
+    return visible.map(({ photos, video, reaction, ...review }) => {
+      const familyUrl = reaction ? urls.get(reaction) : undefined;
+      return {
+        ...review,
+        photos: photos.map((path) => urls.get(path)).filter((url): url is string => Boolean(url)),
+        video: video ? urls.get(video) ?? null : null,
+        familyReaction: reaction && familyUrl ? { url: familyUrl, kind: reaction.endsWith(".mp4") ? "video" : "photo" } : null,
+      };
+    });
   } catch {
     return [];
   }

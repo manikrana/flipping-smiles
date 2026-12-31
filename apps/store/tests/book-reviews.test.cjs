@@ -92,8 +92,12 @@ test("public results sign only media approved for display", async () => {
     order: () => query,
     eq: (...values) => { clauses.push(values); return query; },
     limit: async () => ({ data: [
-      { ...shared, id: "first", show_media: false, photo_paths: ["hidden.webp"] },
-      { ...shared, id: "second", show_media: true, photo_paths: ["public.webp"] },
+      { ...shared, id: "first", show_media: false, photo_paths: ["hidden.webp"],
+        show_family_media: true, family_media_path: "no-consent.webp", family_media_consent_at: null },
+      { ...shared, id: "second", show_media: true, photo_paths: ["public.webp"],
+        show_family_media: false, family_media_path: "unapproved.webp", family_media_consent_at: "timestamp" },
+      { ...shared, id: "third", show_media: false, photo_paths: [],
+        show_family_media: true, family_media_path: "reaction.mp4", family_media_consent_at: "timestamp" },
     ] }),
   };
   const { getPublishedReviews } = load("../src/lib/bookReviews.ts", {
@@ -102,13 +106,88 @@ test("public results sign only media approved for display", async () => {
       from: () => query,
       storage: { from: () => ({
         createSignedUrls: async (paths) => {
-          assert.deepEqual(paths, ["public.webp"]);
-          return { data: [{ path: "public.webp", signedUrl: "approved-url" }] };
+          assert.deepEqual(paths, ["public.webp", "reaction.mp4"]);
+          return { data: [{ path: "public.webp", signedUrl: "approved-url" }, { path: "reaction.mp4", signedUrl: "reaction-url" }] };
         },
       }) },
     }) },
   });
   const reviews = await getPublishedReviews(id);
   assert.deepEqual(clauses, [["status", "published"], ["story_id", id]]);
-  assert.deepEqual(reviews.map((review) => review.photos), [[], ["approved-url"]]);
+  assert.deepEqual(reviews.map((review) => review.photos), [[], ["approved-url"], []]);
+  assert.deepEqual(reviews.map((review) => review.familyReaction), [null, null, { url: "reaction-url", kind: "video" }]);
+});
+
+test("requires separate parent or guardian consent even with book media permission", async () => {
+  const { api, form, uploaded, submitted } = fixture();
+  form.set("media_consent", "on");
+  form.set("family_media", new Blob(["photo"], { type: "image/jpeg" }), "reaction.jpg");
+  assert.match((await api.submitBookReview(token, id, form)).error, /parent or guardian/);
+  assert.equal(uploaded.length + submitted.length, 0);
+});
+
+test("stores consented reaction photos apart from book photos", async () => {
+  const { api, form, uploaded, submitted } = fixture();
+  const jpeg = await sharp({ create: { width: 8, height: 8, channels: 3, background: "plum" } }).jpeg().toBuffer();
+  const photo = new Blob([jpeg], { type: "image/jpeg" });
+  form.set("media_consent", "on");
+  form.set("family_consent", "on");
+  form.set("photos", photo, "book.jpg");
+  form.set("family_media", photo, "reaction.jpg");
+
+  assert.deepEqual(await api.submitBookReview(token, id, form), {});
+  assert.deepEqual(submitted[0].p_photo_paths, [uploaded[0].key]);
+  assert.equal(submitted[0].p_family_media_path, uploaded[1].key);
+  assert.match(uploaded[1].key, /\/family-.*\.webp$/);
+  assert.equal(submitted[0].p_family_consent, true);
+});
+
+test("saves a reaction video independently of book media permission", async () => {
+  const { api, form, uploaded, submitted } = fixture();
+  const video = new Blob(["0000ftypisom0000"], { type: "video/mp4" });
+  form.set("family_consent", "on");
+  form.set("family_media", video, "reaction.mp4");
+  form.set("video", video, "book.mp4");
+  assert.match((await api.submitBookReview(token, id, form)).error, /one video per review/);
+  assert.equal(uploaded.length, 0);
+  form.delete("video");
+
+  assert.deepEqual(await api.submitBookReview(token, id, form), {});
+  assert.equal(submitted[0].p_video_path, null);
+  assert.equal(submitted[0].p_media_consent, false);
+  assert.equal(submitted[0].p_family_media_path, uploaded[0].key);
+});
+
+test("Studio can approve or hide a family reaction independently", async () => {
+  const updates = [];
+  let consent = null;
+  const table = {
+    select: () => table,
+    eq: () => table,
+    maybeSingle: async () => ({
+      data: { media_consent: true, photo_paths: ["book.webp"], family_media_path: "family.webp", family_media_consent_at: consent },
+    }),
+    update: (values) => { updates.push(values); return { eq: async () => ({}) }; },
+  };
+  const { moderateReview } = load("../../studio/src/app/reviews/actions.ts", {
+    "@kitabee/core": core,
+    "next/navigation": { redirect: (location) => { throw new Error(decodeURIComponent(location)); } },
+    "@/lib/supabase/server": { createServerClient: () => ({ from: () => table }) },
+    "@/lib/reviewInvites": {},
+  });
+  const form = new FormData();
+  form.set("id", id);
+  form.set("action", "publish");
+  form.set("show_family_media", "on");
+
+  await assert.rejects(moderateReview(form), /needs parent or guardian permission/);
+  assert.deepEqual(updates, []);
+  consent = "2026-12-31T00:00:00Z";
+  await assert.rejects(moderateReview(form), /Review published/);
+  form.set("action", "hide");
+  await assert.rejects(moderateReview(form), /Review hidden/);
+  assert.deepEqual(updates, [
+    { status: "published", show_media: false, show_family_media: true, featured: false },
+    { status: "hidden", show_media: false, show_family_media: false, featured: false },
+  ]);
 });

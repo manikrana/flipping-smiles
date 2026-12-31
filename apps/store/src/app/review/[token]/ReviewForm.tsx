@@ -11,6 +11,7 @@ export function ReviewForm({ token, bookId }: { token: string; bookId: string })
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [submitted, setSubmitted] = useState(false);
+  const [shareReaction, setShareReaction] = useState(false);
   if (submitted) return <p role="status">Thank you. We received your review.</p>;
   return (
     <form className="space-y-4" onSubmit={async (event) => {
@@ -26,6 +27,18 @@ export function ReviewForm({ token, bookId }: { token: string; bookId: string })
       if (video instanceof File && video.size > REVIEW_VIDEO_MAX_BYTES) {
         setError("Choose a video 5 MB or smaller.");
         return;
+      }
+      const reaction = form.get("family_media");
+      if (reaction instanceof File && reaction.size) {
+        const isVideo = reaction.type === "video/mp4";
+        if (reaction.size > (isVideo ? REVIEW_VIDEO_MAX_BYTES : REVIEW_PHOTO_MAX_BYTES)) {
+          setError("Choose a family photo up to 2 MB or an MP4 video up to 5 MB.");
+          return;
+        }
+        if (isVideo && video instanceof File && video.size) {
+          setError("Choose one video per review.");
+          return;
+        }
       }
       setBusy(true);
       try {
@@ -52,7 +65,7 @@ export function ReviewForm({ token, bookId }: { token: string; bookId: string })
         <label className="block">What stood out when you opened the book?
           <textarea name="body" required maxLength={1500} rows={4} className={field} />
         </label>
-        <p className="text-sm text-ink/75">Keep children’s names, faces, voices and addresses out of your review and media.</p>
+        <p className="text-sm text-ink/75">Keep children’s names and addresses out of your review and uploads. For book-only photos and video, keep children’s faces and voices out too.</p>
         <label className="block">Book photos (optional, up to two at 2 MB each)
           <input type="file" name="photos" multiple accept="image/jpeg,image/png,image/webp" className={field} />
         </label>
@@ -65,8 +78,26 @@ export function ReviewForm({ token, bookId }: { token: string; bookId: string })
         </label>
         <label className="flex items-start gap-2 text-sm">
           <input type="checkbox" name="media_consent" className="mt-1" />
-          <span>If I attach media, I confirm I can share it and give Flipping Smiles permission to show it on its website.</span>
+          <span>I give Flipping Smiles permission to show my book-only photos or video on its website.</span>
         </label>
+        <div className="space-y-3 rounded-xl border border-ink/20 p-3">
+          <label className="flex items-start gap-2">
+            <input type="checkbox" checked={shareReaction} onChange={(event) => setShareReaction(event.target.checked)} className="mt-1" />
+            <span>Share a family reaction (optional)</span>
+          </label>
+          {shareReaction && (
+            <>
+              <label className="block">One reaction photo or short video
+                <input type="file" name="family_media" required accept="image/jpeg,image/png,image/webp,video/mp4" className={field} />
+              </label>
+              <p className="text-sm text-ink/75">A child’s face and voice can appear here. Keep names, addresses, school names, and other identifying details out of the clip or photo. Photos can be up to 2 MB and MP4 videos up to 5 MB.</p>
+              <label className="flex items-start gap-2 text-sm">
+                <input type="checkbox" name="family_consent" required className="mt-1" />
+                <span>I’m 18 or older and the parent or legal guardian of every child shown or heard. Everyone else shown or heard has agreed. I give Flipping Smiles permission to publish this family reaction on its public website, including the homepage and book page.</span>
+              </label>
+            </>
+          )}
+        </div>
       </fieldset>
       {error && <p role="alert" className="rounded-lg bg-red-50 p-2 text-red-700">{error}</p>}
       <button type="submit" disabled={busy} className={action}>{busy ? "Submitting…" : "Submit review"}</button>

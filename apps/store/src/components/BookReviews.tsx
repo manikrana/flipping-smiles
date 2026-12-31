@@ -27,6 +27,16 @@ export async function BookReviews({ storyId }: { storyId?: string }) {
                 </div>
               )}
               {review.video && <video className="max-h-56 w-full rounded-lg" src={review.video} controls playsInline preload="none" aria-label="Customer video of the book" />}
+              {review.familyReaction && (
+                <div className="space-y-2">
+                  <p className="text-sm font-semibold text-ink">Family reaction</p>
+                  {review.familyReaction.kind === "video" ? (
+                    <video className="max-h-56 w-full rounded-lg" src={review.familyReaction.url} controls playsInline preload="none" aria-label="Family reaction video" />
+                  ) : (
+                    <img className="max-h-56 w-full rounded-lg object-contain" src={review.familyReaction.url} loading="lazy" decoding="async" alt="Family reaction to their personalized book" />
+                  )}
+                </div>
+              )}
             </article>
           ))}
         </div>

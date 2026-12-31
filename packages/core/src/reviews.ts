@@ -29,6 +29,9 @@ export type BookReview = {
   photo_paths: string[];
   video_path: string | null;
   media_consent: boolean;
+  family_media_path: string | null;
+  family_media_consent_at: string | null;
+  show_family_media: boolean;
   status: "pending" | "published" | "hidden";
   show_media: boolean;
   featured: boolean;
@@ -37,7 +40,7 @@ export type BookReview = {
 
 export type ReviewTables = {
   review_requests: { Row: ReviewRequest; Insert: never; Update: Partial<ReviewRequest>; Relationships: [] };
-  book_reviews: { Row: BookReview; Insert: never; Update: Pick<Partial<BookReview>, "status" | "show_media" | "featured">; Relationships: [] };
+  book_reviews: { Row: BookReview; Insert: never; Update: Pick<Partial<BookReview>, "status" | "show_media" | "show_family_media" | "featured">; Relationships: [] };
   review_suppressions: {
     Row: { recipient_key: string; created_at: string };
     Insert: { recipient_key: string };
@@ -49,10 +52,11 @@ export type ReviewTables = {
 export type ReviewFunctions = {
   claim_review_request: { Args: Record<string, never>; Returns: ReviewRequest[] };
   confirm_review_delivery: { Args: { p_order_id: string }; Returns: boolean };
-  submit_verified_book_review: {
+  submit_verified_book_review_with_testimonial: {
     Args: {
       p_token: string; p_order_id: string; p_rating: number; p_display_name: string; p_body: string;
       p_photo_paths: string[]; p_video_path: string | null; p_media_consent: boolean;
+      p_family_media_path: string | null; p_family_consent: boolean;
     };
     Returns: boolean;
   };
