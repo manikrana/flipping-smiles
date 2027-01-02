@@ -5,8 +5,8 @@ import { createServerClient } from "@/lib/supabase/server";
 import { getStripe } from "@/lib/stripe";
 import { markOrderPaidAndFulfill } from "@/lib/fulfillment";
 import { getCartId, getOrCreateCartId } from "@/lib/cart";
-import { priceCart, usdToCents } from "@/lib/cartPricing";
-import { getPromoCode } from "@/lib/promoCodes";
+import { priceCart, usdToCents, payableCart, MIN_PAYMENT_CENTS } from "@/lib/cartPricing";
+import { getPromoCode, OWNER_PROMO_LABEL } from "@/lib/promoCodes";
 import { liveShippingEnabled, quoteCartShipping, readShippingDetails } from "@/lib/gelatoShipping";
 import { DEDICATION_PRICE_CENTS, checkDedication, estimateInnerPageCount, isGelatoInnerPageCountSupported, parseOrderId, type ShippingService } from "@kitabee/core";
 import type Stripe from "stripe";
@@ -206,25 +206,26 @@ export async function createCartPaymentIntent(
   const options = shippingEnabled ? await getShippingOptions(cartOrders, details) : [];
   const shipping = options.find((option) => option.service === shippingService);
   const quote = priceCart(cartOrders.map((order) => order.priceCents), promo);
-  const totalCents = quote.totalCents + (shipping?.cents ?? 0);
+  const payable = payableCart(quote.linePayments, shipping?.lines.map((line) => line.cents) ?? null, promo?.coversShipping);
+  const { totalCents } = payable;
   if ((shippingEnabled && !shipping) || totalCents !== expectedTotalCents) {
     return {
       error: "The price or availability changed. Review your total and shipping options before paying.",
       options: options.map(({ service, cents, minDays, maxDays }) => ({ service, cents, minDays, maxDays })),
     };
   }
-  if (totalCents < 50) return { error: "The payment total must be at least $0.50." };
+  if (totalCents < MIN_PAYMENT_CENTS) return { error: "The payment total must be at least $0.50." };
   const metadata = {
     cart_pricing: "1",
     order_ids: orderIds.join(","),
-    order_paid_cents: quote.linePayments.map((cents, index) => cents + (shipping?.lines[index].cents ?? 0)).join(","),
+    order_paid_cents: payable.paid.join(","),
     ...(shipping ? {
-      order_shipping_cents: shipping.lines.map((line) => line.cents).join(","),
+      order_shipping_cents: payable.shippingCharged.join(","),
       shipping_service: shipping.service,
     } : {}),
     subtotal_cents: String(quote.subtotalCents),
     discount_cents: String(quote.discountCents),
-    promo_code: promo?.code ?? "",
+    promo_code: promo?.coversShipping ? OWNER_PROMO_LABEL : promo?.code ?? "",
   };
   const stripe = getStripe();
 

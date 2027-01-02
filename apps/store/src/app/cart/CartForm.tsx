@@ -23,7 +23,7 @@ import { FRONT_COVER_IMAGE_CLASSES } from "@/lib/coverCrop";
 import { FrontCoverOverlay } from "@/components/FrontCoverOverlay";
 import { ShippingNote } from "@/components/ShippingNote";
 import type { CoverLayout } from "@/lib/supabase/types";
-import { formatUsd, priceCart, usdToCents } from "@/lib/cartPricing";
+import { formatUsd, priceCart, usdToCents, MIN_PAYMENT_CENTS } from "@/lib/cartPricing";
 import type { Appearance } from "@stripe/stripe-js";
 import type { PromoCode } from "@/lib/promoCodes";
 import type { ShippingOption } from "@/lib/gelatoShipping";
@@ -155,10 +155,10 @@ function Checkout({ items, companyName, shippingEnabled }: CartFormProps) {
     priceCents: Math.max(0, quote.linePayments[index] - dedicationCents[index]),
   });
   const shipping = shippingOptions.find((option) => option.service === shippingService);
-  const totalCents = quote.totalCents + (shipping?.cents ?? 0);
+  const totalCents = promo?.coversShipping ? MIN_PAYMENT_CENTS : quote.totalCents + (shipping?.cents ?? 0);
   const needsShippingQuote = shippingEnabled && !shipping;
 
-  useEffect(() => { elements?.update({ amount: Math.max(totalCents, 50) }); }, [elements, totalCents]);
+  useEffect(() => { elements?.update({ amount: Math.max(totalCents, MIN_PAYMENT_CENTS) }); }, [elements, totalCents]);
 
   function clearShippingOptions() {
     addressVersion.current++;
@@ -493,6 +493,14 @@ function Checkout({ items, companyName, shippingEnabled }: CartFormProps) {
             <dt>{shipping ? `${SHIPPING_LABELS[shipping.service]} shipping` : "Shipping"}</dt>
             <dd>{shipping ? formatUsd(shipping.cents) : "Enter delivery address"}</dd>
           </div>}
+          {promo?.coversShipping && <>
+            {shipping && <div className="flex justify-between gap-3">
+              <dt>Shipping covered by promo code</dt><dd>−{formatUsd(shipping.cents)}</dd>
+            </div>}
+            <div className="flex justify-between gap-3">
+              <dt>Smallest card payment</dt><dd>{formatUsd(MIN_PAYMENT_CENTS)}</dd>
+            </div>
+          </>}
           <div className="flex items-center justify-between gap-3 font-bold">
             <dt>Total</dt>
             <dd className="flex items-baseline gap-1.5 text-xl">

@@ -29,6 +29,20 @@ export function priceCart(amounts: number[], discount: CartDiscount | null = nul
   return { subtotalCents, discountCents, totalCents: subtotalCents - discountCents, linePayments };
 }
 
+/** Stripe's smallest US card payment. */
+export const MIN_PAYMENT_CENTS = 50;
+
+// What the customer pays, per book and in total. A code that covers shipping
+// still leaves the minimum payment: printing and the order emails read the
+// delivery address from it. It is recorded on the first book.
+export function payableCart(linePayments: number[], shippingLines: number[] | null, coversShipping = false) {
+  const shippingCharged = linePayments.map((_, index) => (coversShipping ? 0 : shippingLines?.[index] ?? 0));
+  const paid = coversShipping
+    ? linePayments.map((_, index) => (index === 0 ? MIN_PAYMENT_CENTS : 0))
+    : linePayments.map((cents, index) => cents + shippingCharged[index]);
+  return { paid, shippingCharged, totalCents: paid.reduce((sum, cents) => sum + cents, 0) };
+}
+
 export function formatUsd(cents: number): string {
   return `$${(cents / 100).toFixed(2)}`;
 }
