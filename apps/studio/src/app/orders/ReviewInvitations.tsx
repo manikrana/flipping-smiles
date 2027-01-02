@@ -1,7 +1,10 @@
 import Link from "next/link";
 import { createServerClient } from "@/lib/supabase/server";
 import { reviewInvitesEnabled } from "@/lib/reviewInvites";
-import { confirmReviewDelivery, sendDueReviewRequests } from "./reviewActions";
+import { confirmReviewDelivery, sendDueReviewRequests, sendOrderReviewEmail } from "./reviewActions";
+import { ADMIN_EMAIL } from "@/lib/email";
+import { hasReviewTestRecipient } from "@/lib/manualReviewInvite";
+import { TestReviewEmailButton } from "./TestReviewEmailButton";
 
 const button = "rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-semibold disabled:opacity-40";
 
@@ -13,7 +16,7 @@ export async function ReviewInvitations({ notice }: { notice?: string }) {
     <details id="review-invitations" open={notice ? true : undefined} className="rounded-xl border bg-white p-4">
       <summary className="cursor-pointer text-sm font-semibold">
         Review invitations
-        {!enabled && <span className="ml-2 font-normal text-gray-500">Email sending is off</span>}
+        {!enabled && <span className="ml-2 font-normal text-gray-500">Automatic email sending is off</span>}
       </summary>
       <div className="mt-3 space-y-3 text-sm">
         {notice && <p role="status">{notice}</p>}
@@ -61,13 +64,17 @@ export async function OrderReviewInvitation({ id, paymentIntentId, status, notic
   notice?: string;
 }) {
   const { data: request, error } = await createServerClient().from("review_requests")
-    .select("status, due_at, sent_at, last_error").eq("payment_intent_id", paymentIntentId).maybeSingle();
+    .select("status, due_at, sent_at, last_error, attempts").eq("payment_intent_id", paymentIntentId).maybeSingle();
   const recordDelivery = confirmReviewDelivery.bind(null, id);
+  const canSend = !error && status === "delivered" && process.env.SITE_PASSWORD &&
+    (!request || (request.status === "pending" && request.attempts === 0));
+  const useTestInbox = canSend ? await hasReviewTestRecipient(id) : null;
+  const testInboxLabel = useTestInbox ? ADMIN_EMAIL.replace(/^(.{3}).+@/, "$1…@") : undefined;
   return (
     <section id="review-invitation" className="space-y-3 rounded-xl border bg-white p-4 text-sm">
       <h2 className="font-semibold">Review invitation</h2>
       {notice && <p role="status">{notice}</p>}
-      {!reviewInvitesEnabled() && <p className="text-gray-600">Email sending is off. Invitations can still be queued.</p>}
+      {!reviewInvitesEnabled() && <p className="text-gray-600">Automatic email sending is off. Invitations can still be queued.</p>}
       {error ? <p role="alert">Could not load this checkout’s invitation.</p>
         : request && <p><InvitationStatus request={request} /></p>}
       {!error && (!request || (status === "shipped" && request.status === "pending")) && (
@@ -80,6 +87,9 @@ export async function OrderReviewInvitation({ id, paymentIntentId, status, notic
           ) : <input type="hidden" name="confirmed" value="on" />}
           <button className={button}>{status === "shipped" ? "Confirm delivery and queue invitation" : "Queue review invitation"}</button>
         </form>
+      )}
+      {canSend && useTestInbox !== null && (
+        <TestReviewEmailButton action={sendOrderReviewEmail.bind(null, id, useTestInbox)} testInboxLabel={testInboxLabel} />
       )}
     </section>
   );

@@ -2,6 +2,8 @@
 
 import { parseOrderId } from "@kitabee/core";
 import { redirect } from "next/navigation";
+import { cookies } from "next/headers";
+import { sendManualReviewInvite } from "@/lib/manualReviewInvite";
 import { createServerClient } from "@/lib/supabase/server";
 import { sendDueReviewInvitations } from "@/lib/reviewInvites";
 
@@ -27,4 +29,22 @@ export async function sendDueReviewRequests() {
     notice = "Could not process due invitations.";
   }
   redirect(`/orders?invitationNotice=${encodeURIComponent(notice)}#review-invitations`);
+}
+
+
+export async function sendOrderReviewEmail(orderId: string, useTestInbox: boolean) {
+  const id = parseOrderId(orderId);
+  if (!id) redirect("/orders");
+  const password = process.env.SITE_PASSWORD;
+  if (!password || (await cookies()).get("flippingsmiles_unlocked")?.value !== password) {
+    redirect(`/unlock?from=${encodeURIComponent(`/orders/${id}#review-invitation`)}`);
+  }
+
+  let notice: string;
+  try {
+    notice = await sendManualReviewInvite(id, useTestInbox);
+  } catch {
+    notice = "Could not confirm the manual send. Check Resend before retrying.";
+  }
+  redirect(`/orders/${id}?invitationNotice=${encodeURIComponent(notice)}#review-invitation`);
 }

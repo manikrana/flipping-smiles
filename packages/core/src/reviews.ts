@@ -41,6 +41,12 @@ export type BookReview = {
 export type ReviewTables = {
   review_requests: { Row: ReviewRequest; Insert: never; Update: Partial<ReviewRequest>; Relationships: [] };
   book_reviews: { Row: BookReview; Insert: never; Update: Pick<Partial<BookReview>, "status" | "show_media" | "show_family_media" | "featured">; Relationships: [] };
+  review_test_recipients: {
+    Row: { order_id: string; expires_at: string };
+    Insert: never;
+    Update: never;
+    Relationships: [];
+  };
   review_suppressions: {
     Row: { recipient_key: string; created_at: string };
     Insert: { recipient_key: string };
@@ -50,6 +56,10 @@ export type ReviewTables = {
 };
 
 export type ReviewFunctions = {
+  reserve_manual_review_request: {
+    Args: { p_order_id: string; p_use_test_inbox: boolean };
+    Returns: { id: string; token: string }[];
+  };
   claim_review_request: { Args: Record<string, never>; Returns: ReviewRequest[] };
   confirm_review_delivery: { Args: { p_order_id: string }; Returns: boolean };
   submit_verified_book_review_with_testimonial: {

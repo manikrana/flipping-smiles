@@ -13,7 +13,7 @@ function getResend(): Resend {
 }
 
 const FROM = "Flipping Smiles <hello@flippingsmiles.com>";
-const ADMIN_EMAIL = "rohit.bhoompally@gmail.com";
+export const ADMIN_EMAIL = "rohit.bhoompally@gmail.com";
 
 const ADMIN_MESSAGES = {
   admin_print_review: ["Book ready for print review", "The final PDF is saved. Review the book and its page checks in Studio, then approve and send it to print when ready."],
@@ -109,7 +109,9 @@ export async function sendAdminNewOrderNotification({
   });
 }
 
-export async function sendReviewInvitation(to: string, requestId: string, token: string, postalAddress: string) {
+export async function sendReviewInvitation(
+  to: string, requestId: string, token: string, postalAddress: string, testWithoutPreferences = false,
+) {
   const url = new URL(`/review/${token}`, process.env.REVIEW_STORE_ORIGIN || "https://www.flippingsmiles.com");
   const preferences = new URL(url);
   preferences.searchParams.set("preferences", "1");
@@ -122,9 +124,9 @@ export async function sendReviewInvitation(to: string, requestId: string, token:
       "We’d love to hear how your book turned out. An honest review helps other families decide if it’s right for them.",
       `Leave a review: ${url}`,
       "You can write a few words or add an optional photo of the book. Please keep children’s faces, names, voices and addresses out of any media.",
-      `Stop future review requests: ${unsubscribeUrl}`,
+      testWithoutPreferences ? "This is a one-time Studio test." : `Stop future review requests: ${unsubscribeUrl}`,
       postalAddress,
-    ].join("\n\n"),
+    ].filter(Boolean).join("\n\n"),
   }, { idempotencyKey: `book-review/${requestId}` });
   if (error) throw new Error("Resend rejected the review request.");
 }
