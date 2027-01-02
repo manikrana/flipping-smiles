@@ -9,6 +9,7 @@ import { signAssets, resolveStoragePath } from "@/lib/supabase/assets";
 import { getCoverPreviewData } from "../../stories/book/actions";
 import { OrderCostPanel } from "./OrderCostPanel";
 import { OrderReviewInvitation } from "../ReviewInvitations";
+import { approveOrderCover } from "./actions";
 import type { StoryRow, StoryPageRow, OrderPageRow } from "@/lib/supabase/types";
 
 export const dynamic = "force-dynamic";
@@ -49,6 +50,8 @@ export default async function OrderDetailPage({ params, searchParams }: {
     order_fulfillment_jobs: { kind: string }[];
     cover_image_url: string | null;
     cover_quality: import("@/lib/supabase/types").GenerationQuality | null;
+    cover_manually_approved_at?: string | null;
+    archived: boolean;
     stories: StoryRow & {
       story_pages: StoryPageRow[];
     } | null;
@@ -140,7 +143,11 @@ export default async function OrderDetailPage({ params, searchParams }: {
 
   // Personalized cover if generated yet, falling back to the story template --
   // matches generateOrderPdf's own fallback exactly.
-  const signedCoverUrl = sign(order.cover_image_url) ?? sign(story?.cover_image_url ?? null);
+  const signedSavedCoverUrl = sign(order.cover_image_url);
+  const signedCoverUrl = signedSavedCoverUrl ?? sign(story?.cover_image_url ?? null);
+  const approveCover = order.cover_quality === "review" && !order.archived && !order.gelato_order_id &&
+    ["paid", "preview_ready", "pdf_ready"].includes(order.status) && !order.order_fulfillment_jobs.some((job) => job.kind === "admin_print_failed") &&
+    order.cover_image_url && signedSavedCoverUrl ? approveOrderCover.bind(null, order.id, order.cover_image_url) : undefined;
   const coverPreviewData = story && showPreview ? await getCoverPreviewData(story.id) : null;
 
   const expressUpgrade = getOrderExpressUpgrade(order.shipping_quote);
@@ -303,6 +310,8 @@ export default async function OrderDetailPage({ params, searchParams }: {
             pdfUrl={sign(order.pdf_url)}
             coverUrl={signedCoverUrl}
             coverQuality={order.cover_quality}
+            coverManuallyApproved={Boolean(order.cover_manually_approved_at)}
+            approveCover={approveCover}
             coverPreviewData={coverPreviewData}
           />
         </div>

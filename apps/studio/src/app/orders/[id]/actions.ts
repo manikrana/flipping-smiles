@@ -6,7 +6,7 @@ import { submitToGelato, GELATO_MIN_PAGES, GELATO_MAX_PAGES } from "@/lib/gelato
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import {
-  holidayDeliveryWindow, holidayUpgradeActive, isGelatoInnerPageCountSupported, quoteBookShipping, readHolidayUpgradeCap,
+  parseOrderId, holidayDeliveryWindow, holidayUpgradeActive, isGelatoInnerPageCountSupported, quoteBookShipping, readHolidayUpgradeCap,
   type BookShippingQuote, type OrderDeliveryDetails,
 } from "@kitabee/core";
 import { getStripeDelivery } from "@/lib/stripeDelivery";
@@ -66,6 +66,22 @@ function getPrintDelivery(order: Awaited<ReturnType<typeof getPrintOrder>>, orde
 async function studioUnlocked() {
   const password = process.env.SITE_PASSWORD;
   return password ? (await cookies()).get("flippingsmiles_unlocked")?.value === password : process.env.NODE_ENV !== "production";
+}
+
+export async function approveOrderCover(orderId: string, expectedCover: string) {
+  const id = parseOrderId(orderId);
+  if (!id || !await studioUnlocked()) return { error: "Unlock Studio to approve this cover." };
+
+  const { data: approved, error } = await createServerClient().rpc("approve_saved_order_cover", {
+    p_order_id: id, p_expected_cover: expectedCover,
+  });
+  if (error) return { error: "Studio could not record the cover approval. Refresh and try again." };
+  if (!approved) return { error: "The cover or order changed, or generation or print submission is active. Refresh before approving." };
+
+  revalidatePath("/orders");
+  revalidatePath(`/orders/${id}`);
+  revalidatePath(`/orders/${id}/history`);
+  return { ok: true };
 }
 
 async function quoteManualExpress(

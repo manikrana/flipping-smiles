@@ -27,6 +27,8 @@ interface Props {
   orderStatus: string;
   standardShipping: boolean;
   coverQuality: import("@/lib/supabase/types").GenerationQuality | null;
+  coverManuallyApproved: boolean;
+  approveCover?: () => Promise<{ ok?: boolean; error?: string }>;
   pdfUrl: string | null;
   coverUrl: string | null;
   coverPreviewData: CoverPreviewData | null;
@@ -402,7 +404,7 @@ function SpreadPageCard({
   );
 }
 
-export function OrderBookPreview({ orderId, heroName, gender, orderStatus, standardShipping, pdfUrl, coverUrl, coverQuality, coverPreviewData, story, storyPages, orderPages }: Props) {
+export function OrderBookPreview({ orderId, heroName, gender, orderStatus, standardShipping, pdfUrl, coverUrl, coverQuality, coverManuallyApproved, approveCover, coverPreviewData, story, storyPages, orderPages }: Props) {
   const [, startTransition] = useTransition();
   const [spreadIndex, setSpreadIndex] = useState(0);
   const [activeKey, setActiveKey] = useState("cover-front");
@@ -413,6 +415,7 @@ export function OrderBookPreview({ orderId, heroName, gender, orderStatus, stand
   const [sent, setSent] = useState(orderStatus === "sent_to_print");
   const [error, setError] = useState<string | null>(null);
   const [regeneratingCover, setRegeneratingCover] = useState(false);
+  const [approvingCover, setApprovingCover] = useState(false);
   const [currentPdfUrl, setCurrentPdfUrl] = useState(pdfUrl);
   const [generatingPdf, setGeneratingPdf] = useState(false);
   const [regeneratingBook, setRegeneratingBook] = useState(false);
@@ -453,6 +456,20 @@ export function OrderBookPreview({ orderId, heroName, gender, orderStatus, stand
     const s = spreads[next];
     const defaultPg = s.exterior && s.right ? s.right : s.left;
     setActiveKey(pgKey(defaultPg));
+  }
+
+  async function handleApproveCover() {
+    if (!approveCover || !window.confirm("Mark the displayed cover as manually approved? This keeps the current artwork and does not send the book to print.")) return;
+    setError(null);
+    setApprovingCover(true);
+    try {
+      const result = await approveCover();
+      if (result.error) setError(result.error);
+    } catch {
+      setError("Studio could not confirm the cover approval. Refresh before trying again.");
+    } finally {
+      setApprovingCover(false);
+    }
   }
 
   async function handleRegenerateCover() {
@@ -736,9 +753,19 @@ export function OrderBookPreview({ orderId, heroName, gender, orderStatus, stand
                   {coverQuality === "pending" ? "Quality checks pending" : "⚠ Cover needs review"}
                 </div>
               )}
+              {coverManuallyApproved && (
+                <p className="text-xs font-medium text-green-800">Manually approved</p>
+              )}
+              {approveCover && (
+                <button type="button" onClick={handleApproveCover}
+                  disabled={approvingCover || regeneratingCover || regeneratingBook}
+                  className="block rounded-lg border border-gray-300 px-3 py-2 text-sm font-semibold disabled:opacity-40">
+                  {approvingCover ? "Approving…" : "Approve this cover"}
+                </button>
+              )}
               <button
                 onClick={handleRegenerateCover}
-                disabled={regeneratingCover || orderStatus === "sent_to_print"}
+                disabled={regeneratingCover || approvingCover || orderStatus === "sent_to_print"}
                 className="block text-sm sm:text-xs text-purple-600 hover:text-purple-700 disabled:opacity-40 font-medium transition-colors w-full text-left sm:w-auto py-2.5 px-3 sm:p-0 rounded-lg sm:rounded-none border sm:border-0 border-purple-200"
               >
                 {regeneratingCover ? "Generating cover…" : "↺ Generate cover"}

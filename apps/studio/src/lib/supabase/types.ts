@@ -235,6 +235,7 @@ type OrderRow_ = {
   pdf_url: string | null;
   cover_image_url: string | null;
   cover_quality?: GenerationQuality | null;
+  cover_manually_approved_at?: string | null;
   shipping_address: Record<string, unknown>;
   amount_usd: number;
   /** The customer's own dedication (paid extra); null prints the book's. */
@@ -567,6 +568,10 @@ export type Database = {
           p_order_id: string; p_job_id: string; p_attempt: number; p_page_id: string;
           p_expected_url: string; p_image_url: string; p_verified: boolean; p_quality: string | null;
         };
+        Returns: boolean;
+      };
+      approve_saved_order_cover: {
+        Args: { p_order_id: string; p_expected_cover: string };
         Returns: boolean;
       };
       select_order_page_attempt: {
