@@ -161,7 +161,7 @@ export default async function HomePage() {
               of their own story.
             </h1>
             <p className="text-base sm:text-lg text-ink/55 leading-relaxed max-w-lg mb-6">
-              Upload a photo, pick a story, and watch your child transform into a Pixar-style character in their very own hardcover book.
+              Upload a photo, pick a story, and watch your child transform into a 3D animated character in their very own hardcover book.
             </p>
 
             <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 mb-10">
@@ -228,7 +228,7 @@ export default async function HomePage() {
                 step: "02",
                 icon: "🎨",
                 title: "We create the hero",
-                body: "Our AI transforms them into a Pixar-style character and places them in every scene of the story.",
+                body: "Our AI transforms them into a 3D animated character and places them in every scene of the story.",
               },
               {
                 step: "03",

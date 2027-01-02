@@ -35,7 +35,7 @@ export function HeroTransformation({
           <TrackedImage
             context="homepage_hero_cartoon"
             src={cartoonUrl}
-            alt="The same child, illustrated as a Pixar-style hero"
+            alt="The same child, illustrated as a 3D animated hero"
             className="w-full h-full object-cover"
           />
         </div>
