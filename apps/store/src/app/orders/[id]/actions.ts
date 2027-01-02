@@ -1,6 +1,6 @@
 "use server";
 
-import { confirmSceneStretch, heroShadowInstruction, PRESERVE_SCENE_GEOMETRY, SCENE_STRETCH_CHECK, cleanPageOutfit, pageOutfitCoversHair, pageOutfitInstruction, pageOutfitJudgePrompt, pageOutfitPreserveException, PAGE_OUTFIT_REFERENCE_NOTE, spreadAspectRatioIssue, paddingToShape, sourcePhotoHairPrompt, type SourcePhotoBun, parseRichLine, storyBoldWeight, toRichRuns, wrapRichLine, type RichChar } from "@kitabee/core";
+import { confirmSceneStretch, heroShadowInstruction, PRESERVE_SCENE_GEOMETRY, SCENE_STRETCH_CHECK, cleanPageOutfit, pageOutfitCoversHair, pageOutfitInstruction, pageOutfitJudgePrompt, pageOutfitPreserveException, PAGE_OUTFIT_REFERENCE_NOTE, spreadAspectRatioIssue, paddingToShape, SHAPE_THUMB, unsqueezedSize, wasSqueezed, sourcePhotoHairPrompt, type SourcePhotoBun, parseRichLine, storyBoldWeight, toRichRuns, wrapRichLine, type RichChar } from "@kitabee/core";
 
 import { personalizeText } from "@/lib/personalize";
 import { createServerClient } from "@/lib/supabase/server";
@@ -102,6 +102,26 @@ async function sheetInSceneShape(sheetUrl: string, scene: InlineImage): Promise<
   }
 }
 
+// See wasSqueezed. Free image maths, no extra Gemini call; on any problem the
+// picture is used as it came, as before.
+async function restoreSceneShape(result: Buffer, scene: InlineImage): Promise<Buffer> {
+  try {
+    const sceneBuffer = Buffer.from(scene.inlineData.data, "base64");
+    const [own, target] = await Promise.all([sharp(result).metadata(), sharp(sceneBuffer).metadata()]);
+    const size = unsqueezedSize(own.width, own.height, target.width / target.height);
+    if (!size) return result;
+    const thumb = (image: Buffer, fit: "fill" | "cover") =>
+      sharp(image).resize({ ...SHAPE_THUMB, fit }).removeAlpha().toColourspace("srgb").raw().toBuffer();
+    const [approved, stretched, trimmed] = await Promise.all([thumb(sceneBuffer, "fill"), thumb(result, "fill"), thumb(result, "cover")]);
+    if (!wasSqueezed(approved, stretched, trimmed)) return result;
+    console.info(`[order-scene] Restored a squeezed page from ${own.width}x${own.height} to ${size.width}x${size.height}.`);
+    return await sharp(result).resize({ ...size, fit: "fill", kernel: "lanczos3" }).jpeg({ quality: 95, chromaSubsampling: "4:4:4" }).toBuffer();
+  } catch {
+    console.warn("[order-scene] Could not check a page for squeezing.");
+    return result;
+  }
+}
+
 async function fillInHeroIdentity(
   characterImageUrl: string,
   cartoonHeadshotUrl: string | null,
@@ -200,7 +220,7 @@ async function fillInHeroIdentity(
   if (hairRule) parts.push(hairRule);
   if (shadowInstruction) parts.push(shadowInstruction);
   const result = await model.generateContent(parts);
-  return extractImageBuffer(result.response);
+  return restoreSceneShape(extractImageBuffer(result.response), scene);
 }
 
 async function judgeIdentityMatch(

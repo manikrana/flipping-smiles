@@ -22,6 +22,44 @@ export function paddingToShape(width: number, height: number, ratio: number) {
   return { left, right: across - left, top, bottom: down - top };
 }
 
+/** Size of the thumbnails compared by wasSqueezed. */
+export const SHAPE_THUMB = { width: 128, height: 64 };
+
+// A fill-in can still come back 16:9. Usually the whole approved scene was
+// squeezed into that shape, hero included, and printing would trim it and leave
+// everything 11% too narrow. Stretching it back is exact. But if the model
+// painted more floor or ceiling instead, stretching would be what distorts it.
+// So compare both readings with the approved scene: pixels of the result
+// stretched to the scene's shape, and of the result trimmed to it.
+// Three bytes a pixel. The child is new in both, so spots where neither reading
+// looks like the scene are left out.
+export function wasSqueezed(scene: Uint8Array, stretched: Uint8Array, trimmed: Uint8Array) {
+  const NEW_CONTENT = 90;
+  let asStretched = 0;
+  let asTrimmed = 0;
+  for (let i = 0; i < scene.length; i += 3) {
+    const difference = (other: Uint8Array) =>
+      Math.abs(scene[i] - other[i]) + Math.abs(scene[i + 1] - other[i + 1]) + Math.abs(scene[i + 2] - other[i + 2]);
+    const a = difference(stretched);
+    const b = difference(trimmed);
+    if (Math.min(a, b) > NEW_CONTENT) continue;
+    asStretched += Math.min(a, NEW_CONTENT);
+    asTrimmed += Math.min(b, NEW_CONTENT);
+  }
+  return asStretched < asTrimmed * 0.85;
+}
+
+/** The size that undoes the squeeze without losing pixels, or null when the shape is fine or too far off to trust. */
+export function unsqueezedSize(width: number, height: number, sceneRatio: number) {
+  const ratio = width / height;
+  // Book spreads only. Covers are checked and trimmed on their own.
+  if (Math.abs(sceneRatio - 2) > 0.05 || Math.abs(ratio / sceneRatio - 1) < 0.02) return null;
+  if (sceneAspectRatioIssue(width, height, sceneRatio)) return null;
+  return ratio < sceneRatio
+    ? { width: Math.round(height * sceneRatio), height }
+    : { width, height: Math.round(width / sceneRatio) };
+}
+
 export const PRESERVE_SCENE_GEOMETRY =
   "Keep the approved canvas proportions and the geometry of the hero and the background. Avoid stretching, squashing, or skewing the illustration.";
 

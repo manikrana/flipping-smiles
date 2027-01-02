@@ -476,6 +476,24 @@ test("every sheet sent with a scene has the scene's shape", async () => {
   assert.deepEqual([width, height], [216, 108], "the 16:9 body sheet goes out as 2:1");
 });
 
+test("a squeezed page is stretched back, and a page with extra scenery is left alone", async () => {
+  const { unsqueezedSize, wasSqueezed, SHAPE_THUMB } = core;
+  assert.deepEqual(unsqueezedSize(5504, 3072, 2), { width: 6144, height: 3072 });
+  assert.equal(unsqueezedSize(5760, 2848, 2), null, "a hair off is fine");
+  assert.equal(unsqueezedSize(1264, 848, 2), null, "3:2 is still rejected by the shape check");
+  assert.equal(unsqueezedSize(5504, 3072, 1.882), null, "covers are left alone");
+
+  const bars = Array.from({ length: 12 }, (_, i) =>
+    `<rect x="${i * 100}" y="${(i % 6) * 100}" width="90" height="90" fill="hsl(${i * 30},80%,50%)"/>`).join("");
+  const scene = await sharp(Buffer.from(`<svg width="1200" height="600"><rect width="1200" height="600" fill="#9cf"/>${bars}</svg>`)).png().toBuffer();
+  const squeezed = await sharp(scene).resize(1200, 675, { fit: "fill" }).png().toBuffer();
+  const extended = await sharp(scene).extend({ top: 38, bottom: 37, background: "#9cf" }).png().toBuffer();
+  const thumb = (image, fit) => sharp(image).resize({ ...SHAPE_THUMB, fit }).removeAlpha().raw().toBuffer();
+  const verdict = async (image) => wasSqueezed(await thumb(scene, "fill"), await thumb(image, "fill"), await thumb(image, "cover"));
+  assert.equal(await verdict(squeezed), true);
+  assert.equal(await verdict(extended), false);
+});
+
 test("confirmed visible stretch retries, while normal perspective passes", async () => {
   const confirmed = await runGeneration({ reportStretch: true, stretchConfirmed: true, hairVerdicts: [hairReply(), hairReply()] });
   assert.equal(confirmed.genParts.length, 2);
