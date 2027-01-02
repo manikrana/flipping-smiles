@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { track } from "@/lib/track";
 
 // An order's address opens that family's preview, so its id is never recorded.
-const withoutId = (path: string) => path.replace(/^\/(track|orders)\/[^/]+/, "/$1/[id]");
+const withoutId = (path: string) => path.replace(/^\/(track|orders|review)\/[^/]+/, "/$1/[id]");
 
 export function PageViewTracker() {
   const pathname = usePathname();
@@ -14,7 +14,7 @@ export function PageViewTracker() {
     track("page_view", {
       properties: {
         path: withoutId(pathname),
-        referrer: /\/(track|orders)\//.test(document.referrer) ? undefined : document.referrer || undefined,
+        referrer: /\/(track|orders|review)\//.test(document.referrer) ? undefined : document.referrer || undefined,
       },
     });
   }, [pathname]);

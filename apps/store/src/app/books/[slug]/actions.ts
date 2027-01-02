@@ -11,7 +11,7 @@ import { trackServer } from "@/lib/track-server";
 import { cartoonizeRatelimit, CARTOONIZE_MAX_ATTEMPTS } from "@/lib/ratelimit";
 import { headers } from "next/headers";
 import { getOrCreateCartId } from "@/lib/cart";
-import { forgetHero, rememberHero } from "@/lib/savedHero";
+import { canUseCharacter, characterSelectionProof } from "@/lib/savedHero";
 
 // Shown to the customer when Google's safety filter keeps refusing the photo.
 // Returned (not thrown) because Next.js hides thrown server-action messages in
@@ -22,7 +22,7 @@ const PHOTO_BLOCK_REASONS = new Set(["IMAGE_SAFETY", "PROHIBITED_CONTENT"]);
 
 export async function cartoonize(
   formData: FormData
-): Promise<{ cartoonUrl: string; characterId: string } | { error: string }> {
+): Promise<{ cartoonUrl: string; characterId: string; selectionProof: string } | { error: string }> {
   // The photo goes to our AI provider in this call, so permission comes first.
   if (formData.get("consent") !== "on") {
     return { error: "Please tick the permission box before uploading a photo." };
@@ -36,7 +36,8 @@ export async function cartoonize(
   const supabase = createServerClient();
 
   const photo = formData.get("photo") as File | null;
-  const heroName = formData.get("hero_name") as string;
+  const name = formData.get("hero_name");
+  const heroName = typeof name === "string" ? name.trim().slice(0, 60) : "";
 
   if (!photo || photo.size === 0) throw new Error("Please upload a photo.");
   if (!photo.type.startsWith("image/")) throw new Error("Please upload a valid image file.");
@@ -246,7 +247,9 @@ Generic Pixar face, anime features, beauty retouching, altered nose, altered hai
     if (head.status === "rejected") console.error("[cartoonize] background head sheet generation failed:", (head.reason as Error).message);
   });
 
-  return { cartoonUrl: signed?.signedUrl ?? "", characterId: character.id };
+  if (!signed?.signedUrl) return { error: "We couldn’t load the character. Please try again." };
+
+  return { cartoonUrl: signed.signedUrl, characterId: character.id, selectionProof: characterSelectionProof(character.id) };
 }
 
 export async function placeOrder(formData: FormData) {
@@ -295,8 +298,9 @@ export async function placeOrder(formData: FormData) {
     }
 
     const existingCharacterId = formData.get("character_id") as string | null;
-    if (!existingCharacterId) {
-      throw new Error("Please cartoonize your photo first.");
+    const proof = formData.get("character_proof");
+    if (!existingCharacterId || !await canUseCharacter(existingCharacterId, typeof proof === "string" ? proof : null)) {
+      throw new Error("Please choose your saved character or upload a photo again.");
     }
 
     characterId = existingCharacterId;
@@ -326,11 +330,5 @@ export async function placeOrder(formData: FormData) {
 
   if (orderError) throw new Error(orderError.message);
 
-  if (!useDefaultCharacter) await rememberHero({ characterId, heroName, gender, age });
-
   redirect(`/orders/${order.id}`);
-}
-
-export async function forgetSavedHero(): Promise<void> {
-  await forgetHero();
 }

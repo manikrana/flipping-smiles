@@ -24,7 +24,7 @@ import { FrontCoverOverlay } from "@/components/FrontCoverOverlay";
 import { ShippingNote } from "@/components/ShippingNote";
 import type { CoverLayout } from "@/lib/supabase/types";
 import { formatUsd, priceCart, usdToCents } from "@/lib/cartPricing";
-import { STRIPE_APPEARANCE } from "@/lib/holiday";
+import type { Appearance } from "@stripe/stripe-js";
 import type { PromoCode } from "@/lib/promoCodes";
 import type { ShippingOption } from "@/lib/gelatoShipping";
 import { DEDICATION_PRICE_CENTS, type ShippingService } from "@kitabee/core";
@@ -100,6 +100,7 @@ function deliveryEstimate(option: ShippingOption) {
 }
 
 type CartFormProps = {
+  appearance?: Appearance;
   items: CartItem[]; companyName: string | null; shippingEnabled: boolean;
 };
 
@@ -107,7 +108,7 @@ export function CartForm(props: CartFormProps) {
   const [initialAmount] = useState(() => Math.max(50, props.items.reduce((sum, item) => sum + usdToCents(item.amountUsd), 0)));
   return (
     <Elements stripe={stripePromise} options={{
-      mode: "payment", currency: "usd", amount: initialAmount, appearance: STRIPE_APPEARANCE,
+      mode: "payment", currency: "usd", amount: initialAmount, appearance: props.appearance,
     }}>
       <Checkout {...props} />
     </Elements>

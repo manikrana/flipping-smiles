@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import ReactCrop, { centerCrop, makeAspectCrop, clamp, cropToCanvas, type PixelCrop } from "react-image-crop";
 import "react-image-crop/dist/ReactCrop.css";
 
@@ -26,13 +26,12 @@ export function PhotoCropModal({
   onConfirm: (croppedFile: File) => void;
   onCancel: () => void;
 }) {
-  // Not revoked on unmount -- React's dev-mode Strict Mode double-invokes
-  // effect cleanups (mount -> cleanup -> mount) without recreating this
-  // useState initializer, which would revoke the URL out from under the
-  // still-loading <img>. This modal is short-lived and creates at most one
-  // blob URL per photo selection, so leaving it for the browser to garbage
-  // collect is a trivial cost.
-  const [imgSrc] = useState(() => URL.createObjectURL(file));
+  const [imgSrc, setImgSrc] = useState("");
+  useEffect(() => {
+    const url = URL.createObjectURL(file);
+    setImgSrc(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
   const [crop, setCrop] = useState<PixelCrop | null>(null);
   const [detecting, setDetecting] = useState(true);
   const [faceFound, setFaceFound] = useState<boolean | null>(null);
@@ -171,12 +170,12 @@ export function PhotoCropModal({
             // toward the corner -- same max-h/w-auto sizing as the visible
             // cropped image below so the scale factor matches exactly.
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={imgSrc} alt="" onLoad={onImageLoad} className="max-h-[60vh] w-auto opacity-0" />
+            <img src={imgSrc || undefined} alt="" onLoad={onImageLoad} className="max-h-[60vh] w-auto opacity-0" />
           )}
           {crop && (
             <ReactCrop crop={crop} onChange={setCrop} aspect={CROP_ASPECT} minWidth={60} keepSelection className="max-h-[60vh]">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img ref={imgRef} src={imgSrc} alt="Selected" className="max-h-[60vh] w-auto" />
+              <img ref={imgRef} src={imgSrc || undefined} alt="Selected" className="max-h-[60vh] w-auto" />
             </ReactCrop>
           )}
         </div>

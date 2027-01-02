@@ -1,9 +1,13 @@
+import { headers } from "next/headers";
 import type { Metadata } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
 import "./holiday.css";
-import { HOLIDAY_MODE } from "@/lib/holiday";
+import "./store-theme.css";
+import { storeTheme, storeThemeStyle } from "@/lib/storeTheme";
 import { SiteSnowfall } from "@/components/holiday/SiteSnowfall";
+import { SavedCharacterProvider } from "@/components/SavedCharacterProvider";
+import { getSavedHero } from "@/lib/savedHero";
 import { Nav } from "@/components/Nav";
 import { ShippingNotice, noticeActive } from "@/components/ShippingNotice";
 import { Footer } from "@/components/Footer";
@@ -54,6 +58,7 @@ const grandHotel = localFont({
 });
 
 export const metadata: Metadata = {
+  icons: { icon: { url: "/brand/browser-icon.svg", type: "image/svg+xml" } },
   title: "Flipping Smiles — Personalized Books for Kids",
   description: "Upload a photo, pick a story, and watch your child become the Pixar-style hero of their very own hardcover book.",
 };
@@ -74,8 +79,11 @@ async function getCartSummary(): Promise<{ count: number; total: number }> {
 }
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const { count: cartCount, total: cartTotal } = await getCartSummary();
+  const [{ count: cartCount, total: cartTotal }, savedHero] = await Promise.all([getCartSummary(), getSavedHero()]);
+  const privateReview = (await headers()).get("x-store-private-review") === "1";
   const showNotice = noticeActive();
+  const themeStyle = storeThemeStyle(storeTheme);
+  const festive = Boolean(storeTheme.christmas);
 
   return (
     <html lang="en" className={`${fraunces.variable} ${dmSans.variable} ${grandHotel.variable}`}>
@@ -87,15 +95,16 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <link rel="stylesheet" href={GOOGLE_FONTS_URL} />
         <link rel="stylesheet" href={GOOGLE_BOLD_FONTS_URL} />
       </head>
-      <body className={`min-h-screen bg-cream text-ink antialiased font-sans${HOLIDAY_MODE ? " fs-holiday" : ""}${showNotice ? " has-notice" : ""}`}>
+      <body style={themeStyle} className={`min-h-screen bg-cream text-ink antialiased font-sans${festive ? " fs-holiday" : ""}${themeStyle ? " fs-themed" : ""}${showNotice ? " has-notice" : ""}`}>
         <GoogleTagManager />
-        <PageViewTracker />
-        {HOLIDAY_MODE && <SiteSnowfall />}
+        {!privateReview && <><PageViewTracker /><CookieBox /></>}
+        {festive && <SiteSnowfall />}
         {showNotice && <ShippingNotice />}
-        <Nav cartCount={cartCount} cartTotal={cartTotal} />
-        <main>{children}</main>
-        <Footer />
-        <CookieBox />
+        <SavedCharacterProvider initial={savedHero}>
+          <Nav cartCount={cartCount} cartTotal={cartTotal} festive={festive} logo={storeTheme.logos?.header} />
+          <main>{children}</main>
+        </SavedCharacterProvider>
+        <Footer logo={storeTheme.logos?.footer} />
       </body>
     </html>
   );

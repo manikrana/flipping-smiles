@@ -8,7 +8,6 @@ import { WizardProgress } from "@/components/WizardProgress";
 import { HeroCover, HeroNameProvider, HeroText } from "@/components/HeroName";
 import { DEFAULT_COVER_LAYOUT } from "@/lib/supabase/types";
 import { sampleNames } from "@/lib/heroNames";
-import { getSavedHero } from "@/lib/savedHero";
 
 export const dynamic = "force-dynamic";
 
@@ -41,7 +40,7 @@ export default async function CreatePage({ params }: { params: Promise<{ slug: s
   const coverPath = story.cover_image_url ? resolveStoragePath(story.cover_image_url) : null;
   const girlCoverPath = story.cover_image_url_girl ? resolveStoragePath(story.cover_image_url_girl) : null;
   const pathsToSign = [...charPaths, coverPath, girlCoverPath].filter((path): path is string => !!path);
-  const [signedMap, savedHero] = await Promise.all([signAssets(supabase, pathsToSign), getSavedHero()]);
+  const signedMap = await signAssets(supabase, pathsToSign);
   const defaultCharacters = (rawDefaultCharacters ?? []).map((c) => ({
     ...c,
     cartoon_image_url: c.cartoon_image_url ? (signedMap[c.cartoon_image_url] ?? null) : null,
@@ -70,7 +69,7 @@ export default async function CreatePage({ params }: { params: Promise<{ slug: s
   } : null;
 
   return (
-    <HeroNameProvider initialName={savedHero?.heroName} initialGender={savedHero?.gender} sampleNames={sampleNames(story)} hasOtherArt={!!girlCoverUrl}>
+    <HeroNameProvider sampleNames={sampleNames(story)} hasOtherArt={!!girlCoverUrl}>
     <div className="relative pt-20 min-h-screen bg-gradient-to-b from-brand-100 via-accent-100 to-cream">
       {/* overflow-hidden isolated to this layer only -- it breaks position:sticky on ancestors */}
       <div className="absolute inset-0 overflow-hidden pointer-events-none">
@@ -116,7 +115,7 @@ export default async function CreatePage({ params }: { params: Promise<{ slug: s
         </div>
 
         <div className="glass rounded-3xl p-7">
-          <OrderForm story={story} defaultCharacters={defaultCharacters ?? []} savedHero={savedHero} />
+          <OrderForm story={story} defaultCharacters={defaultCharacters ?? []} />
         </div>
         </div>
       </div>

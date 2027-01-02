@@ -14,7 +14,7 @@ const legal = [
   { label: "Terms of Service", href: "/terms" },
 ];
 
-export function Footer() {
+export function Footer({ logo }: { logo?: string }) {
   return (
     <footer className="bg-ink text-cream/60">
       <div className="max-w-6xl mx-auto px-6 py-16">
@@ -23,10 +23,10 @@ export function Footer() {
           <div className="max-w-xs">
             <Link href="/" className="flex items-center mb-4">
               <Image
-                src="/brand/logo-horizontal.png"
+                src={logo ?? "/brand/logo-horizontal.png"}
                 alt="Flipping Smiles"
-                width={1970}
-                height={592}
+                width={logo ? 246 : 1970}
+                height={logo ? 174 : 592}
                 className="h-12 lg:h-16 w-auto"
               />
             </Link>

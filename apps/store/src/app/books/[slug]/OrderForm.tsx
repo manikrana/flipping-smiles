@@ -1,9 +1,10 @@
 "use client";
 
 import { useRef, useState, useEffect, useCallback } from "react";
-import { placeOrder, cartoonize, forgetSavedHero } from "./actions";
+import { placeOrder, cartoonize } from "./actions";
+import { saveCharacterInBrowser } from "@/lib/saveCharacterInBrowser";
 import type { StoryRow } from "@/lib/supabase/types";
-import type { SavedHero } from "@/lib/savedHero";
+import { useSavedCharacter } from "@/components/SavedCharacterProvider";
 import { useHeroName } from "@/components/HeroName";
 import { track } from "@/lib/track";
 import { TrackedImage } from "@/components/TrackedImage";
@@ -19,6 +20,7 @@ const LANGUAGE_LABELS: Record<string, string> = {
 async function compressImage(file: File, maxWidth = 1024, quality = 0.8): Promise<File> {
   return new Promise((resolve, reject) => {
     const img = new Image();
+    const imageUrl = URL.createObjectURL(file);
     img.onload = () => {
       const scale = Math.min(1, maxWidth / Math.max(img.width, img.height));
       const w = Math.round(img.width * scale);
@@ -28,6 +30,7 @@ async function compressImage(file: File, maxWidth = 1024, quality = 0.8): Promis
       canvas.height = h;
       const ctx = canvas.getContext("2d")!;
       ctx.drawImage(img, 0, 0, w, h);
+      URL.revokeObjectURL(imageUrl);
       canvas.toBlob(
         (blob) => {
           if (!blob) return reject(new Error("Compression failed"));
@@ -37,8 +40,11 @@ async function compressImage(file: File, maxWidth = 1024, quality = 0.8): Promis
         quality,
       );
     };
-    img.onerror = () => reject(new Error("Failed to load image"));
-    img.src = URL.createObjectURL(file);
+    img.onerror = () => {
+      URL.revokeObjectURL(imageUrl);
+      reject(new Error("Failed to load image"));
+    };
+    img.src = imageUrl;
   });
 }
 
@@ -64,15 +70,16 @@ type DefaultCharacter = {
 type CartoonResult = {
   cartoonUrl: string;
   characterId: string;
+  selectionProof?: string;
 };
 
-export function OrderForm({ story, defaultCharacters, savedHero }: {
+export function OrderForm({ story, defaultCharacters }: {
   story: StoryRow;
   defaultCharacters: DefaultCharacter[];
-  savedHero: SavedHero | null;
 }) {
+  const { hero: savedHero, applySavedCharacter, refreshSavedCharacter } = useSavedCharacter();
   // Shared with the book page, so a name typed there is already filled in.
-  const { typed: heroName, name: tidyName, gender: chosenGender, ready: nameReady, setName: setHeroName, setGender } = useHeroName();
+  const { typed: heroName, name: tidyName, gender: chosenGender, ready: nameReady, setName: setHeroName, setGender, setDetails } = useHeroName();
   const gender = chosenGender ?? "boy";
   const [consent, setConsent] = useState(false);
   const [consentMissing, setConsentMissing] = useState(false);
@@ -86,14 +93,15 @@ export function OrderForm({ story, defaultCharacters, savedHero }: {
   const photoFileRef = useRef<File | null>(null);
   const submittedRef = useRef(false);
   const [pendingCropFile, setPendingCropFile] = useState<File | null>(null);
+  const [savingHero, setSavingHero] = useState(false);
+  const [saveNotice, setSaveNotice] = useState("");
+  const [replacementRevision, setReplacementRevision] = useState<string | null>(null);
+  const [bookAge, setBookAge] = useState(1);
+  const [savedChoice, setSavedChoice] = useState<{ id: string; name: string } | null>(null);
 
   // Cartoonize state
-  const [cartoonHistory, setCartoonHistory] = useState<CartoonResult[]>(
-    savedHero ? [{ cartoonUrl: savedHero.cartoonUrl, characterId: savedHero.characterId }] : []
-  );
-  const [selectedCartoonId, setSelectedCartoonId] = useState<string | null>(savedHero?.characterId ?? null);
-  // The saved character is showing, and no photo has been added on this visit.
-  const usingSavedHero = !!savedHero && cartoonHistory.length === 1 && cartoonHistory[0].characterId === savedHero.characterId;
+  const [cartoonHistory, setCartoonHistory] = useState<CartoonResult[]>([]);
+  const [selectedCartoonId, setSelectedCartoonId] = useState<string | null>(null);
   const [isCartoonizing, setIsCartoonizing] = useState(false);
   const [cartoonError, setCartoonError] = useState<string | null>(null);
   const [retriesLeft, setRetriesLeft] = useState(3);
@@ -103,18 +111,23 @@ export function OrderForm({ story, defaultCharacters, savedHero }: {
   const progressRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const phraseRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  // A different name typed on the book page means a different child: don't
-  // offer them the saved character. Checked once, not on every keystroke.
-  useEffect(() => {
-    if (!nameReady || !savedHero || !tidyName || tidyName.toLowerCase() === savedHero.heroName.trim().toLowerCase()) return;
-    setCartoonHistory([]);
-    setSelectedCartoonId(null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [nameReady]);
+  const usingSavedHero = Boolean(savedHero?.cartoonUrl && savedChoice?.id === savedHero.characterId
+    && tidyName.toLowerCase() === savedHero.heroName.toLowerCase() && gender === savedHero.gender);
+  const selectedDraft = cartoonHistory.find((cartoon) => cartoon.characterId === selectedCartoonId);
+  const showSavedChoice = Boolean(nameReady && savedHero?.cartoonUrl
+    && (!tidyName || tidyName.toLowerCase() === savedHero.heroName.toLowerCase()));
+  const canSubmit = useDefaultCharacter ? !!selectedCharacterId : usingSavedHero || !!selectedDraft;
 
-  const canSubmit = useDefaultCharacter
-    ? !!selectedCharacterId
-    : !!selectedCartoonId;
+  useEffect(() => {
+    if (!savedChoice) return;
+    if (savedHero?.characterId !== savedChoice.id) {
+      if (tidyName === savedChoice.name) setDetails("", null);
+      setSavedChoice(null);
+    } else if (savedHero.heroName !== savedChoice.name && tidyName === savedChoice.name) {
+      setDetails(savedHero.heroName, savedHero.gender);
+      setSavedChoice({ id: savedHero.characterId, name: savedHero.heroName });
+    }
+  }, [savedChoice, savedHero, tidyName, setDetails]);
 
   useEffect(() => {
     track("order_started", { story_id: story.id });
@@ -126,6 +139,10 @@ export function OrderForm({ story, defaultCharacters, savedHero }: {
     window.addEventListener("beforeunload", handleUnload);
     return () => window.removeEventListener("beforeunload", handleUnload);
   }, [story.id]);
+
+  useEffect(() => {
+    if (preview) return () => URL.revokeObjectURL(preview);
+  }, [preview]);
 
   const stopTimers = useCallback(() => {
     if (progressRef.current) { clearInterval(progressRef.current); progressRef.current = null; }
@@ -177,6 +194,10 @@ export function OrderForm({ story, defaultCharacters, savedHero }: {
 
   async function handleCropConfirm(croppedFile: File) {
     setPendingCropFile(null);
+    setSavedChoice(null);
+    setReplacementRevision(null);
+    setSaveNotice("");
+    setRetriesLeft(3);
     setPreview(URL.createObjectURL(croppedFile));
     setCartoonHistory([]);
     setSelectedCartoonId(null);
@@ -186,7 +207,7 @@ export function OrderForm({ story, defaultCharacters, savedHero }: {
     } catch {
       photoFileRef.current = croppedFile;
     }
-    await handleCartoonize();
+    await handleCartoonize(true);
   }
 
   function handleCropCancel() {
@@ -195,6 +216,8 @@ export function OrderForm({ story, defaultCharacters, savedHero }: {
   }
 
   function clearPhoto() {
+    setReplacementRevision(null);
+    setSaveNotice("");
     setPreview(null);
     setCartoonHistory([]);
     setSelectedCartoonId(null);
@@ -203,8 +226,44 @@ export function OrderForm({ story, defaultCharacters, savedHero }: {
     if (fileRef.current) fileRef.current.value = "";
   }
 
-  async function handleCartoonize() {
-    if (retriesLeft <= 0 || !photoFileRef.current) return;
+  function chooseSavedCharacter() {
+    if (!savedHero?.cartoonUrl) return;
+    clearPhoto();
+    setDetails(savedHero.heroName, savedHero.gender);
+    if (savedHero.age) setBookAge(savedHero.age);
+    setSavedChoice({ id: savedHero.characterId, name: savedHero.heroName });
+  }
+
+  async function saveDraft(revision: string | null) {
+    if (!selectedDraft?.selectionProof || !tidyName || savingHero || loading) return;
+    setSavingHero(true);
+    setError(null);
+    setSaveNotice("");
+    const draft = {
+      characterId: selectedDraft.characterId, name: tidyName, gender, age: bookAge,
+      proof: selectedDraft.selectionProof,
+    };
+    try {
+      const result = await saveCharacterInBrowser(revision
+        ? { ...draft, action: "replace", revision }
+        : { ...draft, action: "remember", revision: null });
+      if ("error" in result) {
+        setError(result.error);
+        refreshSavedCharacter();
+      } else {
+        if (result.profile) applySavedCharacter({ ...result.profile, cartoonUrl: selectedDraft.cartoonUrl });
+        setSaveNotice("Character remembered on this browser.");
+      }
+    } catch {
+      setError("We couldn’t remember the character. Please try again.");
+    } finally {
+      setReplacementRevision(null);
+      setSavingHero(false);
+    }
+  }
+
+  async function handleCartoonize(newPhoto = false) {
+    if ((!newPhoto && retriesLeft <= 0) || !photoFileRef.current) return;
     setIsCartoonizing(true);
     setCartoonError(null);
     startProgressSimulation();
@@ -212,7 +271,7 @@ export function OrderForm({ story, defaultCharacters, savedHero }: {
     try {
       const fd = new FormData();
       fd.set("photo", photoFileRef.current);
-      fd.set("hero_name", heroName.trim() || "Hero");
+      fd.set("hero_name", heroName.trim());
       fd.set("gender", gender);
       fd.set("consent", consent ? "on" : "");
 
@@ -254,8 +313,11 @@ export function OrderForm({ story, defaultCharacters, savedHero }: {
     setLoading(true);
     try {
       const formData = new FormData(e.currentTarget);
-      if (!useDefaultCharacter && selectedCartoonId) {
-        formData.set("character_id", selectedCartoonId);
+      if (!useDefaultCharacter && usingSavedHero && savedHero) {
+        formData.set("character_id", savedHero.characterId);
+      } else if (!useDefaultCharacter && selectedDraft) {
+        formData.set("character_id", selectedDraft.characterId);
+        if (selectedDraft.selectionProof) formData.set("character_proof", selectedDraft.selectionProof);
       }
       submittedRef.current = true;
       track("order_submitted", { story_id: story.id, properties: { language: formData.get("language") as string } });
@@ -344,7 +406,8 @@ export function OrderForm({ story, defaultCharacters, savedHero }: {
         <select
           name="age"
           required
-          defaultValue={savedHero?.age ?? undefined}
+          value={bookAge}
+          onChange={(event) => setBookAge(Number(event.target.value))}
           className="w-full border border-ink/10 rounded-2xl px-4 py-3 pr-10 text-sm bg-cream focus:outline-none focus:ring-2 focus:ring-brand-400 appearance-none"
         >
           {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((a) => (
@@ -363,7 +426,7 @@ export function OrderForm({ story, defaultCharacters, savedHero }: {
         </label>
         <div className="grid grid-cols-2 gap-3 mb-3">
           {[
-            { value: "photo", label: "Upload a photo" },
+            { value: "photo", label: savedHero ? "Photo or saved character" : "Upload a photo" },
             { value: "default", label: "Use a ready-made character" },
           ].map((opt) => (
             <label
@@ -448,7 +511,18 @@ export function OrderForm({ story, defaultCharacters, savedHero }: {
                 <a href="/privacy" target="_blank" className="text-brand-600 underline">Privacy Policy</a>.
               </span>
             </label>
-            {/* Photo upload — always visible when no cartoon generated yet */}
+            {showSavedChoice && savedHero?.cartoonUrl && !isCartoonizing && (
+              <div className="mb-3 flex flex-wrap items-center gap-3 rounded-xl border border-ink/15 bg-cream p-3">
+                <img src={savedHero.cartoonUrl} alt="" className="h-12 w-12 rounded-lg object-cover" />
+                <p className="grow text-sm">{usingSavedHero ? `Using ${savedHero.heroName}` : `Star ${savedHero.heroName} again?`}</p>
+                {!usingSavedHero && (
+                  <button type="button" onClick={chooseSavedCharacter} disabled={savingHero || loading} className="text-sm font-semibold underline">
+                    Use saved character
+                  </button>
+                )}
+              </div>
+            )}
+            {/* Photo upload */}
             {cartoonHistory.length === 0 && !isCartoonizing && (
               <>
                 <div
@@ -460,7 +534,7 @@ export function OrderForm({ story, defaultCharacters, savedHero }: {
                   ) : (
                     <div className="text-ink/40">
                       <div className="text-3xl mb-2">📸</div>
-                      <div className="text-sm font-medium">Tap to upload a photo</div>
+                      <div className="text-sm font-medium">{usingSavedHero ? "Choose a different photo" : "Tap to upload a photo"}</div>
                       <RotatingPhotoTip />
                     </div>
                   )}
@@ -468,7 +542,6 @@ export function OrderForm({ story, defaultCharacters, savedHero }: {
                 <input
                   ref={fileRef}
                   type="file"
-                  name="photo"
                   accept="image/*"
                   className="hidden"
                   onChange={handlePhoto}
@@ -497,7 +570,7 @@ export function OrderForm({ story, defaultCharacters, savedHero }: {
                     : isCartoonizing
                       ? "Generating another option…"
                       : cartoonHistory.length === 1
-                        ? usingSavedHero ? `Welcome back! Star ${savedHero?.heroName} again?` : `Meet ${heroName.trim() || "your hero"}!`
+                        ? `Meet ${heroName.trim() || "your hero"}!`
                         : "Pick your favorite!"}
                 </p>
                 <div className="flex flex-wrap justify-center gap-3">
@@ -515,7 +588,7 @@ export function OrderForm({ story, defaultCharacters, savedHero }: {
                         name="cartoon_choice"
                         value={c.characterId}
                         checked={selectedCartoonId === c.characterId}
-                        onChange={() => setSelectedCartoonId(c.characterId)}
+                        onChange={() => { setSelectedCartoonId(c.characterId); setReplacementRevision(null); setSaveNotice(""); }}
                         className="sr-only"
                       />
                       <div className="relative w-full h-full group">
@@ -572,10 +645,10 @@ export function OrderForm({ story, defaultCharacters, savedHero }: {
                 )}
                 {!isCartoonizing && (
                   <div className="flex items-center gap-3">
-                    {retriesLeft > 0 && !usingSavedHero && (
+                    {retriesLeft > 0 && (
                       <button
                         type="button"
-                        onClick={handleCartoonize}
+                        onClick={() => void handleCartoonize()}
                         className="text-xs border border-ink/10 text-ink/50 hover:text-purple-500 hover:border-purple-300 font-medium px-4 py-2 rounded-xl transition-colors"
                       >
                         Generate another ({retriesLeft} left)
@@ -583,21 +656,39 @@ export function OrderForm({ story, defaultCharacters, savedHero }: {
                     )}
                     <button
                       type="button"
-                      onClick={() => { clearPhoto(); setRetriesLeft(3); }}
+                      onClick={choosePhoto}
                       className="text-xs text-ink/60 hover:text-accent-500 transition-colors"
                     >
                       Use a different photo
                     </button>
-                    {usingSavedHero && (
-                      <button
-                        type="button"
-                        onClick={() => { clearPhoto(); setHeroName(""); void forgetSavedHero(); }}
-                        className="text-xs text-ink/60 hover:text-accent-500 transition-colors"
-                      >
-                        Forget this character
-                      </button>
-                    )}
+
                   </div>
+                )}
+              </div>
+            )}
+
+            {selectedDraft?.selectionProof && !isCartoonizing && (
+              <div className="mt-3 rounded-xl border border-ink/15 p-3 text-sm">
+                {saveNotice || savedHero?.characterId === selectedDraft.characterId ? (
+                  <p role="status">{saveNotice || "This character is remembered on this browser."}</p>
+                ) : replacementRevision ? (
+                  <>
+                    <p className="mb-2">Replace the saved character with this illustration for future books?</p>
+                    <div className="flex flex-wrap gap-3">
+                      <button type="button" disabled={savingHero || loading || !tidyName} onClick={() => void saveDraft(replacementRevision)} className="font-semibold underline">Confirm replacement</button>
+                      <button type="button" disabled={savingHero} onClick={() => setReplacementRevision(null)} className="underline">Cancel</button>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <p className="mb-2 text-xs text-ink/70">Optional. Keep this illustration and name on this browser for 30 days.</p>
+                    <button type="button" disabled={savingHero || loading || !tidyName}
+                      onClick={() => savedHero ? setReplacementRevision(savedHero.revision) : void saveDraft(null)}
+                      className="font-semibold underline disabled:opacity-50">
+                      {savingHero ? "Saving…" : savedHero ? "Replace saved character" : "Remember on this browser"}
+                    </button>
+                    {!tidyName && <p className="mt-1 text-xs">Enter a first name to remember this character.</p>}
+                  </>
                 )}
               </div>
             )}
@@ -608,7 +699,7 @@ export function OrderForm({ story, defaultCharacters, savedHero }: {
                 <p className="text-sm text-red-700">{cartoonError}</p>
                 <button
                   type="button"
-                  onClick={handleCartoonize}
+                  onClick={() => void handleCartoonize()}
                   className="shrink-0 text-xs bg-red-100 hover:bg-red-200 text-red-700 font-medium px-3 py-1.5 rounded-xl transition-colors"
                 >
                   Retry
@@ -621,7 +712,6 @@ export function OrderForm({ story, defaultCharacters, savedHero }: {
               <input
                 ref={fileRef}
                 type="file"
-                name="photo"
                 accept="image/*"
                 className="hidden"
                 onChange={handlePhoto}
@@ -653,7 +743,7 @@ export function OrderForm({ story, defaultCharacters, savedHero }: {
 
       <button
         type="submit"
-        disabled={loading || !canSubmit}
+        disabled={loading || savingHero || !canSubmit}
         className="w-full bg-brand-500 hover:bg-brand-600 disabled:opacity-40 text-white font-bold py-4 rounded-2xl text-base transition-all hover:scale-[1.02] shadow-warm"
       >
         {loading ? "Creating your preview…" : canSubmit ? "Looks great, show me the pages →" : "Choose a character to continue"}

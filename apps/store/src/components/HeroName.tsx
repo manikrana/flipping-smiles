@@ -23,6 +23,7 @@ type HeroName = {
   sampleNames: Record<Gender, string>;
   setName: (name: string) => void;
   setGender: (gender: Gender) => void;
+  setDetails: (name: string, gender: Gender | null) => void;
 };
 
 const Context = createContext<HeroName | null>(null);
@@ -30,6 +31,13 @@ const Context = createContext<HeroName | null>(null);
 // This tab only, and never in a URL or an analytics event: it's a child's name.
 const KEY = "flippingsmiles_name";
 const MAX_LENGTH = 24;
+
+export function clearMatchingHeroDraft(heroName: string) {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(KEY) ?? "null") as { name?: string } | null;
+    if (saved?.name?.trim().toLowerCase() === heroName.trim().toLowerCase()) sessionStorage.removeItem(KEY);
+  } catch { /* unavailable browser storage */ }
+}
 
 /** Keeps the child's name as a parent moves from the book page to the photo form. */
 export function HeroNameProvider({ initialName = "", initialGender = null, sampleNames, defaultArt = "boy", hasOtherArt, children }: {
@@ -57,8 +65,15 @@ export function HeroNameProvider({ initialName = "", initialGender = null, sampl
   }, []);
 
   const value = useMemo<HeroName>(() => {
-    const save = (name: string, nextGender: Gender | null) => {
-      try { sessionStorage.setItem(KEY, JSON.stringify({ name, gender: nextGender })); } catch { /* as above */ }
+    const setDetails = (name: string, nextGender: Gender | null) => {
+      // These characters have a meaning in story text ({{tokens}}, **bold**).
+      const clean = name.replace(/[{}*_$<>]/g, "").slice(0, MAX_LENGTH);
+      setTyped(clean);
+      setGenderState(nextGender);
+      try {
+        if (clean || nextGender) sessionStorage.setItem(KEY, JSON.stringify({ name: clean, gender: nextGender }));
+        else sessionStorage.removeItem(KEY);
+      } catch { /* storage may be off */ }
     };
     return {
       typed,
@@ -68,13 +83,9 @@ export function HeroNameProvider({ initialName = "", initialGender = null, sampl
       art: gender && hasOtherArt ? gender : defaultArt,
       hasOtherArt,
       sampleNames,
-      setName: (next) => {
-        // These characters have a meaning in story text ({{tokens}}, **bold**).
-        const clean = next.replace(/[{}*_$<>]/g, "").slice(0, MAX_LENGTH);
-        setTyped(clean);
-        save(clean, gender);
-      },
-      setGender: (next) => { setGenderState(next); save(typed, next); },
+      setName: (next) => setDetails(next, gender),
+      setGender: (next) => setDetails(typed, next),
+      setDetails,
     };
   }, [typed, gender, ready, sampleNames, defaultArt, hasOtherArt]);
 

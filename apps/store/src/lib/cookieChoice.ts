@@ -42,5 +42,5 @@ export function saveCookieChoice(choice: "accepted" | "declined") {
  * whose address alone opens an order. Google Analytics never runs on these.
  */
 export function isPrivatePath(pathname: string): boolean {
-  return /^\/books\/[^/]+\/create(\/|$)|^\/orders\/|^\/track\/[^/]/.test(pathname);
+  return /^\/books\/[^/]+\/create(\/|$)|^\/orders\/|^\/(track|review)\/[^/]/.test(pathname);
 }

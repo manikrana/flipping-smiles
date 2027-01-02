@@ -3,6 +3,7 @@ import { signAssets } from "@/lib/supabase/assets";
 import Link from "next/link";
 import { OrdersList, type OrderItem } from "./OrdersList";
 import { GenerationQueue, type QueueItem } from "./GenerationQueue";
+import { ReviewInvitations } from "./ReviewInvitations";
 import type { FulfillmentJob } from "@/lib/supabase/types";
 import { isGelatoInnerPageCountSupported, type BookShippingQuote } from "@kitabee/core";
 
@@ -23,6 +24,7 @@ type RawOrder = {
   contact_email: string | null;
   stripe_payment_intent_id: string | null;
   delivery_details_in_stripe: boolean;
+  gelato_order_id: string | null;
   shipping_quote: BookShippingQuote | null;
   shipping_address: { name?: string; address?: string; city?: string; zip?: string; state?: string; country?: string } | null;
   stories: { id: string; title: string } | null;
@@ -135,7 +137,8 @@ function ReviewQueue({ title, items }: {
   );
 }
 
-export default async function OrdersPage() {
+export default async function OrdersPage({ searchParams }: { searchParams: Promise<{ invitationNotice?: string }> }) {
+  const { invitationNotice } = await searchParams;
   const supabase = createServerClient();
 
   const { data: rawOrders, error } = await supabase
@@ -143,7 +146,7 @@ export default async function OrdersPage() {
     .select(`
       id, hero_name, language, status, amount_usd, archived, created_at, updated_at,
       pdf_url, pdf_page_count, cover_quality, contact_email, shipping_address,
-      stripe_payment_intent_id, delivery_details_in_stripe, shipping_quote,
+      stripe_payment_intent_id, gelato_order_id, delivery_details_in_stripe, shipping_quote,
       stories ( id, title ), characters ( cartoon_image_url, sheet_url, generation_status, is_default ),
       order_pages ( generation_status, identity_verified ),
       order_fulfillment_jobs ( kind, available_at, lease_until, completed_at, failed_at )
@@ -191,6 +194,8 @@ export default async function OrdersPage() {
     created_at: o.created_at,
     story: o.stories,
     needs_attention: o.issues.length > 0,
+    review_eligible: Boolean(o.gelato_order_id && o.stripe_payment_intent_id?.startsWith("pi_") &&
+      (o.status === "shipped" || o.status === "delivered")),
     cartoon_url: o.characters?.cartoon_image_url ? (listAvatars[o.characters.cartoon_image_url] ?? null) : null,
   }));
 
@@ -210,6 +215,7 @@ export default async function OrdersPage() {
         .map((order) => ({ ...order, issues: [] }))} />
       {queue.length > 0 && <GenerationQueue items={queue} />}
 
+      <ReviewInvitations notice={invitationNotice} />
       <OrdersList orders={orders} />
     </div>
   );

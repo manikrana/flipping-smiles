@@ -3,8 +3,8 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { SavedCharacterMenu } from "./SavedCharacterMenu";
 import { ShippingNote } from "./ShippingNote";
-import { HOLIDAY_MODE } from "@/lib/holiday";
 import { StringLights } from "./holiday/StringLights";
 import { SantaHat } from "./holiday/Decorations";
 import { SnowCap } from "./holiday/SnowCap";
@@ -16,11 +16,16 @@ const links = [
   { href: "/track", label: "Track Order" },
 ];
 
-export function Nav({ cartCount = 0, cartTotal = 0 }: { cartCount?: number; cartTotal?: number }) {
+type NavProps = {
+  cartCount?: number;
+  cartTotal?: number;
+  festive?: boolean;
+  logo?: string;
+};
+
+export function Nav({ cartCount = 0, cartTotal = 0, festive = false, logo }: NavProps) {
   const [scrolled, setScrolled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  // Holiday season: string lights under the pill + Santa hat on the logo.
-  const festive = HOLIDAY_MODE;
 
   useEffect(() => {
     const handler = () => setScrolled(window.scrollY > 20);
@@ -35,22 +40,22 @@ export function Nav({ cartCount = 0, cartTotal = 0 }: { cartCount?: number; cart
           scrolled ? "shadow-[0_16px_40px_-18px_rgba(201,138,46,0.4)]" : ""
         }`}
       >
-        <div className="px-6 h-14 flex items-center justify-between">
+        <div className="px-3 sm:px-6 h-14 flex items-center justify-between">
           {/* Logo */}
           <Link href="/" className="relative flex items-center shrink-0">
             <Image
-              src="/brand/logo-horizontal.png"
+              src={logo ?? "/brand/logo-horizontal.png"}
               alt="Flipping Smiles"
-              width={1970}
-              height={592}
+              width={logo ? 246 : 1970}
+              height={logo ? 174 : 592}
               priority
-              className="h-[50px] w-auto"
+              className="h-9 w-auto sm:h-[50px]"
             />
-            {festive && <SantaHat />}
+            {festive && !logo && <SantaHat />}
           </Link>
 
           {/* Desktop nav */}
-          <nav className="hidden md:flex items-center gap-8">
+          <nav className="hidden lg:flex items-center gap-8">
             {links.map((l) => (
               <Link
                 key={l.href}
@@ -62,8 +67,10 @@ export function Nav({ cartCount = 0, cartTotal = 0 }: { cartCount?: number; cart
             ))}
           </nav>
 
+          <SavedCharacterMenu className="ml-auto lg:ml-0 lg:relative" />
+
           {/* Desktop CTA */}
-          <div className="hidden md:flex items-center gap-3">
+          <div className="hidden lg:flex items-center gap-3">
             {cartCount > 0 && (
               <Link
                 href="/cart"
@@ -84,7 +91,7 @@ export function Nav({ cartCount = 0, cartTotal = 0 }: { cartCount?: number; cart
 
           {/* Mobile menu toggle */}
           <button
-            className="md:hidden p-2 text-ink/60 hover:text-ink"
+            className="lg:hidden p-2 text-ink/60 hover:text-ink"
             onClick={() => setMenuOpen((o) => !o)}
             aria-label="Menu"
           >
@@ -102,7 +109,7 @@ export function Nav({ cartCount = 0, cartTotal = 0 }: { cartCount?: number; cart
 
         {/* Mobile menu */}
         {menuOpen && (
-          <div className="md:hidden border-t border-white/40 px-6 py-4 space-y-3">
+          <div className="lg:hidden border-t border-white/40 px-6 py-4 space-y-3">
             {links.map((l) => (
               <Link
                 key={l.href}

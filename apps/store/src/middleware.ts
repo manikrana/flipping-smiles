@@ -6,6 +6,14 @@ const COOKIE = "flippingsmiles_unlocked";
 
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
+  if (pathname.startsWith("/review/") && parseOrderId(pathname.slice("/review/".length))) {
+    const headers = new Headers(request.headers);
+    headers.set("x-store-private-review", "1");
+    const response = NextResponse.next({ request: { headers } });
+    response.headers.set("Referrer-Policy", "no-referrer");
+    response.headers.set("Cache-Control", "private, no-store");
+    return response;
+  }
   if (pathname === "/api/webhooks/stripe" || pathname === "/api/webhooks/gelato" ||
       pathname === "/api/internal/order-delivery" || pathname === "/track" ||
       /^\/track\/[^/]+$/.test(pathname) || /^\/api\/books\/download\/[^/]+$/.test(pathname)) {

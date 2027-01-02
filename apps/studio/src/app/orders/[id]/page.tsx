@@ -8,6 +8,7 @@ import { CharacterPipeline } from "./CharacterPipeline";
 import { signAssets, resolveStoragePath } from "@/lib/supabase/assets";
 import { getCoverPreviewData } from "../../stories/book/actions";
 import { OrderCostPanel } from "./OrderCostPanel";
+import { OrderReviewInvitation } from "../ReviewInvitations";
 import type { StoryRow, StoryPageRow, OrderPageRow } from "@/lib/supabase/types";
 
 export const dynamic = "force-dynamic";
@@ -22,8 +23,11 @@ const STATUS_BADGE: Record<string, string> = {
   delivered:       "bg-green-300 text-green-900",
 };
 
-export default async function OrderDetailPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
+export default async function OrderDetailPage({ params, searchParams }: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ invitationNotice?: string }>;
+}) {
+  const [{ id }, { invitationNotice }] = await Promise.all([params, searchParams]);
   const supabase = createServerClient();
 
   type OrderWithRelations = {
@@ -32,6 +36,8 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
     gender: string;
     language: string;
     status: string;
+    stripe_payment_intent_id: string | null;
+    gelato_order_id: string | null;
     amount_usd: number;
     dedication_text?: string | null;
     created_at: string;
@@ -227,6 +233,12 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
           </div>
         )}
       </div>
+
+      {order.gelato_order_id && order.stripe_payment_intent_id?.startsWith("pi_") &&
+        (order.status === "shipped" || order.status === "delivered") && (
+        <OrderReviewInvitation id={order.id} paymentIntentId={order.stripe_payment_intent_id}
+          status={order.status} notice={invitationNotice} />
+      )}
 
       {/* Gemini cost for this order */}
       {costCalls && costCalls.length > 0 && <OrderCostPanel calls={costCalls} />}

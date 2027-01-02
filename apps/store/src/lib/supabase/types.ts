@@ -1,8 +1,9 @@
+import type { ReviewFunctions, ReviewTables } from "@kitabee/core";
 import type { BookShippingQuote } from "@kitabee/core";
 
 export type Database = {
   public: {
-    Tables: {
+    Tables: ReviewTables & {
       stories: {
         Row: {
           id: string;
@@ -253,7 +254,7 @@ export type Database = {
       };
     };
     Views: { [_ in never]: never };
-    Functions: {
+    Functions: ReviewFunctions & {
       mark_order_paid_and_enqueue: { Args: { p_order_id: string }; Returns: boolean };
       bind_cart_payment: {
         Args: { p_cart_id: string; p_expected: Record<string, string | null>; p_payment_intent_id: string };

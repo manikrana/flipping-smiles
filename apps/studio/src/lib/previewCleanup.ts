@@ -2,7 +2,7 @@ import type { createServerClient } from "@/lib/supabase/server";
 
 type Client = ReturnType<typeof createServerClient>;
 
-/** The privacy policy promises this number. Change both together. */
+/** Our own rule. The privacy policy only says we keep previews as long as we need them. */
 export const PREVIEW_DAYS = 60;
 const RUN_EVERY_MS = 6 * 60 * 60 * 1000;
 // A bug here would delete paid books, so one run can only ever do so much.

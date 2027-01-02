@@ -9,38 +9,14 @@ import { HeroTransformation } from "@/components/HeroTransformation";
 import { Wordmark } from "@/components/Wordmark";
 import { fillHeroName, sampleHeroName } from "@/lib/heroNames";
 import { DEFAULT_COVER_LAYOUT } from "@/lib/supabase/types";
-import { HOLIDAY_MODE, HOLIDAY_HERO_STORY_SLUG } from "@/lib/holiday";
-import { SHOW_REVIEWS } from "@/lib/socialProof";
+import { storeTheme } from "@/lib/storeTheme";
+import { BookReviews } from "@/components/BookReviews";
 import { SnowCap } from "@/components/holiday/SnowCap";
 import { HeroBackdrop } from "@/components/holiday/HeroBackdrop";
 import { HolidayHeroBook } from "@/components/holiday/HolidayHeroBook";
 import { HangingOrnaments, SnowDrift } from "@/components/holiday/Decorations";
 
 export const dynamic = "force-dynamic";
-
-const REVIEWS = [
-  {
-    name: "Sarah M.",
-    location: "New York, NY",
-    text: "My daughter Emma saw herself as the hero of the story and absolutely lost her mind. She's made us read it every single night for three weeks.",
-    initials: "SM",
-    color: "bg-accent-400",
-  },
-  {
-    name: "James T.",
-    location: "Austin, TX",
-    text: "Gifted this to my nephew for his birthday. His parents sent me a video of him opening it — pure joy. Best $40 I've ever spent.",
-    initials: "JT",
-    color: "bg-brand-400",
-  },
-  {
-    name: "Priya K.",
-    location: "San Jose, CA",
-    text: "The illustration quality is stunning. Looks like a frame from a Pixar film. I was skeptical at first — now I've ordered three.",
-    initials: "PK",
-    color: "bg-brand-300",
-  },
-];
 
 const WHY = [
   {
@@ -115,19 +91,20 @@ export default async function HomePage() {
 
   // The holiday hero uses a matching demo portrait and personalized cover.
   let holidayBook: React.ComponentProps<typeof HolidayHeroBook> | null = null;
-  if (HOLIDAY_MODE) {
+  const christmas = storeTheme.christmas;
+  if (christmas) {
     const { data: xmas } = await supabase
       .from("stories")
       .select("*")
-      .eq("slug", HOLIDAY_HERO_STORY_SLUG)
+      .eq("slug", christmas.storySlug)
       .single();
     if (xmas) {
       const name = sampleHeroName(xmas);
       const layout = { ...DEFAULT_COVER_LAYOUT, ...(xmas.cover_layout ?? {}) };
       const title = fillHeroName(xmas.title, name);
       holidayBook = {
-        characterUrl: "/holiday/hero-christmas-character.webp",
-        coverUrl: "/holiday/hero-christmas-cover.webp",
+        characterUrl: christmas.character,
+        coverUrl: christmas.cover,
         storyId: xmas.id,
         storySlug: xmas.slug,
         storyTitle: title,
@@ -148,15 +125,15 @@ export default async function HomePage() {
       };
     }
   }
-  const festive = HOLIDAY_MODE;
+  const festive = Boolean(christmas);
 
   return (
     <div>
 
       {/* ── Hero ─────────────────────────────────────────────────────────────── */}
-      <section className="relative min-h-screen flex items-center pt-16 overflow-hidden bg-cream">
-        {festive ? (
-          <HeroBackdrop />
+      <section className="relative min-h-screen flex items-center pt-16 overflow-hidden bg-cream store-hero">
+        {christmas ? (
+          <HeroBackdrop src={christmas.backdrop} />
         ) : (
           <>
             <div className="absolute top-32 -right-32 w-[32rem] h-[32rem] rounded-full bg-brand-400/25 blur-3xl pointer-events-none" />
@@ -206,25 +183,6 @@ export default async function HomePage() {
               </div>
             </div>
 
-            {/* Social proof (hidden until there are real reviews) */}
-            {SHOW_REVIEWS && <div className="flex items-center gap-3">
-              <div className="flex -space-x-2">
-                {["SM", "JT", "PK", "AL"].map((i, idx) => (
-                  <div
-                    key={idx}
-                    className={`w-8 h-8 rounded-full border-2 border-cream flex items-center justify-center text-xs font-bold text-white ${
-                      ["bg-accent-400", "bg-brand-400", "bg-brand-600", "bg-accent-500"][idx]
-                    }`}
-                  >
-                    {i}
-                  </div>
-                ))}
-              </div>
-              <div>
-                <div className="text-brand-500 text-sm">★★★★★</div>
-                <div className="text-xs text-ink/50">Loved by 500+ families</div>
-              </div>
-            </div>}
           </div>
 
           {/* Hero visual -- the real transformation: photo, cartoon, scene */}
@@ -322,40 +280,7 @@ export default async function HomePage() {
         </section>
       )}
 
-      {/* ── Reviews (hidden until there are real reviews) ───────────────────── */}
-      {SHOW_REVIEWS && <section className="bg-white py-24">
-        <div className="max-w-6xl mx-auto px-6">
-          <AnimatedSection className="text-center mb-14">
-            <div className="text-brand-500 text-2xl tracking-widest mb-3">★★★★★</div>
-            <h2 className="font-display text-4xl font-bold text-ink mb-3">
-              Parents love it. Kids obsess over it.
-            </h2>
-            <p className="text-ink/50">Real stories from real families.</p>
-          </AnimatedSection>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {REVIEWS.map((r, i) => (
-              <AnimatedSection key={i} delay={i * 0.1}>
-                <div className="bg-cream rounded-3xl p-7 border border-ink/5 h-full flex flex-col">
-                  <div className="text-brand-500 text-sm mb-4">★★★★★</div>
-                  <p className="text-ink/80 text-sm leading-relaxed flex-1 italic">
-                    &ldquo;{r.text}&rdquo;
-                  </p>
-                  <div className="flex items-center gap-3 mt-6">
-                    <div className={`w-9 h-9 rounded-full ${r.color} flex items-center justify-center text-white text-xs font-bold shrink-0`}>
-                      {r.initials}
-                    </div>
-                    <div>
-                      <div className="text-sm font-semibold text-ink">{r.name}</div>
-                      <div className="text-xs text-ink/40">{r.location}</div>
-                    </div>
-                  </div>
-                </div>
-              </AnimatedSection>
-            ))}
-          </div>
-        </div>
-      </section>}
+      <BookReviews />
 
       {/* ── Why Flipping Smiles ──────────────────────────────────────────────── */}
       <section className="bg-ink py-24">
@@ -401,7 +326,7 @@ export default async function HomePage() {
       <section className="relative bg-brand-500 py-24">
         <div className="max-w-3xl mx-auto px-6 text-center">
           <AnimatedSection>
-            <Wordmark className="text-5xl text-white block mb-6" />
+            <Wordmark className="text-5xl text-white block mb-6" reversed />
             <h2 className="font-display text-4xl sm:text-5xl font-bold text-white mb-5 leading-tight">
               Ready to make your child<br />the hero of the story?
             </h2>
